@@ -5,11 +5,12 @@ import path from "path"
 import { loadClaudePlugin } from "../parsers/claude"
 import { targets } from "../targets"
 import { pathExists } from "../utils/files"
-import type { ClaudeToOpenCodeOptions, PermissionMode } from "../converters/claude-to-opencode"
+import type { AgentMode, ClaudeToOpenCodeOptions, PermissionMode } from "../converters/claude-to-opencode"
 import { ensureCodexAgentsFile } from "../utils/codex-agents"
 import { expandHome, resolveTargetHome } from "../utils/resolve-home"
 
 const permissionModes: PermissionMode[] = ["none", "broad", "from-commands"]
+const agentModes: AgentMode[] = ["primary", "subagent"]
 
 export default defineCommand({
   meta: {
@@ -72,6 +73,11 @@ export default defineCommand({
       throw new Error(`Unknown permissions mode: ${permissions}`)
     }
 
+    const agentMode = String(args.agentMode)
+    if (!agentModes.includes(agentMode as AgentMode)) {
+      throw new Error(`Unknown agent mode: ${agentMode}`)
+    }
+
     const resolvedPlugin = await resolvePluginPath(String(args.plugin))
 
     try {
@@ -80,7 +86,7 @@ export default defineCommand({
       const codexHome = resolveTargetHome(args.codexHome, path.join(os.homedir(), ".codex"))
 
       const options: ClaudeToOpenCodeOptions = {
-        agentMode: String(args.agentMode) === "primary" ? "primary" : "subagent",
+        agentMode: agentMode as AgentMode,
         inferTemperature: Boolean(args.inferTemperature),
         permissions: permissions as PermissionMode,
       }
