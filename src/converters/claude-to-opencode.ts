@@ -16,8 +16,10 @@ import type {
 
 export type PermissionMode = "none" | "broad" | "from-commands"
 
+export type AgentMode = "primary" | "subagent"
+
 export type ClaudeToOpenCodeOptions = {
-  agentMode: "primary" | "subagent"
+  agentMode: AgentMode
   inferTemperature: boolean
   permissions: PermissionMode
 }
