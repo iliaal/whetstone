@@ -3,7 +3,7 @@ import { promises as fs } from "fs"
 import os from "os"
 import path from "path"
 import { loadClaudePlugin } from "../parsers/claude"
-import { targets } from "../targets"
+import { getTarget } from "../targets"
 import { pathExists } from "../utils/files"
 import type { AgentMode, ClaudeToOpenCodeOptions, PermissionMode } from "../converters/claude-to-opencode"
 import { ensureCodexAgentsFile } from "../utils/codex-agents"
@@ -60,7 +60,7 @@ export default defineCommand({
   },
   async run({ args }) {
     const targetName = String(args.to)
-    const target = targets[targetName]
+    const target = getTarget(targetName)
     if (!target) {
       throw new Error(`Unknown target: ${targetName}`)
     }
@@ -102,7 +102,7 @@ export default defineCommand({
       const extraTargets = parseExtraTargets(args.also)
       const allTargets = [targetName, ...extraTargets]
       for (const extra of extraTargets) {
-        const handler = targets[extra]
+        const handler = getTarget(extra)
         if (!handler) {
           console.warn(`Skipping unknown target: ${extra}`)
           continue
