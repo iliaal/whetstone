@@ -33,3 +33,8 @@ export const targets: Record<string, TargetHandler> = {
     },
   },
 }
+
+// Own keys only: "constructor", "toString" and "__proto__" must not resolve to Object.prototype members.
+export function getTarget(name: string): TargetHandler | undefined {
+  return Object.hasOwn(targets, name) ? targets[name] : undefined
+}
