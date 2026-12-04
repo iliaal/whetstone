@@ -113,7 +113,7 @@ function convertCommands(commands: ClaudeCommand[]): OpenCodeCommandFile[] {
 function convertMcp(servers: Record<string, ClaudeMcpServer>): Record<string, OpenCodeMcpServer> {
   const result: Record<string, OpenCodeMcpServer> = {}
   for (const [name, server] of Object.entries(servers)) {
-    if (server.command) {
+    if (server?.command) {
       setOwn(result, name, {
         type: "local",
         command: [server.command, ...(server.args ?? [])],
@@ -123,7 +123,7 @@ function convertMcp(servers: Record<string, ClaudeMcpServer>): Record<string, Op
       continue
     }
 
-    if (server.url) {
+    if (server?.url) {
       setOwn(result, name, {
         type: "remote",
         url: server.url,
