@@ -52,3 +52,26 @@ for (const target of ["codex", "opencode"]) {
     })
   }
 }
+
+// Codex sync already skips non-object server entries; a null entry must not crash either target.
+for (const target of ["codex", "opencode"]) {
+  test(`${target} sync skips a null MCP server entry`, async () => {
+    const home = await mkdtemp(path.join(os.tmpdir(), "whetstone-sync-null-"))
+    roots.push(home)
+    await mkdir(path.join(home, ".claude"))
+    await writeFile(path.join(home, ".claude/settings.json"), JSON.stringify({
+      mcpServers: { broken: null, demo: { command: "node", env: { API_TOKEN: "fixture" } } },
+    }))
+    const proc = Bun.spawn([process.execPath, "run", path.join(import.meta.dir, "../index.ts"), "sync", "--target", target], {
+      env: { ...process.env, HOME: home }, stdout: "pipe", stderr: "pipe",
+    })
+    const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited])
+    expect(stderr).not.toContain("destructure")
+    expect(exitCode).toBe(0)
+    expect(stderr).toContain("may include secrets")
+    const configPath = target === "codex" ? path.join(home, ".codex/config.toml") : path.join(home, ".config/opencode/opencode.json")
+    const config = await readFile(configPath, "utf8")
+    expect(config).toContain("demo")
+    expect(config).not.toContain("broken")
+  })
+}

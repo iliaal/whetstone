@@ -51,7 +51,7 @@ function convertMcpForOpenCode(
   const result: Record<string, OpenCodeMcpServer> = {}
 
   for (const [name, server] of Object.entries(servers)) {
-    if (server.command) {
+    if (server?.command) {
       setOwn(result, name, {
         type: "local",
         command: [server.command, ...(server.args ?? [])],
@@ -61,7 +61,7 @@ function convertMcpForOpenCode(
       continue
     }
 
-    if (server.url) {
+    if (server?.url) {
       setOwn(result, name, {
         type: "remote",
         url: server.url,

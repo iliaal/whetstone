@@ -18,6 +18,7 @@ const sensitivePatterns = /key|token|secret|password|credential|api_key/i
 /** Check if MCP server env vars, or headers OpenCode sync copies, might contain secrets */
 function hasPotentialSecrets(mcpServers: Record<string, unknown>, target: SyncTarget): boolean {
   for (const server of Object.values(mcpServers)) {
+    if (!server) continue
     const { command, env, headers } = server as {
       command?: string
       env?: Record<string, string>
