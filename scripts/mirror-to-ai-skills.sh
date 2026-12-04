@@ -4,6 +4,15 @@ set -Eeuo pipefail
 # Mirror plugin skills to ai-skills public repo (read-only distribution)
 # Usage: bash scripts/mirror-to-ai-skills.sh [--dry-run]
 
+if (( $# == 0 )); then
+    DRY_RUN=false
+elif (( $# == 1 )) && [[ "$1" == "--dry-run" ]]; then
+    DRY_RUN=true
+else
+    printf 'Usage: bash scripts/mirror-to-ai-skills.sh [--dry-run]\n' >&2
+    exit 2
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SOURCE_DIR="$REPO_ROOT/plugins/whetstone/skills"
@@ -12,9 +21,6 @@ TARGET_DIR="$TARGET_REPO/skills"
 SOURCE_LICENSE="$REPO_ROOT/LICENSE"
 TARGET_LICENSE="$TARGET_REPO/LICENSE"
 TARGET_BRANCH="master"
-
-DRY_RUN=false
-[[ "${1:-}" == "--dry-run" ]] && DRY_RUN=true
 
 added=0
 updated=0
