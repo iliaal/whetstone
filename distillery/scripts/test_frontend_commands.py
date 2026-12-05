@@ -74,6 +74,16 @@ def test_port_uses_environment_when_selected_launcher_has_no_port(tmp_path):
     assert resolve_port(tmp_path, "", "dev") == "4511"
 
 
+def test_first_env_port_is_not_lost_with_many_later_matches(tmp_path):
+    (tmp_path / ".env.development.local").write_text(
+        '# generated settings\n  export PORT = "03456" # first\n'
+        + "PORT=9999\n" * 4096
+    )
+    (tmp_path / ".env").write_text("PORT=8888\n")
+
+    assert resolve_port(tmp_path) == "3456"
+
+
 def test_video_port_lookup_supports_plugin_paths_with_spaces(tmp_path):
     plugin_root = tmp_path / "plugin with spaces"
     target = plugin_root / "commands/scripts/resolve-dev-port"
