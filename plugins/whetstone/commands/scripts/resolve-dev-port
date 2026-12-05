@@ -32,8 +32,11 @@ fi
 if [ -z "$port" ]; then
     for f in .env.development.local .env.local .env.development .env; do
         [ -f "$f" ] || continue
-        port=$(grep -oE '^[[:space:]]*(export[[:space:]]+)?PORT[[:space:]]*=[[:space:]]*"?[0-9]+' "$f" 2>/dev/null | grep -oE '[0-9]+$' | head -1) || port=""
-        [ -n "$port" ] && break
+        # Limit grep at the file, so a downstream reader cannot close a pipe early.
+        if match=$(grep -m 1 -oE '^[[:space:]]*(export[[:space:]]+)?PORT[[:space:]]*=[[:space:]]*"?[0-9]+' "$f" 2>/dev/null); then
+            port=${match##*[!0-9]}
+            break
+        fi
     done
 fi
 
