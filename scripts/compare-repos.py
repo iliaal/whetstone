@@ -350,26 +350,21 @@ def find_overlaps(
 def find_unmatched(
     external_components: list[Component],
     our_components: list[Component],
+    overlaps: list[Match],
     threshold: float = 0.15,
 ) -> list[Component]:
-    """Find external components with no match in our plugin."""
+    """Find gaps using overlaps from the same catalogs and threshold."""
+    # A baseline score of zero counts as covered at nonpositive thresholds,
+    # even if the local catalog has no component of the same kind.
+    if threshold <= 0:
+        return []
+
     our_names = {(c.kind, strip_ia_prefix(c.name)) for c in our_components}
-    unmatched = []
-    for ext in external_components:
-        if (ext.kind, strip_ia_prefix(ext.name)) in our_names:
-            continue
-        best_sim = 0.0
-        for ours in our_components:
-            if ours.kind != ext.kind:
-                continue
-            sim = combined_similarity(ours, ext)
-            best_sim = max(best_sim, sim)
-            # Only existence matters here; overlaps retain the full ranking.
-            if best_sim >= threshold:
-                break
-        if best_sim < threshold:
-            unmatched.append(ext)
-    return unmatched
+    matched_ids = {id(match.theirs) for match in overlaps}
+    return [
+        ext for ext in external_components
+        if id(ext) not in matched_ids and (ext.kind, strip_ia_prefix(ext.name)) not in our_names
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -698,7 +693,7 @@ def main() -> None:
     matches = find_overlaps(our_components, external_components, threshold=args.threshold)
     print(f"  Found {len(matches)} matches", file=sys.stderr)
 
-    unmatched = find_unmatched(external_components, our_components, threshold=args.threshold)
+    unmatched = find_unmatched(external_components, our_components, matches, threshold=args.threshold)
     print(f"  Found {len(unmatched)} unmatched external components", file=sys.stderr)
 
     report = generate_report(our_components, external_by_repo, matches, unmatched, filter_kind)
