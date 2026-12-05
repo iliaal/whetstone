@@ -3205,6 +3205,15 @@ def _unverified_completion_claims(turns):
     return {"claims": claims, "unverified": unverified, "examples": examples}
 
 
+def _session_record(line):
+    """Read a JSONL object, ignoring malformed or non-object records."""
+    try:
+        record = json.loads(line)
+    except json.JSONDecodeError:
+        return None
+    return record if isinstance(record, dict) else None
+
+
 def _parse_session(jsonl_path):
     """Parse a single JSONL session file into structured data.
 
@@ -3231,12 +3240,8 @@ def _parse_session(jsonl_path):
 
     with open(jsonl_path) as f:
         for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
+            obj = _session_record(line)
+            if obj is None:
                 continue
 
             # Skip harness plumbing (task notifications, system events); these
@@ -3253,7 +3258,9 @@ def _parse_session(jsonl_path):
             if msg_type not in ("user", "assistant"):
                 continue
 
-            msg = obj.get("message", {})
+            msg = obj.get("message")
+            if not isinstance(msg, dict):
+                continue
             role = msg.get("role", "")
             if not role:
                 continue
@@ -3703,11 +3710,11 @@ def discover_signals(top_n=30):
             with open(jsonl) as f:
                 for line in f:
                     try:
-                        obj = json.loads(line.strip())
-                        if obj.get("type") != "user":
+                        obj = _session_record(line)
+                        if obj is None or obj.get("type") != "user":
                             continue
-                        msg = obj.get("message", {})
-                        if msg.get("role") != "user":
+                        msg = obj.get("message")
+                        if not isinstance(msg, dict) or msg.get("role") != "user":
                             continue
                         content = msg.get("content", "")
                         text = ""
@@ -3736,7 +3743,7 @@ def discover_signals(top_n=30):
                             hint = m.group().strip().lower()
                             unmatched_candidates[hint].append(text.strip()[:200])
                             all_unmatched.append(text.strip()[:200])
-                    except (json.JSONDecodeError, IndexError):
+                    except IndexError:
                         continue
         except OSError:
             continue
