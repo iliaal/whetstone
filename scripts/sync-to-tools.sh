@@ -8,6 +8,15 @@ set -Eeuo pipefail
 #
 # Usage: bash scripts/sync-to-tools.sh [--dry-run]
 
+if (( $# == 0 )); then
+	DRY_RUN=false
+elif (( $# == 1 )) && [[ "$1" == "--dry-run" ]]; then
+	DRY_RUN=true
+else
+	printf 'Usage: bash scripts/sync-to-tools.sh [--dry-run]\n' >&2
+	exit 2
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SKILLS_DIR="$REPO_ROOT/plugins/whetstone/skills"
@@ -23,9 +32,6 @@ TOOL_DIRS=(
 )
 CODEX_HOME_DIR="${CODEX_HOME:-$HOME/.codex}"
 CODEX_SKILLS_DIR="$CODEX_HOME_DIR/skills"
-
-DRY_RUN=false
-[[ "${1:-}" == "--dry-run" ]] && DRY_RUN=true
 
 added=0
 unchanged=0
