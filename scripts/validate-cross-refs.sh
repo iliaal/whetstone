@@ -94,7 +94,7 @@ while IFS= read -r cmd_file; do
         agent_name=$(agent_name_from_ref "$ref")
         if [[ -n "$agent_name" && -z "${known_agents[$agent_name]:-}" ]]; then
             echo "  ERROR: commands/$cmd_name.md references unknown agent: $agent_name"
-            ((errors++))
+            errors=$((errors + 1))
         fi
     done < <(echo "$content" | grep -oP 'agents/\S+\.md' 2>/dev/null || true)
 
@@ -103,7 +103,7 @@ while IFS= read -r cmd_file; do
         skill_name=$(echo "$ref" | grep -oP 'skills/\K[^/]+' 2>/dev/null || true)
         if [[ -n "$skill_name" && -z "${known_skills[$skill_name]:-}" ]]; then
             echo "  ERROR: commands/$cmd_name.md references unknown skill: $skill_name"
-            ((errors++))
+            errors=$((errors + 1))
         fi
     done < <(echo "$content" | grep -oP 'skills/[a-z][a-z0-9-]+' 2>/dev/null || true)
 
@@ -122,7 +122,7 @@ while IFS= read -r agent_file; do
         skill_name=$(echo "$ref" | grep -oP 'skills/\K[^/]+' 2>/dev/null || true)
         if [[ -n "$skill_name" && -z "${known_skills[$skill_name]:-}" ]]; then
             echo "  ERROR: agents/.../$agent_name.md references unknown skill: $skill_name"
-            ((errors++))
+            errors=$((errors + 1))
         fi
     done < <(echo "$content" | grep -oP 'skills/[a-z][a-z0-9-]+' 2>/dev/null || true)
 
