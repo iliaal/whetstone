@@ -3853,6 +3853,57 @@ class TestDiagnoseParsing:
         assert "error" in r
 
 
+class TestMalformedSessionText:
+    @staticmethod
+    def record(content):
+        return {"type": "user", "sessionId": "valid-session",
+                "message": {"role": "user", "content": content}}
+
+    @staticmethod
+    def text(value):
+        return {"type": "text", "text": value}
+
+    @pytest.mark.parametrize("value", [None, 42, ["not text"], {"not": "text"}])
+    @pytest.mark.parametrize("level", ["record", "message", "text", "tool-result-text"])
+    def test_parser_skips_malformed_record(self, tmp_path, level, value):
+        valid = self.record([self.text("There is a missing label")])
+        prefixed = [self.text("The widget has an error")]
+        malformed = {
+            "record": value,
+            "message": {"type": "user", "message": value},
+            "text": self.record([*prefixed, self.text(value)]),
+            "tool-result-text": self.record([*prefixed, {
+                "type": "tool_result", "content": [self.text("partial result"), self.text(value)],
+            }]),
+        }[level]
+        if isinstance(malformed, dict):
+            malformed["sessionId"] = "bad-session"
+        path = tmp_path / "session.jsonl"
+        path.write_text("".join(json.dumps(record) + "\n" for record in [malformed, valid]))
+        parsed = distiller._parse_session(path)
+        assert parsed["session_id"] == "valid-session"
+        assert [turn["content_text"] for turn in parsed["turns"]] == ["There is a missing label"]
+        assert [turn["typed_text"] for turn in parsed["turns"]] == ["There is a missing label"]
+
+    @pytest.mark.parametrize("value", [None, 42, ["not text"], {"not": "text"}])
+    @pytest.mark.parametrize("level", ["record", "message", "text"])
+    def test_signals_skip_malformed_record(self, tmp_path, monkeypatch, level, value):
+        project = tmp_path / "project"
+        project.mkdir()
+        valid = self.record([self.text("There is a "), self.text("missing label")])
+        malformed = {
+            "record": value,
+            "message": {"type": "user", "message": value},
+            "text": self.record([self.text("The widget has an error"), self.text(value)]),
+        }[level]
+        (project / "session.jsonl").write_text(
+            "".join(json.dumps(record) + "\n" for record in [malformed, valid]))
+        monkeypatch.setattr(distiller, "CLAUDE_PROJECTS_DIR", tmp_path)
+        report = distiller.discover_signals()
+        assert report["total_unmatched_with_hints"] == 1
+        assert report["top_candidates"][0]["examples"] == ["There is a missing label"]
+
+
 class TestClassifySignal:
     """Signal classification must ignore tool_result text (skill bodies,
     quoted material) and scan only what the user actually typed."""
