@@ -4146,10 +4146,25 @@ def approve_golden(skill_name):
     }
 
 
+def _iter_misfire_rows():
+    """Yield harvested rows with their owner skill without buffering prior rows."""
+    for skill_dir in sorted(EVAL_DATA_DIR.iterdir()):
+        if not skill_dir.is_dir() or skill_dir.name == "_unattributed":
+            continue
+        sessions_file = skill_dir / "sessions.jsonl"
+        if not sessions_file.exists():
+            continue
+        with open(sessions_file) as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    yield skill_dir.name, json.loads(line)
+
+
 def analyze_misfires(min_examples=30, include_stale=False):
     """Identify skills that are frequently injected into tasks where they're not needed.
 
-    Reads all harvested session data across all skills. For each skill, checks how
+    Streams harvested session rows across all skills. For each skill, checks how
     often it was injected alongside other skills (co-injection) and how often the
     task text actually relates to the skill's domain (relevance). Skills with high
     injection count but low relevance are misfiring -- their trigger regex is too broad.
@@ -4161,32 +4176,6 @@ def analyze_misfires(min_examples=30, include_stale=False):
         sys.exit(1)
 
     manifest = _load_skill_manifest()
-
-    # Collect all examples across all skills, tagged with the directory (owner)
-    # skill they were harvested under.
-    all_examples = []  # list of (owner_skill, example)
-    stale_count = 0
-    for skill_dir in sorted(EVAL_DATA_DIR.iterdir()):
-        if not skill_dir.is_dir() or skill_dir.name == "_unattributed":
-            continue
-        sessions_file = skill_dir / "sessions.jsonl"
-        if not sessions_file.exists():
-            continue
-        with open(sessions_file) as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                ex = json.loads(line)
-                if not include_stale:
-                    staleness = _is_example_stale(ex, skill_dir.name, manifest)
-                    if staleness["pattern_stale"]:
-                        stale_count += 1
-                        continue
-                all_examples.append((skill_dir.name, ex))
-
-    if stale_count:
-        print(f"  Filtered {stale_count} stale examples (use --include-stale to include)", file=sys.stderr)
 
     # For each skill, count: total injections, relevant injections, co-injection patterns
     skill_stats = defaultdict(lambda: {
@@ -4203,7 +4192,13 @@ def analyze_misfires(min_examples=30, include_stale=False):
         if skill_file.exists():
             skill_keywords_cache[skill_dir.name] = _extract_skill_keywords(skill_file.read_text())
 
-    for owner_skill, ex in all_examples:
+    total_examples = 0
+    stale_count = 0
+    for owner_skill, ex in _iter_misfire_rows():
+        if not include_stale and _is_example_stale(ex, owner_skill, manifest)["pattern_stale"]:
+            stale_count += 1
+            continue
+        total_examples += 1
         injected = ex.get("injected_skills", [])
         task_input = ex.get("task_input", "")
         signal = ex.get("signal", "ambiguous")
@@ -4240,6 +4235,9 @@ def analyze_misfires(min_examples=30, include_stale=False):
             if other["skill"] != owner_skill:
                 stats["co_injected_with"][other["skill"]] += 1
 
+    if stale_count:
+        print(f"  Filtered {stale_count} stale examples (use --include-stale to include)", file=sys.stderr)
+
     # Rank by misfire rate (irrelevant / injected)
     results = []
     for skill_name, stats in sorted(skill_stats.items()):
@@ -4264,7 +4262,7 @@ def analyze_misfires(min_examples=30, include_stale=False):
     results.sort(key=lambda x: -x["misfire_rate"])
 
     return {
-        "total_examples": len(all_examples),
+        "total_examples": total_examples,
         "skills_analyzed": len(results),
         "misfires": results,
     }
