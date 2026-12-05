@@ -3866,14 +3866,16 @@ def _extract_skill_keywords(skill_text):
     return keywords
 
 
+def _task_keywords(task_input):
+    return set(_re.findall(r'[a-zA-Z]{3,}', task_input.lower()))
+
+
 def _check_skill_relevance(task_input, skill_keywords, threshold=2):
     """Check if a task is relevant to a skill based on keyword overlap.
 
     Returns (is_relevant, overlap_count).
     """
-    task_lower = task_input.lower()
-    task_words = set(_re.findall(r'[a-zA-Z]{3,}', task_lower))
-    overlap = skill_keywords & task_words
+    overlap = skill_keywords & _task_keywords(task_input)
     return len(overlap) >= threshold, len(overlap)
 
 
@@ -4322,16 +4324,17 @@ def analyze_undertriggers(min_examples=5, include_stale=False, skill_filter=None
         if skill_file.exists():
             skill_keywords_cache[skill_dir.name] = _extract_skill_keywords(skill_file.read_text())
 
-    results = []
+    stats = {
+        skill_name: {"no_fire": 0, "hits": 0, "overlap_sum": 0, "samples": []}
+        for skill_name, keywords in skill_keywords_cache.items() if keywords
+    }
     stale_count = 0
-    for skill_name, keywords in sorted(skill_keywords_cache.items()):
-        if not keywords:
-            continue
-        no_fire = 0
-        overlaps = []
-        samples = []
-        for ex in corpus.values():
-            if any(i.get("skill") == skill_name for i in ex.get("injected_skills", [])):
+    for ex in (corpus.values() if stats else ()):
+        fired_for = [i.get("skill") for i in ex.get("injected_skills", [])]
+        task_input = ex.get("task_input", "")
+        task_words = None
+        for skill_name, row in stats.items():
+            if skill_name in fired_for:
                 continue
             # Staleness keys to the CANDIDATE skill: a session captured before
             # this skill's pattern last changed says nothing about it firing now.
@@ -4339,28 +4342,37 @@ def analyze_undertriggers(min_examples=5, include_stale=False, skill_filter=None
                 if _is_example_stale(ex, skill_name, manifest)["pattern_stale"]:
                     stale_count += 1
                     continue
-            no_fire += 1
-            task_input = ex.get("task_input", "")
-            is_candidate, count = _check_skill_relevance(task_input, keywords, threshold=overlap)
-            if not is_candidate:
+            row["no_fire"] += 1
+            # Reuse this task's words without retaining sets for the full corpus.
+            if task_words is None:
+                task_words = _task_keywords(task_input)
+            count = len(skill_keywords_cache[skill_name] & task_words)
+            if count < overlap:
                 continue
-            overlaps.append(count)
+            row["hits"] += 1
+            row["overlap_sum"] += count
+            samples = row["samples"]
             if len(samples) < 3:
                 samples.append({
                     "task": task_input[:150],
                     "overlap": count,
                     "session_id": ex.get("session_id", ""),
-                    "fired_for": [i.get("skill") for i in ex.get("injected_skills", [])],
+                    "fired_for": fired_for.copy(),
                 })
+
+    results = []
+    for skill_name, row in stats.items():
+        no_fire = row["no_fire"]
+        hits = row["hits"]
         if no_fire < min_examples:
             continue
         results.append({
             "skill": skill_name,
             "no_fire": no_fire,
-            "high_overlap_no_fire": len(overlaps),
-            "candidate_rate": round(len(overlaps) / no_fire, 3),
-            "mean_overlap": round(sum(overlaps) / len(overlaps), 2) if overlaps else 0,
-            "samples": samples,
+            "high_overlap_no_fire": hits,
+            "candidate_rate": round(hits / no_fire, 3),
+            "mean_overlap": round(row["overlap_sum"] / hits, 2) if hits else 0,
+            "samples": row["samples"],
         })
 
     if stale_count:
