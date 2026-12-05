@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 
 SCRIPT = Path(__file__).with_name("compare-repos.py")
@@ -19,7 +20,12 @@ class UnmatchedTests(unittest.TestCase):
     def setUpClass(cls):
         module = runpy.run_path(str(SCRIPT))
         cls.component = module["Component"]
-        cls.find_unmatched = staticmethod(module["find_unmatched"])
+        cls.find_overlaps = staticmethod(module["find_overlaps"])
+        cls.find_unmatched_from_overlaps = staticmethod(module["find_unmatched"])
+
+    def find_unmatched(self, external, ours, threshold=0.15):
+        overlaps = self.find_overlaps(ours, external, threshold)
+        return self.find_unmatched_from_overlaps(external, ours, overlaps, threshold)
 
     def make(self, name, *, kind="skill", keywords=()):
         return self.component(kind=kind, name=name, repo="fixture", path=name,
@@ -56,9 +62,10 @@ class UnmatchedTests(unittest.TestCase):
     def test_unmatched_order_duplicates_and_later_mutations_are_preserved(self):
         first = self.make("first", keywords=["missing"])
         last = self.make("last", keywords=["present"])
+        same_name_gap = self.make("last", keywords=["missing"])
         ours = self.make("local", keywords=["present"])
-        external = [first, last, first]
-        self.assertEqual(self.find_unmatched(external, [ours]), [first, first])
+        external = [first, last, same_name_gap, first]
+        self.assertEqual(self.find_unmatched(external, [ours]), [first, same_name_gap, first])
         ours.keywords[:] = ["missing"]
         self.assertEqual(self.find_unmatched(external, [ours]), [last])
         ours.name = "ia-last"
@@ -171,6 +178,25 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                     self.assertIn(f"- **{selected}**: 0 skills, 0 agents", report)
                     self.assertNotIn("layout not recognized", report)
                     self.assertIn("- External components scanned: 1", report)
+
+    def test_report_only_scores_each_pair_once(self):
+        self.write(self.checkout, ".compare-cache/external.json", json.dumps([{
+            "kind": "agent", "name": "unrelated", "repo": "fixture",
+            "path": "agents/unrelated.md",
+        }]))
+        output = self.root / "report.md"
+        module = runpy.run_path(str(self.script))
+        namespace = module["main"].__globals__
+        score = Mock(wraps=namespace["combined_similarity"])
+        with (
+            patch.object(sys, "argv", [str(self.script), "--report-only", "--output", str(output)]),
+            patch("sys.stderr"),
+            patch("sys.stdout"),
+            patch.dict(namespace, {"combined_similarity": score}),
+        ):
+            module["main"]()
+        self.assertEqual(score.call_count, 1)
+        self.assertIn("unrelated", output.read_text(encoding="utf-8"))
 
     def test_report_only_reuses_successfully_scanned_empty_catalog(self):
         repo = self.root / "unsupported"
