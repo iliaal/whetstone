@@ -7,10 +7,11 @@ and `agents/` at the repo root, (2) `plugins/<name>/skills|agents/`, and
 generates a structured markdown comparison report. Commands and other layouts
 are not scanned.
 
-Fresh scans require every supplied path to be an existing directory. Invalid
-paths fail preflight before either cache or the output report is changed;
-directories with no supported components remain valid inputs. This preflight
-does not protect against paths disappearing during a scan.
+Fresh scans require at least one path, and every supplied path must be an
+existing directory. Missing or invalid paths fail preflight before either
+cache or the output report is changed; directories with no supported
+components remain valid inputs. This preflight does not protect against paths
+disappearing during a scan.
 With `--report-only`, the script skips the external scan and reuses the cached
 external catalog. It still rescans Whetstone and refreshes `ours.json`, even
 if the external cache is missing.
@@ -581,6 +582,9 @@ def main() -> None:
     # Reject invalid inputs before refreshing either cache or a report. An
     # empty directory is valid; a missing path is not an empty repository.
     if not args.report_only:
+        if not args.repos:
+            print("Provide repo path(s) or use --report-only", file=sys.stderr)
+            sys.exit(1)
         for repo in args.repos:
             if not Path(repo).is_dir():
                 parser.error(f"Repository path is not a directory: {repo}")
@@ -602,10 +606,6 @@ def main() -> None:
             sys.exit(1)
         external_components = load_catalog(external_cache)
     else:
-        if not args.repos:
-            print("Provide repo path(s) or use --report-only", file=sys.stderr)
-            sys.exit(1)
-
         repo_paths: list[Path] = []
         for r in args.repos:
             p = Path(r).resolve()

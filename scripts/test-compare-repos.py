@@ -362,6 +362,29 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                     self.assertEqual({c["kind"] for c in json.loads(cache.read_text())},
                                      {"skill", "agent"})
 
+    def test_missing_repo_paths_do_not_create_or_replace_cache(self):
+        cache = self.checkout / ".compare-cache"
+        output = self.root / "comparison.md"
+        for populated in (False, True):
+            for mode in ((), ("--catalog",)):
+                with self.subTest(populated=populated, mode=mode):
+                    shutil.rmtree(cache, ignore_errors=True)
+                    if populated:
+                        self.write(self.checkout, ".compare-cache/ours.json", "ours sentinel\n")
+                        self.write(self.checkout, ".compare-cache/external.json", "external sentinel\n")
+                    output.write_text("report sentinel\n", encoding="utf-8")
+                    before = {path.name: path.read_bytes() for path in cache.glob("*")}
+                    result = subprocess.run(
+                        [sys.executable, str(self.script), "--output", str(output), *mode],
+                        cwd=self.root, capture_output=True, text=True, timeout=10,
+                    )
+                    self.assertEqual({path.name: path.read_bytes() for path in cache.glob("*")}, before)
+                    self.assertEqual(cache.exists(), populated)
+                    self.assertEqual(output.read_text(encoding="utf-8"), "report sentinel\n")
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual(result.stderr, "Provide repo path(s) or use --report-only\n")
+
     def test_invalid_repo_paths_fail_before_scanning_or_writing(self):
         repo = self.make_agents_repo()
         missing = self.root / "missing"
