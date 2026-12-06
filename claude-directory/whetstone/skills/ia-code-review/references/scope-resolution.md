@@ -17,6 +17,8 @@ A review is read-only on the working tree. Start checkout inspection with:
 git status --short --branch -uall
 ```
 
+An empty result does not prove the tree equals a revision when index flags hide
+edits; see [hidden index flags](#hidden-index-flags-defeat-the-clean-checkout-gate).
 Treat every modified, staged, and untracked file in that output as the user's
 work-in-progress, not as clutter to clear. Do **not**, as review setup, run any
 of: `git switch` / `git checkout <branch>`, `git reset --hard`, `git clean`,
@@ -143,8 +145,8 @@ for execution, which can depend on files outside the diff. Preserve the user's
 checkout as described above.
 
 When the branch is checked out, run tests or probes there only after
-`git status --short -uall` is empty and `git rev-parse HEAD` equals
-`REVIEW_HEAD`, and name that SHA beside the evidence. Uncommitted or untracked
+`git status --short -uall` is empty, no [hidden index flags](#hidden-index-flags-defeat-the-clean-checkout-gate)
+are set, and `git rev-parse HEAD` equals `REVIEW_HEAD`, and name that SHA beside the evidence. Uncommitted or untracked
 files, including another session's, make a local run evidence about a tree the
 change does not contain. Otherwise run in a dedicated worktree at `REVIEW_HEAD`,
 or label the result as covering the working tree, not the head.
@@ -167,6 +169,15 @@ target, compare each rewritten unit between head and target directly
 (`git log -S<symbol> origin/<target>`), compose the merge mechanically, run the
 suite on the composed tree, and confirm the broken file carries zero conflict
 markers.
+
+### Hidden index flags defeat the clean-checkout gate
+
+An empty `git status` is not proof that the tree equals `REVIEW_HEAD`: index
+entries flagged assume-unchanged (a lowercase tag in `git ls-files -v -z`) or
+skip-worktree (`S`) hide their working-tree edits from status and diff. Run the
+status and diff checks with `git -c core.fsmonitor=false` so a stale monitor
+cannot hide changes either. If any entry carries either flag, run in a dedicated
+worktree at `REVIEW_HEAD` or read by SHA. Never clear the user's flags.
 
 ### Stacked branches
 

@@ -145,6 +145,8 @@ Only pattern 2 is a finding.
 
 **Laravel 11+ `HasOneOrMany::limit()` in an eager-load is per-parent, not global.** `->with(['relation' => fn ($q) => $q->limit(N)])` uses `groupLimit` when `$this->parent->exists` is false (eager-load path), which the older "this limits rows total, not per parent" finding no longer applies to.
 
+**JavaScript `parseFloat` on a money or quantity string reads only a prefix.** `Math.round(parseFloat(amount) * 1e6)` turns `"1,500"` into 1, `"12.5.0"` into 12.5, `"1e3"` into 1000, and sends `"$50"` onward as `NaN`; `Number()` rejects the first two but still accepts `"1e3"`, `"0x10"`, and `""` (as 0). Full-match a strict decimal pattern, convert to integer minor units with integer or `BigInt` arithmetic on the split string, and reject before both the live and dry-run branches.
+
 When flagging a language/framework idiom as broken, first check the vendor source for the current version's behavior. Patterns that were traps in v10 often aren't in v11. If the harness has the Context7 MCP, run `query-docs` (after `resolve-library-id`) against the library at the project's pinned version (`composer.json` / `package.json` / `requirements.txt` / `go.mod`) before filing; see `language-profiles.md` "Verifying framework idioms before flagging" for the exact protocol.
 
 ## Same-name symbols across Enum / Model / DTO / Request

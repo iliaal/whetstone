@@ -164,6 +164,8 @@ Register in `bootstrap/app.php` middleware stack.
 
 Configure `->trustProxies(at: [...])` in `bootstrap/app.php` with the real proxy addresses; leaving it unset is not "trust nothing". From v11.45.2 in every later 11.x release (no 11.x fix), v12.22.0 through v12.72.0, and through v13.42.0, an unset proxy list trusts every caller when the client-supplied `Host` header ends in `.on-forge.com` or `.on-vapor.com`, so `X-Forwarded-For` sets `$request->ip()` and IP-keyed rate limits and allowlists can be bypassed. v13.43.0 and v12.73.0 (framework PR #62484) also require the Forge or Vapor environment variable. Test by sending `Host: x.on-forge.com` with `X-Forwarded-For: 10.9.9.9` and asserting `$request->ip()` is the socket address.
 
+From v13.20.0 through v13.44.1 (framework PR #60726), `trustProxies(at: '*')` and `at: '**'` trust `0.0.0.0/0` and `::/0`, so every `X-Forwarded-For` hop counts as a proxy and the client-supplied left-most entry becomes `$request->ip()` even behind a real proxy that appends the peer address; hosted defaults that use the wildcard (Cloud, Forge, Vapor) are affected. v13.45.0 (framework PR #62702) reverts to trusting only `REMOTE_ADDR`; no 12.x release has the regression. On affected versions, list the proxy addresses instead of the wildcard. Test by sending `X-Forwarded-For: 10.9.9.9, <address the proxy appends>` through one trusted hop and asserting `$request->ip()` is the appended address.
+
 ### Blade dynamic components
 
 Affected through v13.42.0, and in 12.x through v12.72.0, `<x-dynamic-component component="..." :title="$value" />` passes a bound attribute that is not a constructor prop to `$attributes` unescaped, while the same binding on a static `<x-...>` tag is HTML-escaped; `ComponentAttributeBag` rewrites `"` to `\"`, which a browser does not treat as an escape. v13.43.0 (framework PR #62455) and v12.73.0 (framework PR #62456) fix it. On affected versions, use an echoed attribute (`title="{{ $value }}"`), which is escaped, or `e($value)` in the binding, for any user-influenced value. Test by rendering the dynamic tag with `'"><script>x</script>'` and asserting the output contains `&quot;&gt;`.
@@ -186,6 +188,11 @@ Password::min(12)->letters()->mixedCase()->numbers()->symbols()
 - Store outside public disk: `$request->file('doc')->store('documents', 's3')`
 - Store the validated value, not a fresh read: in a form request, `$request->validated('doc')?->store('documents', 's3')`; with inline validation, `$request->validate([...])['doc']->store('documents', 's3')`. From v13.25.0 through v13.42.0 (fixed in v13.43.0, framework PR #62521), an empty text field with the same name hides the file from validation, so an optional rule such as `nullable|mimes:pdf` passes while `$request->file('doc')` returns the unvalidated upload. Test by posting both `doc=` and a `.php` file under `doc` and asserting a 422.
 - Never trust the original filename
+- Pair `dimensions:` with `image` or an explicit `mimes:` allowlist. Through v13.44.1, and in every 12.x release through v12.74.0, `dimensions` passes any SVG before checking anything, so `['file', 'dimensions:max_width=2000']` accepts a script-bearing SVG. From v13.45.0 (framework PR #62716) an SVG passes only when the attribute also has `image:allow_svg`, `mimes:` including `svg`, or `mimetypes:image/svg+xml`. Test by uploading `<svg><script>` content and asserting a 422.
+
+### Redirect origin checks
+
+Through v13.44.1, and in every 12.x release through v12.74.0, `RedirectResponse::enforceSameOrigin()` and `Uri::of()->host()` parse per RFC 3986, so `https://evil.com\@app.test` is judged same-origin while browsers, which follow the WHATWG URL Standard, navigate to `evil.com`. v13.45.0 (framework PR #62718) normalizes backslashes in the authority and makes `enforceSameOrigin()` fall back on backslashes, control characters, whitespace, and unparseable targets. On affected versions, reject targets containing `\` or bytes `0x00`-`0x20` and `0x7F` before calling either helper. Test that a redirect to `https://evil.com\@<app host>` lands on the fallback.
 
 ### Dependency Audit
 

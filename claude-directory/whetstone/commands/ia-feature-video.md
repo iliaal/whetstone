@@ -64,7 +64,7 @@ gh pr view --json number -q '.number'
 gh pr view [number] --json url,title,files,headRefName,headRefOid
 ```
 
-Record `PR_URL`, `PR_SHA`, and changed paths. Keep that URL and SHA pinned through publication.
+Record the URL as `[pr-url]`, `headRefOid` as `[pr-sha]`, and changed paths. Keep that URL and SHA pinned through publication.
 
 **Map files to testable routes** (same mapping used by `/ia-test-browser`; see [shared-references/agent-browser-cli.md](../shared-references/agent-browser-cli.md) for the full file-to-route table).
 
@@ -209,6 +209,9 @@ ffmpeg -y -framerate 0.5 -pattern_type glob -i '[capture-dir]/screenshots/*.png'
 ```bash
 rclone listremotes || exit "$?"
 
+PR_URL='[pr-url]'
+PR_SHA='[pr-sha]'
+
 # Config: set these to your rclone remote, bucket, and public base URL
 R2_REMOTE="${R2_REMOTE:-r2}"              # rclone remote name
 R2_BUCKET="${R2_BUCKET:-my-bucket}"       # bucket name
@@ -255,7 +258,8 @@ Require a successful upload, verified public URLs, and authorization for the sel
 
 For an edit, save the body used to draft the proposed change:
 ```bash
-gh pr view "$PR_URL" --json body > "[capture-dir]/pr-body-original.json"
+PR_URL='[pr-url]'
+gh pr view "${PR_URL:?}" --json body > "[capture-dir]/pr-body-original.json"
 ```
 
 **Add video section to PR description:**
@@ -284,7 +288,11 @@ Preserve unrelated sections and label any approved served-revision override with
 Set `PR_ACTION` and `PR_DRAFT` to the approved action and file. Use `edit` with `[capture-dir]/pr-body.md` or `comment` with `[capture-dir]/pr-comment.md`. Include the revision label in either draft.
 
 ```bash
-case "$PR_ACTION" in
+PR_URL='[pr-url]'
+PR_SHA='[pr-sha]'
+PR_ACTION='[approved-action]'
+PR_DRAFT='[approved-draft-path]'
+case "${PR_ACTION:?}" in
   edit)
     gh pr view "${PR_URL:?}" --json body > "[capture-dir]/pr-body-current.json" &&
       cmp -s "[capture-dir]/pr-body-original.json" "[capture-dir]/pr-body-current.json" || exit "$?"

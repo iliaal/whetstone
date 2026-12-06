@@ -49,6 +49,7 @@ Run applicable steps in order within the user's authorized scope. Carry explicit
 
     - A confirmed failed required check is actionable in Step 9. Await pending required checks. If a canceled required check still blocks, report it separately from code failures.
     - Missing required contexts after a grace period -> name the exact missing contexts and expected providers, even if other checks are green. Report the registration blocker and keep it out of the code-fix loop.
+    - A failed job with no executed steps and an annotation beginning `The job was not started because` was refused by GitHub (billing or account limits), not failed by code. Report it as an infrastructure blocker before reading logs, and keep it out of Step 9 and its fix-iteration cap.
     - A draft with no checks after a grace period -> report `DRAFT_PR_WITH_NO_CHECKS`. Mark ready for review only when authorized.
     - A human-approval gate with no actionable check failure -> report `BLOCKED_BY_REVIEW_GATE`.
     - When effective policy confirms required checks, keep optional results outside the fix and wait loops. When policy confirms zero requirements, disclose the optional-check fallback. Diagnose failures, await pending checks, and report skipped or canceled checks without waiting on them. With zero registered checks after the grace period, report `NO_CHECKS_REGISTERED`.

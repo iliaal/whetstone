@@ -95,7 +95,7 @@ Draft a clear, searchable title using conventional format (`feat:`, `fix:`, `ref
 
 Example: `feat: Add User Authentication` → `2026-01-21-feat-add-user-authentication-plan.md`
 
-Choose the detail level in Step 4 based on scope. The `ia-planning` skill's Plan Template owns the section structure; do not restate sections here.
+Choose the detail level in Step 4 based on scope. Plans this command writes under `docs/plans/` use the detail-level templates in [workflow-plan-templates.md](../shared-references/workflow-plan-templates.md); the `ia-planning` skill's Plan Template governs `.plan/task_plan.md` execution plans. Do not restate sections here.
 
 ### 3. SpecFlow Analysis
 

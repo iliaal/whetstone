@@ -176,13 +176,29 @@ async fn shutdown_signal() {
 }
 
 // main.rs
+use std::future::IntoFuture;
+
+const DRAIN_BUDGET: Duration = Duration::from_secs(30);
+
 let listener = tokio::net::TcpListener::bind(&config.addr).await?;
-axum::serve(listener, app::router(state))
-    .with_graceful_shutdown(shutdown_signal())
-    .await?;
+let (signalled_tx, signalled_rx) = tokio::sync::oneshot::channel::<()>();
+let server = axum::serve(listener, app::router(state))
+    .with_graceful_shutdown(async move {
+        shutdown_signal().await;
+        let _ = signalled_tx.send(());
+    })
+    .into_future();
+tokio::pin!(server);
+tokio::select! {
+    res = &mut server => res?,
+    _ = signalled_rx => match tokio::time::timeout(DRAIN_BUDGET, &mut server).await {
+        Ok(res) => res?,
+        Err(_) => tracing::warn!("drain budget exceeded; dropping in-flight requests"),
+    },
+}
 ```
 
-- Drain in-flight requests up to a budget (30s typical), then hard-exit.
+- Drain in-flight requests up to a budget (30s typical), then hard-exit. The budget starts when the signal fires, not at startup; on timeout, returning from `main` shuts down the runtime, which cancels the remaining connection tasks.
 - Close DB pools and flush telemetry *after* the server returns, before `main` exits.
 
 ## Testing

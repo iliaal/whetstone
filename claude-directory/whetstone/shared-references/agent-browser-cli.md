@@ -23,6 +23,8 @@ agent-browser --session "[session-id]" press Enter          # Press key
 # Screenshots
 agent-browser --session "[session-id]" screenshot "[capture-dir]/[route-id]-[width]x[height]-[state-id]-[iteration]-viewport.png" # Viewport screenshot
 agent-browser --session "[session-id]" screenshot --full "[capture-dir]/[route-id]-[width]x[height]-[state-id]-[iteration]-full.png" # Full page screenshot
+agent-browser --session "[session-id]" scrollintoview "[selector]"   # Bring lazy content into view before capture
+agent-browser --session "[session-id]" eval "[js-expression]"        # Readiness checks before a signoff capture; see browser-test-coverage.md
 
 # Debug evidence
 agent-browser --session "[session-id]" console --json > "[capture-dir]/[route-id]-[width]x[height]-[state-id]-[iteration]-console.json" # Console messages, including severity

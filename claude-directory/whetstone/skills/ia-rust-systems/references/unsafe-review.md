@@ -141,3 +141,42 @@ Accept: implement `Sealed` only for concrete crate types (`impl private::Sealed 
 ## 6. File-backed mappings need stable backing storage
 
 For a file-backed `memmap2` mapping, establish how the mapped file stays free of conflicting modification or truncation throughout the mapping's lifetime, including writes by other processes. A read-only handle leaves other writers unaffected. Record the guarantee in the safety reasoning and verify how the deployment enforces it. When the backing file can change and isolation is unproved, read into an owned buffer instead. [Mapping safety contract](https://docs.rs/memmap2/latest/memmap2/struct.MmapOptions.html#safety)
+
+## 7. An FFI export must stop panics at the boundary
+
+For every `#[no_mangle]` / `#[unsafe(no_mangle)]` `extern "C" fn`, check that the body runs inside `std::panic::catch_unwind` and maps a caught panic to the function's documented error return. Since Rust 1.81 a panic that reaches an `extern "C"` boundary aborts the process (whether destructors up to the boundary run is unspecified), so an uncaught panic in a library export kills the host program. Declare `extern "C-unwind"` only when the foreign caller is built to propagate or catch unwinding. Under `panic = "abort"`, `catch_unwind` catches nothing and every panic aborts; return errors instead of panicking on input-dependent paths.
+
+Memory handed to the caller with `into_raw` (`CString::into_raw`, `Box::into_raw`) must come back through the crate's own exported free function that calls the matching `from_raw`; reject documentation or callers that release it with C `free()`, since Rust's allocator need not be the C allocator.
+
+Accept:
+
+```rust
+#[unsafe(no_mangle)]
+pub extern "C" fn mylib_render(input: *const c_char) -> *mut c_char {
+    std::panic::catch_unwind(|| {
+        if input.is_null() {
+            return std::ptr::null_mut();
+        }
+        // SAFETY: the caller contract requires a NUL-terminated string valid for this call.
+        let s = unsafe { CStr::from_ptr(input) }.to_string_lossy();
+        CString::new(render(&s)).map_or(std::ptr::null_mut(), CString::into_raw)
+    })
+    .unwrap_or(std::ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn mylib_free_string(p: *mut c_char) {
+    if !p.is_null() {
+        // SAFETY: p came from mylib_render's CString::into_raw and is freed once.
+        drop(unsafe { CString::from_raw(p) });
+    }
+}
+```
+
+## 8. `unsafe impl Send` / `Sync` needs a bound on every type parameter
+
+`unsafe impl<T> Send for Wrapper<T> {}` with no `T: Send` bound is unsound: it lets an `Rc` or other thread-bound value cross threads. For each such impl, check the bounds against how `T` is reached:
+
+- `Send` requires `T: Send`.
+- `Sync` requires `T: Sync` whenever any `&self` method hands out `&T`, because sharing the wrapper then shares `T`.
+- `Sync` with `T: Send` alone is sound only when every access to `T` goes through `&mut self` or a lock that grants exclusive access, as `Mutex<T>` does.

@@ -48,4 +48,6 @@ Before starting a multi-phase plan, trace each phase output to a later consumer 
 
 Even partial results from a failed swarm run have value. When some agents succeed and others fail, collect and present the successful outputs rather than discarding everything. Mark failed tasks as incomplete in the synthesis so downstream consumers know which areas lack coverage.
 
+**Merge a follow-up or re-run into saved results by rule, not by hand.** A unit's new output replaces its saved items only when that unit completed in full (extracted and verified) and returned at least as many items as before. A failed, budget-capped, or smaller re-run only adds items at locations not already saved. Apply the merge with a script.
+
 **Uniform failure across every unit is an infrastructure result, not a clean verdict.** A pipeline that emits "no findings" when every unit errored the same way is indistinguishable from a clean run. When the failure count equals the unit count and the failures share a cause, report the provider, auth, or model failure and suppress the verdict.

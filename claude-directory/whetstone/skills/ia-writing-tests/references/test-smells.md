@@ -44,7 +44,7 @@ Extended rationale, fix ladders, and mechanics for the longer items: [anti-patte
 
 **Symptom:** A test fails intermittently and the response is re-run until it passes. Each re-run silences a detector: the flake is a real race, ordering dependency, or shared-state bug in the test or the code.
 
-**Fix:** Treat flaky as red: fix it now, or skip it visibly with a reason and an owner (a linked issue, a named TODO) so it cannot quietly rot. Never leave it in the suite passing-by-retry.
+**Fix:** Treat flaky as red: fix it now, or skip it visibly with a reason and an owner (a linked issue, a named TODO) so it cannot quietly rot. Never leave it in the suite passing-by-retry. Before raising a timing bound or adding a retry, reproduce the race with a test that fails on it, then classify the cause: when the test waits on the wrong signal, fix the test (injected clock, synchronization barrier, deterministic poll deadline); when the product signals completion before its work settles, fix the product and keep the failing-first test as the regression.
 
 ### Test-only methods in production code
 

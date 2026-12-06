@@ -5,6 +5,41 @@ All notable changes to the whetstone plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.1.9] - 2026-12-06
+
+Patch release with 24 commits. A reference-repository sync and its follow-up audit added security, framework, and agent-shell guidance; the CLI reported malformed configs instead of crashing; and a new Claude plugin directory edition shipped without hooks, scripts, or MCP servers. The plugin includes 29 skills, 18 agents, and 19 commands.
+
+### Added
+
+- A Claude plugin directory edition at `claude-directory/whetstone/`: a Markdown-and-JSON copy of the plugin without hooks, bundled scripts, the MCP server, `/ia-resolve-pr`, or non-standard frontmatter. Its README lists the external services the plugin uses.
+
+### Changed
+
+- `ia-code-review` added security-review rows for empty or default signing keys, keyed hashes used as MACs, algorithm allowlists built from the token's own `alg`, SSH host-key auto-accept and disabled Rust TLS verification, webhook signatures checked without a replay window, and redactors that miss symbol keys or encoded secrets. It also flagged caps the bounded actor can raise itself, prefix-only `parseFloat` on money strings, index flags that hide edits from a clean-checkout check, and external review failures reported only in the JSONL event stream.
+- `ia-php-laravel` recorded Laravel regressions fixed in v13.45.0: `trustProxies(at: '*')` trusted every hop from v13.20.0 through v13.44.1, and through v13.44.1 and every 12.x release through v12.74.0, `dimensions` passed any SVG, `not_in` accepted equivalent strings such as `"01"`, and `enforceSameOrigin()` judged `https://evil.com\@app.test` same-origin.
+- `ia-rust-systems` added FFI export checks (`catch_unwind` at every `extern "C"` boundary, memory freed through the crate's own free function) and bound rules for `unsafe impl Send` and `Sync`. The axum shutdown example started its drain budget when the signal fires.
+- `ia-linux-bash-scripting` and `ia-verification-before-completion` stopped relying on `set -e` for commands an agent runs through its shell tool, where the harness can ignore errexit. `/ia-resolve-pr` chained its preview steps with `&&`.
+- `ia-nodejs-backend` covered NestJS `ValidationPipe` passing the unconverted input to handlers, Express status errors from body parsing, messages that fail deserialization and are never settled, and keep-alive connections that outlast the shutdown budget.
+- `ia-agent-native-architecture` executed tool calls only when the stop reason is tool use, and returned partial results for truncated tool calls and empty replies. Its hook guidance denied when an operator-named policy file is missing, and intervention evaluation added leave-one-out arms and transcript-verified exposure.
+- `ia-orchestrating-swarms` sized extraction workers by input density, asked for an agent budget before input-scaled fan-out, and merged re-run results by rule. `ia-git-worktree` weighed harness-supplied worktrees, `ia-md-docs` scoped approval rules by action and resolved Codex `AGENTS.override.md`, `ia-frontend-design` added a motion frequency budget and interaction timing, and `ia-writing` kept customer data and secrets out of PR descriptions.
+- `/ia-test-browser` classified expected behavior against existing tests, recommended regression tests, and checked that images loaded and animations settled before the signoff capture. `/ia-review` and `/ia-verify` checked the frozen head before testing a local checkout, `/ia-lfg` reported jobs GitHub refused to start as infrastructure blockers, and the infrastructure engineer proved each CI gate fails on a known violation.
+- `ia-code-review` activated on "reviewing", "reviewed", and "reviews", and took over "deep review" requests about code from `ia-meta-prompting`.
+
+### Fixed
+
+- `ia-planning`'s `init-plan.sh` dropped GNU-only `mv -T`, and the plan format stated its Bash 4.1 requirement. `/ia-plan` named one template owner per plan type.
+- `ia-test-audit`'s JUnit census matched rootdir-relative report paths instead of reporting collected files as never run.
+- `/ia-reproduce-bug` and `/ia-feature-video` stopped depending on shell variables surviving between tool calls. `/ia-verify` reports could show an ERROR state, and `/ia-resolve-pr` treated raw comment bodies as untrusted.
+- `whetstone convert`, `install`, and `sync` skipped null MCP server entries, rejected unknown `--agentMode` values and `Object.prototype` names as targets, reported malformed hook configs as config errors, warned when OpenCode sync copied secret-looking MCP headers, and kept the first `PORT` setting in generated env files.
+
+### Removed
+
+- Unused repository maintenance tooling: SkillOpt, the benchmarks, the skills.sh distillation pipeline, `evolve.py`, 16 `distiller.py` subcommands, and six repository-only commands for evolving, evaluating, and diagnosing components. No plugin component changed.
+
+### For contributors
+
+- Session readers kept running past malformed JSONL envelopes and text blocks, misfire reports streamed harvested sessions, and comparison and mirror scripts rejected invalid paths and dry-run arguments before scanning. Validation reported every broken reference before failing, and duplicate Markdown heading numbering resumed at the next suffix.
+
 ## [5.1.8] - 2026-11-28
 
 Patch release with six commits. Concurrent planning preserves open work, verification uses a single revision, and PR commands check their target before publication. The plugin includes 29 skills, 18 agents, and 19 commands.
