@@ -38,8 +38,11 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --disable-pip-version-check \
-            pytest==8.4.2 -r distillery/requirements.txt
+            pytest==8.4.2 ruff==0.17.6 -r distillery/requirements.txt
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      # F811 catches a redefined class or test name that silently drops the first copy.
+      - name: Lint for redefined names
+        run: ruff check --select F811 distillery scripts plugins/whetstone packaging
       - name: Run pytest suites
         run: python -m pytest -q -p no:cacheprovider distillery/scripts scripts
       # pytest only collects test_*.py; these unittest scripts use hyphenated names.
