@@ -111,3 +111,27 @@ test("OpenCode skips Whetstone queue-cleanup events with the recorder, but rejec
   expect(() => convertClaudeToOpenCode(pluginWithHooks({ hooks: { PostToolUseFailure: cleanup } }), options))
     .toThrow("does not support Claude hook event PostToolUseFailure")
 })
+
+test("OpenCode rejects malformed hook matchers and hooks with a config error", () => {
+  for (const matcher of [null, { matcher: "*" }, { hooks: null }, { hooks: {} }]) {
+    expect(() => convertClaudeToOpenCode(pluginWithHooks({ hooks: {
+      PreToolUse: [matcher as never],
+    } }), options)).toThrow("Invalid PreToolUse hook matcher: expected an object with a hooks array")
+  }
+  expect(() => convertClaudeToOpenCode(pluginWithHooks({ hooks: {
+    PostToolUse: [{ hooks: [null as never] }],
+  } }), options)).toThrow("Invalid PostToolUse hook: expected an object")
+  // Whetstone's queue-cleanup check reads matchers before the matcher loop; a malformed one is not cleanup.
+  const warning = spyOn(console, "warn").mockImplementation(() => {})
+  try {
+    for (const matcher of [null, { matcher: "*" }, { hooks: [null] }]) {
+      expect(() => convertClaudeToOpenCode(pluginWithHooks({ hooks: {
+        PreToolUse: [{ hooks: [{ type: "command", command: 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/inject-skills.sh"' }] }],
+        SubagentStart: [{ hooks: [{ type: "command", command: "true" }] }],
+        PostToolUseFailure: [matcher as never],
+      } }, "whetstone"), options)).toThrow("does not support Claude hook event PostToolUseFailure")
+    }
+  } finally {
+    warning.mockRestore()
+  }
+})
