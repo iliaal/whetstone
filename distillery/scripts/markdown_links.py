@@ -56,7 +56,9 @@ class _Anchors(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.anchors = set()
-        self.heading_slugs = set()
+        # Each assigned heading slug stores the next suffix to try if that
+        # slug is encountered as the base of another heading.
+        self.heading_suffixes = {}
         self.heading = None
         self.heading_text = []
         self.code_depth = 0
@@ -74,11 +76,14 @@ class _Anchors(HTMLParser):
         if tag == self.heading:
             original = _heading_slug("".join(self.heading_text))
             slug = original
-            suffix = 0
-            while slug in self.heading_slugs:
-                suffix += 1
+            suffix = self.heading_suffixes.get(original)
+            if suffix is not None:
                 slug = f"{original}-{suffix}"
-            self.heading_slugs.add(slug)
+                while slug in self.heading_suffixes:
+                    suffix += 1
+                    slug = f"{original}-{suffix}"
+                self.heading_suffixes[original] = suffix + 1
+            self.heading_suffixes[slug] = 1
             self.anchors.add(slug)
             self.heading = None
         if tag in {"pre", "code"}:

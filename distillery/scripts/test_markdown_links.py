@@ -39,6 +39,21 @@ def test_duplicate_slugs_skip_all_previously_used_heading_ids():
     assert markdown_anchors(text) == {"echo", "echo-1", "echo-1-1", "echo-1-2", "echo-2"}
 
 
+def test_repeated_headings_skip_suffixed_headings_inserted_later(tmp_path):
+    text = (
+        "## Example\n" * 128
+        + "## Example-128\n"
+        + ' <a id="example-129"></a>\n\n'
+        + "## Example\n## Example-128\n## Example\n"
+        + "\n[generated](#example-130) [literal](#example-128-1) [missing](#example-131)"
+    )
+    assert markdown_anchors(text) == (
+        {"example", "example-128-1", "example-129", "example-130"}
+        | {f"example-{i}" for i in range(1, 129)}
+    )
+    assert broken_local_links(text, tmp_path) == [("#example-131", "missing fragment")]
+
+
 def test_explicit_anchors_are_case_sensitive_and_do_not_number_headings():
     text = '<a name="Section"></a>\n<a id="section-1"></a>\n\n# Section\n# Section\n'
     assert markdown_anchors(text) == {"Section", "section", "section-1"}
