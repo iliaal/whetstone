@@ -4019,7 +4019,7 @@ class TestClassifySignal:
         assert parsed["signal"] == "negative"
 
 
-class TestNegativeSignalPatterns:
+class TestNegativeSignalCorrectionContext:
     """Regex-level checks for the correction-context tightenings (CR-004)."""
 
     def _m(self, text):
