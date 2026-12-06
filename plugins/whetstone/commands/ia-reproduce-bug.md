@@ -47,22 +47,25 @@ REPRO_HEAD=$(git rev-parse --verify 'HEAD^{commit}')
 git status --short
 PORT=$(bash "${CLAUDE_PLUGIN_ROOT}/commands/scripts/resolve-dev-port" "" "${APP_SCRIPT:-}")
 BASE_URL="http://localhost:$PORT"
+printf 'REPRO_REPO=%s\nREPRO_HEAD=%s\nPORT=%s\nBASE_URL=%s\n' "$REPRO_REPO" "$REPRO_HEAD" "$PORT" "$BASE_URL"
 ```
+
+Record the printed values as `[repro-repo]`, `[repro-head]`, `[port]`, and `[base-url]` and substitute them literally in later calls; shell variables do not persist between tool calls.
 
 Set `APP_SCRIPT` to the actual package script when known. With no explicit selection, the helper prefers `dev`, then `start`, then `serve`. Require successful repository, commit, and port resolution. Treat the resolved port as a hint until the server identity is verified.
 
-Identify the process listening on the resolved port. On Linux, inspect `ss -ltnp "sport = :$PORT"`, then set `SERVER_PID` to the observed numeric process ID. Inspect `readlink "/proc/$SERVER_PID/cwd"` and `ps -p "$SERVER_PID" -o pid=,lstart=,args=`. On other systems, use equivalent listener and process inspection. Record the process, startup command, and serving checkout; inspect relevant build output directories when the process serves a separate artifact.
+Identify the process listening on the resolved port. On Linux, inspect `ss -ltnp "sport = :[port]"`, then record the observed numeric process ID as `[server-pid]`. Inspect `readlink "/proc/[server-pid]/cwd"` and `ps -p "[server-pid]" -o pid=,lstart=,args=`. On other systems, use equivalent listener and process inspection. Record the process, startup command, and serving checkout; inspect relevant build output directories when the process serves a separate artifact.
 
-Verify the revision/build the server actually serves using evidence the application provides: response/build metadata, a served manifest or source map, or a startup/build record bound to that process and artifact. Match the served identity to `REPRO_HEAD` and the actual workspace/build content. A matching process directory, process start time, or open port alone does not establish the served revision.
+Verify the revision/build the server actually serves using evidence the application provides: response/build metadata, a served manifest or source map, or a startup/build record bound to that process and artifact. Match the served identity to `[repro-head]` and the actual workspace/build content. A matching process directory, process start time, or open port alone does not establish the served revision.
 
 If the caller explicitly selects another checkout, deployed revision, or build, label the evidence **Revision override** and record both intended and served identities. If process or build identity cannot be established, label the result **Served revision unverified** with the missing evidence. Exploratory reproduction may continue, but do not claim it verifies the current checkout or derive a current-source cause from that browser result alone.
 
 If the server is stopped, record that blocker and continue to Phase 3. State in the report which server the caller needs to start for visual reproduction.
 
-Retain the selected `BASE_URL` and identity evidence for the entire reproduction. Open it after recording the binding or its explicit limitation:
+Retain the selected `[base-url]` and identity evidence for the entire reproduction. Open it after recording the binding or its explicit limitation:
 
 ```bash
-agent-browser --session "[session-id]" open "$BASE_URL"
+agent-browser --session "[session-id]" open "[base-url]"
 agent-browser --session "[session-id]" snapshot -i
 ```
 
@@ -71,16 +74,25 @@ agent-browser --session "[session-id]" snapshot -i
 Based on the issue description, navigate to the relevant page:
 
 ```bash
-agent-browser --session "[session-id]" open "$BASE_URL/[affected_route]"
+agent-browser --session "[session-id]" open "[base-url]/[affected_route]"
 agent-browser --session "[session-id]" snapshot -i
 ```
 
 ### Step 3: Capture Screenshots
 
-Take screenshots at each step of reproducing the bug:
+Allocate a fresh invocation-owned directory before saving evidence:
 
 ```bash
-agent-browser --session "[session-id]" screenshot "bug-[issue]-step-1.png"
+CAPTURE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/reproduce-bug.XXXXXXXX")
+printf '%s\n' "$CAPTURE_DIR"
+```
+
+Record the emitted absolute path as `[capture-dir]` and substitute it literally in later calls. Never overwrite or delete caller-provided or concurrent artifacts.
+
+Take a screenshot at each step of reproducing the bug, numbering steps from 1:
+
+```bash
+agent-browser --session "[session-id]" screenshot "[capture-dir]/bug-[issue]-step-[N].png"
 ```
 
 ### Step 4: Follow User Flow
@@ -92,7 +104,7 @@ Reproduce the exact steps from the issue:
    - `agent-browser --session "[session-id]" click @e1` for clicking elements
    - `agent-browser --session "[session-id]" fill @e1 "text"` for filling forms
    - `agent-browser --session "[session-id]" snapshot -i` to see the current state
-   - `agent-browser --session "[session-id]" screenshot step.png` to capture evidence
+   - `agent-browser --session "[session-id]" screenshot "[capture-dir]/bug-[issue]-step-[N].png"` to capture evidence
 
 3. **Check for console errors:**
    ```bash
@@ -108,7 +120,7 @@ When you reproduce the bug:
 3. Document the exact steps that triggered it
 
 ```bash
-agent-browser --session "[session-id]" screenshot "bug-[issue]-reproduced.png"
+agent-browser --session "[session-id]" screenshot "[capture-dir]/bug-[issue]-reproduced.png"
 agent-browser --session "[session-id]" console
 ```
 
@@ -123,7 +135,7 @@ Record source evidence with file and line references. Include screenshots and co
 Return findings to the caller with:
 
 1. **Outcome** with the reproduction status, revision checked, and any served-build limitation.
-2. **Steps and evidence**. List attempted steps and their results. Label a sequence verified only when it reproduced the symptom on the stated served build. Include screenshots, logs, and console errors when observed.
+2. **Steps and evidence**. List attempted steps and their results. Label a sequence verified only when it reproduced the symptom on the stated served build. Include screenshots by their `[capture-dir]` paths, logs, and console errors when observed.
 3. **Findings** with source references and a distinction between observed evidence and a suspected cause.
 4. **Suggested fix**, when supported by the findings.
 

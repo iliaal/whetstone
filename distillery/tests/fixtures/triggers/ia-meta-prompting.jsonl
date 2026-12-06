@@ -34,3 +34,4 @@
 {"prompt": "read claude.md first (exit codes, test budget + meta-prompting rule)", "expect": false, "added_in": "5.1.7", "source": "q6-2026-11-21"}
 {"prompt": "apply meta-prompting to stress-test this architecture decision", "expect": true, "added_in": "5.1.7", "source": "q6-2026-11-21"}
 {"prompt": "use meta-prompting on this plan before we commit", "expect": true, "added_in": "5.1.7", "source": "q6-2026-11-21"}
+{"prompt":"run a deep review on the auth module","expect":false,"source":"audit-2026-12-06","note":"deep review routes to ia-code-review"}

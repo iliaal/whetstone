@@ -109,7 +109,7 @@ cat >"${TEMP_PLAN}" <<EOF
 | Attempt | What Failed | Why | Next Action |
 |---------|-------------|-----|-------------|
 EOF
-mv -fT -- "${TEMP_PLAN}" "${PLAN_FILE}"
+mv -f -- "${TEMP_PLAN}" "${PLAN_FILE}"
 
 echo "Created ${PLAN_DIR}/ with:"
 echo "  - task_plan.md"

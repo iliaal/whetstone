@@ -201,10 +201,10 @@ Produce a structured report:
 
 | Phase | Status | Details |
 |-------|--------|---------|
-| Project gates | PASS/FAIL/SKIP | [unmet gate, if any] |
+| Project gates | PASS/FAIL/ERROR/SKIP | [unmet gate, if any] |
 | Build | PASS/FAIL/ERROR | [summary] |
 | Types | PASS/FAIL/ERROR/SKIP | [summary] |
-| Lint | PASS/FAIL/SKIP | [summary] |
+| Lint | PASS/FAIL/ERROR/SKIP | [summary] |
 | Tests | PASS/FAIL/ERROR | [N passed, M failed] |
 | Debug audit | CLEAN/[N warnings]/ERROR | [summary] |
 | Security | CLEAN/[N findings]/ERROR | [summary] |

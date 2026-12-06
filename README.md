@@ -17,7 +17,7 @@ Bundles agents, skills, workflow commands, and a skill distillery for PHP, Pytho
 
 **Solo developers who want consistency.** Bash tasks receive guidance on strict mode and ShellCheck; Laravel tasks receive strict-type and thin-controller patterns. Skills guide the agent; only checks actually run can establish compliance.
 
-**Anyone building with AI agents.** Includes skills for multi-agent orchestration, agent-native architecture design, and a distillery that generates new skills from top-rated community sources.
+**Anyone building with AI agents.** Includes skills for multi-agent orchestration, agent-native architecture design, and a distillery that mines session logs to measure skill injection, validates every component, and regression-tests trigger patterns.
 
 ## The problem
 
@@ -311,7 +311,7 @@ whetstone/
 Two projects informed the shape of this plugin:
 
 - **[EveryInc/compound-engineering-plugin](https://github.com/EveryInc/compound-engineering-plugin)**: the original "compound engineering" framing (each unit of engineering work should make the next one easier), the brainstorm > plan > work > review > compound loop, and the multi-target install model for Codex / OpenCode / Copilot / Gemini / Kiro / Pi.
-- **[ComposioHQ/awesome-claude-skills](https://github.com/ComposioHQ/awesome-claude-skills)**: curated catalog of Claude skills the distillery mines for source material, alongside skills.sh.
+- **[ComposioHQ/awesome-claude-skills](https://github.com/ComposioHQ/awesome-claude-skills)**: curated catalog of Claude skills that served as early inspiration.
 
 ## License
 

@@ -40,3 +40,9 @@
 {"prompt": "look over the MR changes in auth", "expect": true, "source": "audit-2026-11-14", "note": "determiner before MR marks a merge request regardless of the following word"}
 {"prompt":"Generate the daily report from review-ops and include the exit code.","expect":false,"source":"audit-2026-11-28"}
 {"prompt":"Validate a lead from an independent reviewer on the retry code.","expect":false,"source":"audit-2026-11-28"}
+{"prompt":"Reviewing this PR for bugs","expect":true,"source":"audit-2026-12-06","note":"inflected 'reviewing'"}
+{"prompt":"he reviewed the pull request yesterday, can you check the diff","expect":true,"source":"audit-2026-12-06","note":"inflected 'reviewed'"}
+{"prompt":"reviews of the patch are needed","expect":true,"source":"audit-2026-12-06","note":"inflected 'reviews'"}
+{"prompt":"run a deep review on the auth module","expect":true,"source":"audit-2026-12-06","note":"deep review is this skill's multi-agent mode"}
+{"prompt":"spin up the reviewer agent","expect":false,"source":"audit-2026-12-06","note":"'reviewer' stays excluded by the inflection list"}
+{"prompt":"review-ops code cleanup","expect":false,"source":"audit-2026-12-06","note":"'review-' stays excluded by [^-]"}

@@ -38,7 +38,7 @@ paths:
 
 Run the project's configured test, lint, and type-check commands. Use its coverage and warning thresholds. Report applicable checks that cannot run.
 
-For new projects adopting these tools, starter checks are `uv run pytest`, `uv run ruff check .`, and `uv run ty check .`. With `pytest-cov` configured, `uv run pytest --cov` measures coverage. Use 80% as a starter target when the project establishes one. Add `--cov-report=html` for a browsable report.
+For new projects adopting these tools, starter checks are `uv run pytest`, `uv run ruff check .`, and `uv run ty check .`. With `pytest-cov` configured, `uv run pytest --cov` measures coverage. When the project sets no coverage threshold, use 80% as the starting target (`uv run pytest --cov --cov-fail-under=80`). Add `--cov-report=html` for a browsable report.
 
 ## Task-specific references
 

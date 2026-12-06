@@ -1,6 +1,6 @@
 --- a/commands/ia-reproduce-bug.md
 +++ b/commands/ia-reproduce-bug.md
-@@ -39,17 +39,17 @@
+@@ -39,20 +39,20 @@
  
  ### Step 1: Bind the Server to the Intended Revision
  
@@ -14,10 +14,13 @@
 -PORT=$(bash "${CLAUDE_PLUGIN_ROOT}/commands/scripts/resolve-dev-port" "" "${APP_SCRIPT:-}")
 +PORT='<port>'
  BASE_URL="http://localhost:$PORT"
+ printf 'REPRO_REPO=%s\nREPRO_HEAD=%s\nPORT=%s\nBASE_URL=%s\n' "$REPRO_REPO" "$REPRO_HEAD" "$PORT" "$BASE_URL"
  ```
+ 
+ Record the printed values as `[repro-repo]`, `[repro-head]`, `[port]`, and `[base-url]` and substitute them literally in later calls; shell variables do not persist between tool calls.
  
 -Set `APP_SCRIPT` to the actual package script when known. With no explicit selection, the helper prefers `dev`, then `start`, then `serve`. Require successful repository, commit, and port resolution. Treat the resolved port as a hint until the server identity is verified.
 +Require successful repository, commit, and port resolution. Treat the resolved port as a hint until the server identity is verified.
  
- Identify the process listening on the resolved port. On Linux, inspect `ss -ltnp "sport = :$PORT"`, then set `SERVER_PID` to the observed numeric process ID. Inspect `readlink "/proc/$SERVER_PID/cwd"` and `ps -p "$SERVER_PID" -o pid=,lstart=,args=`. On other systems, use equivalent listener and process inspection. Record the process, startup command, and serving checkout; inspect relevant build output directories when the process serves a separate artifact.
+ Identify the process listening on the resolved port. On Linux, inspect `ss -ltnp "sport = :[port]"`, then record the observed numeric process ID as `[server-pid]`. Inspect `readlink "/proc/[server-pid]/cwd"` and `ps -p "[server-pid]" -o pid=,lstart=,args=`. On other systems, use equivalent listener and process inspection. Record the process, startup command, and serving checkout; inspect relevant build output directories when the process serves a separate artifact.
  

@@ -203,6 +203,47 @@ class DetectorCliTests(unittest.TestCase):
             ["tests/integration/test_file.py", "tests/integration/test_module.py"],
         )
 
+    def test_census_matches_rootdir_relative_report_path_on_segment_boundary(self):
+        for directory in ("backend/tests", "backend/other", "backend/contests"):
+            (self.root / directory).mkdir(parents=True)
+        for name in ("backend/tests/test_a.py", "backend/other/test_a.py", "backend/contests/test_a.py"):
+            self.write(name, "")
+        self.write(
+            "r.xml",
+            '<testsuite name="pytest">'
+            '<testcase file="tests/test_a.py" classname="tests.test_a" name="test_ok"/>'
+            '</testsuite>',
+        )
+        result = self.run_detector("junit_census.py", "r.xml", "--test-files", "backend/**/*.py")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        unseen = result.stdout.split("never mentioned by any report (2 of 3)", 1)[1]
+        self.assertEqual(
+            [line.strip() for line in unseen.splitlines() if line.startswith("  backend/")],
+            ["backend/contests/test_a.py", "backend/other/test_a.py"],
+        )
+        self.assertNotIn("collection ambiguous", result.stdout)
+
+    def test_census_reports_rootdir_relative_path_matching_several_files_as_ambiguous(self):
+        for directory in ("backend/tests", "frontend/tests", "misc"):
+            (self.root / directory).mkdir(parents=True)
+        for name in ("backend/tests/test_a.py", "frontend/tests/test_a.py", "misc/test_a.py"):
+            self.write(name, "")
+        self.write(
+            "r.xml",
+            '<testsuite name="pytest">'
+            '<testcase file="tests/test_a.py" classname="tests.test_a" name="test_ok"/>'
+            '</testsuite>',
+        )
+        result = self.run_detector("junit_census.py", "r.xml", "--test-files", "**/*.py")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        unseen, ambiguous = result.stdout.split("never mentioned by any report (1 of 3)", 1)[1].split(
+            "collection ambiguous from short names", 1
+        )
+        self.assertIn("misc/test_a.py", unseen)
+        self.assertIn("backend/tests/test_a.py", ambiguous)
+        self.assertIn("frontend/tests/test_a.py", ambiguous)
+        self.assertNotIn("misc/test_a.py", ambiguous)
+
     def test_census_reports_ambiguous_short_names_without_crediting_either_path(self):
         self.write("test_unique.py", "")
         for layer in ("unit", "integration"):

@@ -3,8 +3,10 @@
 
 Reads junit XML written by pytest (--junitxml), PHPUnit (--log-junit), Vitest
 (--reporter=junit), jest-junit, or cargo-nextest. Pass --test-files to list test files
-on disk that no report mentions. Prefer a reported path or qualified module, then use
-bounded names or stems when unique. Colliding short names are reported separately.
+on disk that no report mentions. Prefer a reported path, matched exactly or as a
+trailing run of path segments (a report rooted below the working directory), or a
+qualified module, then use bounded names or stems when unique. Colliding short names
+are reported separately.
 
 Exit status 2 means known incomplete input: an unreadable report, or a --test-files
 glob that matched no file. Output is still printed when a glob is unmatched.
@@ -100,9 +102,13 @@ def collection_evidence(
     ambiguous: set[str] = set()
     for file, labels in mentions:
         explicit = path_key(file) if file else ""
+        matches: set[str] = set()
         if "/" in explicit:
-            matches = paths.get(explicit, set())
-        else:
+            tail = "/" + explicit
+            matches = paths.get(explicit) or {
+                name for key, names in paths.items() if key.endswith(tail) for name in names
+            }
+        if not matches:
             short_labels = tuple(map(normalise, (*labels, file)))
             matches = (
                 qualified_matches(tuple(map(path_key, labels)), paths)

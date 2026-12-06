@@ -45,7 +45,7 @@ SKILL_TIERS[ia-debugging]=1
 # multi-KB prompts and fires on codebases whose domain noun is "audit"
 # (AuditControllerTest, audit.enabled). Require a standalone 'review' so
 # 'reviewer' and hyphenated identifiers such as 'review-ops' do not match.
-SKILL_PATTERNS[ia-code-review]='\breview\b[^-].{0,59}(\bcode\b|\bprs?\b|\bdiff\b|\bpatch(es)?\b|\bmerge\b)|\bcode.?review|\baudit(ing)?.{0,20}\b(code|codebase|diff|changes)\b|\bcritiqu|\breview\b[^-].{0,29}\bpull request\b|\blook (over|through)\b.{0,20}\b((prs?|diff|patch(es)?|merge requests?|pull requests?)\b|(this|the|my|our|that|your|an?)\s+mrs?\b|mrs?\s*[!#]?[0-9])'
+SKILL_PATTERNS[ia-code-review]='\breview(s|ed|ing)?\b[^-].{0,59}(\bcode\b|\bprs?\b|\bdiff\b|\bpatch(es)?\b|\bmerge\b)|\bcode.?review|\baudit(ing)?.{0,20}\b(code|codebase|diff|changes)\b|\bcritiqu|\breview(s|ed|ing)?\b[^-].{0,29}\bpull request\b|\bdeep.?review\b.{0,40}\b(code|codebase|modules?|prs?|diff|changes|branch)\b|\blook (over|through)\b.{0,20}\b((prs?|diff|patch(es)?|merge requests?|pull requests?)\b|(this|the|my|our|that|your|an?)\s+mrs?\b|mrs?\s*[!#]?[0-9])'
 SKILL_TIERS[ia-code-review]=1
 
 SKILL_PATTERNS[ia-simplifying-code]='simplif\w*\s+(\w+\s+)?code|clean.?up.{0,40}code|polish.{0,40}code|\b(refactor|simplif[a-z]*)\b.{0,50}\b(code|functions?|methods?|modules?|classes|class|parsers?|handlers?|implementation|data pipeline|services?|components?|router|middleware)\b|declutter|reduce.?complexity|remove.{0,40}(dead.?code|ai.?slop)|improve.?readability|\bsimplify.{0,20}\bimplementation.{0,20}\breadability\b|\brefactor\b.{0,50}\.(php|py|rs|[cm]?[jt]sx?|c|h|cpp|hpp)\b'
@@ -160,7 +160,7 @@ SKILL_PATTERNS[ia-md-docs]='update.{0,40}readme|(update|init|create|write|refres
 SKILL_TIERS[ia-md-docs]=3
 
 
-SKILL_PATTERNS[ia-meta-prompting]='/think|/verify|/adversarial|argue.?against|what.?could.?break|deep.?review|meta.?prompt|(^| )/(premortem|confidence|edge|assumptions|blindspot|tensions|flip)\b|stress.?test|\bsteelman\b|devil.?s.?advocate|\bstrongest counterargument\b|\b(analy[sz]e|examine).{0,20}\bassumptions.{0,25}\b(overturn|invalidate|undermine).{0,20}\bconclusion\b'
+SKILL_PATTERNS[ia-meta-prompting]='/think|/verify|/adversarial|argue.?against|what.?could.?break|meta.?prompt|(^| )/(premortem|confidence|edge|assumptions|blindspot|tensions|flip)\b|stress.?test|\bsteelman\b|devil.?s.?advocate|\bstrongest counterargument\b|\b(analy[sz]e|examine).{0,20}\bassumptions.{0,25}\b(overturn|invalidate|undermine).{0,20}\bconclusion\b'
 SKILL_TIERS[ia-meta-prompting]=3
 SKILL_NEGATIVE[ia-meta-prompting]='meta.?prompt(ing)?[ ,-]+(rule|justification|test|note|budget)|meta.?prompt +every|(justif[a-z]*|budget|test)[^.]{0,30}meta.?prompt(ing)?'
 
