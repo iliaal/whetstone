@@ -9,9 +9,10 @@ When the change is high-stakes (touches shared modules consumed elsewhere) or th
 3. For mixed owned/caller hunks or another selected revision, prepare an owned-only checkout at the base, apply the inspected owned hunks there, and copy only the selected new-file bytes. Stage the explicit files in that scratch checkout and export its reviewed binary `git diff --cached --no-textconv --no-ext-diff --binary --src-prefix=a/ --dst-prefix=b/ <base> -- <paths>` to a private patch file. Set `owned_patch` to that absolute path. Inspect the patch against the requested scope before using it; a whole-file diff from the dirty caller is not an owned patch.
 4. Materialize the snapshot using a separate index and a detached worktree. Check the expected tree and actual file content before running verification. Neither snapshot mode writes the caller's files or index.
 
-This recipe requires Git, Bash, and Python 3. Fill the base, exact paths, optional reviewed patch, and build/test commands before running:
+This recipe requires Git, Bash, and Python 3. Fill the base, exact paths, optional reviewed patch, and build/test commands before running. Run it as its own process (the `bash <<'EOF'` wrapper below, or a script file): a shell tool may evaluate pasted command text where `set -e` is ignored, so a failed tree or content check would still reach the build and report a pass.
 
 ```bash
+bash <<'EOF'
 set -euo pipefail
 umask 077
 export GIT_LITERAL_PATHSPECS=1
@@ -90,6 +91,7 @@ print(f"Verified actual content, type, and executable mode for {len(paths)} sele
 PY
 
 ( cd "$verify_dir" && <build-command> && <test-command> )
+EOF
 ```
 
 The tree comparison rejects a reviewed patch that changed files outside the selected manifest. The content check rejects missing files, wrong symlink targets, executable-mode drift, and checkout/filter conversions; resolve a mismatch rather than treating an index match as byte-level proof. If another writer changes the selected source during capture, stop and recapture a stable snapshot.

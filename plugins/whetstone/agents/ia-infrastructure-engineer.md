@@ -52,17 +52,13 @@ Track and optimize:
 
 ### Pipeline Stages
 
-1. **Source**: trigger on push/PR, fetch dependencies
-2. **Build**: compile/bundle, cache dependencies between runs
-3. **Test**: unit → integration → e2e (fail fast, cheapest tests first)
-4. **Security**: dependency audit, SAST scan, secret detection. A gate is enforced only if its exact CI command is shown to fail: run it against a known violation (must fail), a clean control (must pass), and a forced scanner error or empty scan set (must fail), plus a below-threshold finding (must pass) when it gates on severity. Some scanners exit 0 on findings by default: `semgrep scan` needs `--error`, and the axe CLI (`@axe-core/cli`) needs `--exit`.
-5. **Artifact**: build container image or package, tag with commit SHA
-6. **Deploy staging**: auto-deploy, run smoke tests
-7. **Deploy production**: require approval gate or auto-promote after staging soak
-8. **Verify**: health checks, error rate monitoring, auto-rollback trigger
+1. **Source, build, test**: cache dependencies between runs; run unit → integration → e2e, cheapest first, failing fast
+2. **Security**: dependency audit, SAST scan, secret detection. A gate is enforced only if its exact CI command is shown to fail: run it against a known violation (must fail), a clean control (must pass), and a forced scanner error or empty scan set (must fail), plus a below-threshold finding (must pass) when it gates on severity. Some scanners exit 0 on findings by default: `semgrep scan` needs `--error`, and the axe CLI (`@axe-core/cli`) needs `--exit`.
+3. **Artifact and deploy**: tag the image or package with the commit SHA, smoke-test staging, gate production on approval or a staging soak, then verify health and error rate with an auto-rollback trigger
 
 - **Multi-target gates.** Require one passing terminal verdict per independently listed target and revision pair. Reject missing, duplicate, unexpected, or stale verdicts. Verify the gate fails with one valid verdict and one missing.
 - **GitHub PR event policy.** For public GitHub-hosted repositories, verify the intended PR event starts the required jobs. From December 2, 2026, GitHub blocks `pull_request_target` by default unless an applicable Actions event policy allows it. Prefer `pull_request` when it provides sufficient access. [GitHub policy](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target)
+- **CI auto-fix commits.** A `GITHUB_TOKEN` push starts no `push` runs, and its `pull_request` runs await approval ([docs](https://docs.github.com/en/actions/concepts/security/github_token)); so the earlier green covers only the pre-fix SHA. Fail with the local fix command or push with a GitHub App token; verify the bot commit's own required checks.
 
 ### Pipeline Optimization
 

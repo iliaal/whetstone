@@ -86,6 +86,7 @@ Automated scans and source inspection establish only the checks they actually pe
 - Text resizable to 200% without loss of content
 - Animations respect `prefers-reduced-motion`; auto-starting motion that lasts more than 5 seconds beside other content has a pause, stop, or hide control ([2.2.2, A](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)), which reduced-motion handling does not replace
 - Sufficient contrast in both light and dark themes
+- For WCAG 2.1/2.2 AA, require 3:1 against adjacent colors for visual boundaries needed to identify enabled controls and for author-styled focus indicators ([1.4.11 Non-text Contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)). Do not apply it to decorative borders or unmodified browser focus styles.
 - Layout stable: no unexpected shifts on interaction
 
 ## Cognitive Accessibility

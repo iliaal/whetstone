@@ -16,6 +16,10 @@ Before creating worktrees, detect the execution context:
 
 Adapt the workflow to the detected context rather than failing with a generic error.
 
+### Harness-supplied worktrees
+
+Check whether the harness offers its own worktree capability, such as a session worktree tool or worktree isolation for subagents, and choose deliberately. A worktree created outside the harness is state the harness cannot see, place, or clean up. A harness-supplied tree may lack the manager's guarantees: the session-ownership ID that blocks cleanup of other sessions' trees, the untrusted-base mode that skips checkout hooks and environment copying, the fresh-base fetch into a private ref, and the effective-exclude check. When choosing the harness capability, name which of these guarantees the task gives up. A harness-supplied tree may be cut from the primary checkout or the default branch, so compare `git rev-parse HEAD` in it with the intended base SHA before editing.
+
 
 ## Integration with Workflows
 

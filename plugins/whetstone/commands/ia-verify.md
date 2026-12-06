@@ -28,7 +28,7 @@ Project-declared gates (phase 0) also run before any push, regardless of mode.
 Resolve one verification scope before classifying or scanning changes:
 
 1. In `pre-pr` mode, resolve the PR base (`gh pr view --json baseRefName -q .baseRefName`) or the repository's verified default branch. Freeze the current HEAD and resolve the merge-base against the available base ref. If resolution fails, report NOT READY and name the missing input.
-   - By default, verify the committed HEAD. Use a matching clean checkout or materialize HEAD in an isolated checkout if the caller's checkout is dirty. Record the frozen HEAD as the candidate.
+   - By default, verify the committed HEAD. Use a matching clean checkout ([index flags](../skills/ia-code-review/references/scope-resolution.md#hidden-index-flags-defeat-the-clean-checkout-gate) can hide edits) or materialize HEAD in an isolated checkout if the caller's checkout is dirty. Record the frozen HEAD as the candidate.
    - When the caller explicitly includes local changes, materialize the complete intended source in an isolated checkout at HEAD, with the selected working-tree changes and explicitly selected untracked files. Preserve the original checkout and index. Stage the selected content only in the isolated checkout and use `git write-tree` there to freeze it. Record the resulting tree ID as the candidate and label the result with its local scope.
    - Run project gates, build, type checks, lint, and tests from the checkout of that candidate. Classify files and run all diff-based checks against `git diff --no-textconv --no-ext-diff <merge-base-sha> <candidate>` and its `--name-only` form. Read source context from that same candidate. Establish the source identity of reused build artifacts and ignored inputs that affect the result. Recheck the candidate's source identity after applicable gates and phases. If any command changes the selected source or the execution cannot be bound to the candidate, stop and report NOT READY.
 2. In `pre-commit` mode, freeze the complete index tree and its staged diff (`git diff --no-textconv --no-ext-diff --cached`). Run every applicable phase in an isolated checkout of that complete index tree, including unchanged tracked inputs. Preserve the caller's index and unstaged work when preparing verification. Do not copy unstaged source, configuration, or fixtures into the isolated checkout. Report NOT READY if the staged tree cannot be verified in isolation. Before issuing READY, confirm the caller's index still matches the tested snapshot; otherwise repeat verification or report NOT READY. In `quick`/`full` mode, use the caller's selected scope, defaulting to tracked staged and unstaged changes (`git diff --no-textconv --no-ext-diff HEAD`) plus explicitly enumerated untracked files. Record the selected scope and tested tree in the report. An empty selected diff is not evidence that a feature branch is unchanged.
@@ -62,7 +62,6 @@ Detect and run the project's build command:
 - `package.json` → `npm run build` (or pnpm/yarn/bun equivalent)
 - `Makefile` → `make build`
 - `pyproject.toml` → `python -m build` or framework-specific
-- `mix.exs` → `mix compile --warnings-as-errors`
 - `go.mod` → `go build ./...`
 - `composer.json` → `composer install`
 
@@ -95,7 +94,7 @@ Record: pass/fail + warning/error counts + new warnings introduced (if measurabl
 Apply the target preflight above before running a suite, migration, or seeder.
 
 Run the project's test suite:
-- `npm test`, `pytest`, `go test ./...`, `php artisan test`, `mix test`, etc.
+- `npm test`, `pytest`, `go test ./...`, `php artisan test`, etc.
 
 Record: pass/fail + test count + coverage if available.
 

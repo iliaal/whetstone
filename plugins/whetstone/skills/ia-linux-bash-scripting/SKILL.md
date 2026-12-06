@@ -55,6 +55,7 @@ fi
 - Use NUL-delimited file iteration, validate required flag values, and reject conflicting output/target combinations.
 - For atomic replacement, stage beside the destination; for multi-file activation, switch a single staged release reference.
 - Preserve unrelated files and report the actual signal or command status after cleanup.
+- For commands an agent runs through its shell tool rather than from a script file, do not rely on `set -e`: the harness may evaluate the command text where errexit is ignored, even inside a `( )` subshell. Make each step depend on the previous one (`&&`, `|| exit 1`) or run the chain as its own process (a script file or `bash <<'EOF'`), and check the input of an irreversible step directly before running it.
 - Do not assume Bash options work in `sh`, GNU utility modes behave like syscall modes, or a configured fallback path is usable.
 
 ## Task-specific references

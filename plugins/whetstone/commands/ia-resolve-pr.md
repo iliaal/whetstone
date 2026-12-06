@@ -95,19 +95,18 @@ For each review-thread item, pass its GraphQL thread ID from `unresolved[].node.
 
 ## Phase 4: Commit and Verify
 
-- Build a patch of task-owned changes against the recorded HEAD, including owned new files, deletes, modes, and binary changes. Keep caller and peer hunks out. Supply the repository root, recorded commit SHA, and absolute owned patch path as `REPO_ROOT`, `RECORDED_HEAD`, and `OWNED_PATCH` in the same invocation. Run the preview in a private index and keep the real index intact:
+- Build a patch of task-owned changes against the recorded HEAD, including owned new files, deletes, modes, and binary changes. Keep caller and peer hunks out. Supply the repository root, recorded commit SHA, and absolute owned patch path as `REPO_ROOT`, `RECORDED_HEAD`, and `OWNED_PATCH` in the same invocation. Run the preview in a private index and keep the real index intact. Each step is chained with `&&` because a shell tool may ignore `set -e`, which would let a failed `git apply --cached` still print a preview:
 
 ```bash
 (
-  set -e
-  cd -- "$REPO_ROOT"
-  preview_dir=$(mktemp -d "${TMPDIR:-/tmp}/pr-preview.XXXXXXXX")
-  export GIT_INDEX_FILE="$preview_dir/index"
-  git read-tree "$RECORDED_HEAD"
-  git apply --cached "$OWNED_PATCH"
+  cd -- "$REPO_ROOT" &&
+  preview_dir=$(mktemp -d "${TMPDIR:-/tmp}/pr-preview.XXXXXXXX") &&
+  export GIT_INDEX_FILE="$preview_dir/index" &&
+  git read-tree "$RECORDED_HEAD" &&
+  git apply --cached "$OWNED_PATCH" &&
   git diff --cached --binary --no-ext-diff --no-textconv --no-relative \
-    --ignore-submodules=none --submodule=short "$RECORDED_HEAD" > "$preview_dir/preview.patch"
-  expected_tree=$(git write-tree)
+    --ignore-submodules=none --submodule=short "$RECORDED_HEAD" > "$preview_dir/preview.patch" &&
+  expected_tree=$(git write-tree) &&
   printf '%s\n' "$preview_dir/preview.patch" "$expected_tree"
 )
 ```

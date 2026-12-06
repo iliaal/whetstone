@@ -32,6 +32,8 @@ Structure CLAUDE.md (and AGENTS.md) content by priority so the most critical inf
 
 Rules that prevent mistakes outweigh background information.
 
+Scope approval boundaries by action, not category. A category rule ("ask before any change that affects others") makes the agent stop on routine reversible work or route around the rule. List each destructive, irreversible, outward-facing, or shared-resource action that needs approval, with its reason, and let routine reversible steps proceed. A go-ahead covers only the named actions and targets. An action that must never run without approval also needs enforcement outside the prose: a hook, an allowlist, or a permission rule.
+
 
 ## Writing Style
 

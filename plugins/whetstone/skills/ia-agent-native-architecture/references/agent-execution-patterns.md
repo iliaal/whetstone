@@ -431,6 +431,7 @@ type Message =
 interface ModelResponse {
   content: string;
   toolCalls: ToolCall[];
+  stopReason: "tool_use" | "complete" | "output_limit" | "other";
 }
 
 interface AgentConfig {
@@ -441,7 +442,7 @@ interface AgentConfig {
 
 interface AgentResult {
   status: TerminalStatus | "responded";
-  stopReason?: "turn_limit";
+  stopReason?: "turn_limit" | "incomplete_tool_call" | "empty_reply";
   output: string;
   iterations: number;
   terminalReport: TerminalReport | null;
@@ -470,6 +471,18 @@ class AgentOrchestrator {
 
     for (let iteration = 0; iteration < config.maxIterations; iteration += 1) {
       const response = await this.generateResponse(config, messages);
+      if (response.toolCalls.length > 0 && response.stopReason !== "tool_use") {
+        return {
+          status: "partial", stopReason: "incomplete_tool_call",
+          output: response.content, iterations: iteration + 1, terminalReport: null,
+        };
+      }
+      if (response.toolCalls.length === 0 && response.content.trim() === "") {
+        return {
+          status: "partial", stopReason: "empty_reply",
+          output: "", iterations: iteration + 1, terminalReport: null,
+        };
+      }
       const knownIds = new Set(messages.flatMap(message =>
         message.role === "assistant" ? message.toolCalls.map(call => call.id) : []
       ));
@@ -541,6 +554,8 @@ class AgentOrchestrator {
 ```
 
 The provider adapter must return stable tool-call IDs and map the complete `Message` union to its assistant-call and tool-result fields. Validate names, JSON inputs, and response shapes at that boundary. Before dispatch, check every returned call's name against the tool definitions sent in the request that produced it, not against the full registry: a model can name a tool it saw in an earlier round, in another agent's configuration, or in reference text. Answer an undeclared name with a not-available tool result and do not execute it. An omitted or empty tool list for an agent or round selects no tools; never let it fall back to the whole registry.
+
+Execute returned tool calls only when the provider's stop reason says the turn ended to use tools. A turn that stopped on the output-token limit can carry a truncated tool call whose partial input still parses as valid JSON; treat it as incomplete rather than dispatching it. Reject a final turn that has neither text nor a tool call instead of accepting it as done: keep it out of the message history and record it as an empty reply. A common cause is harness text appended after the tool results on every step, which leaves the model nothing to add.
 
 Implement `saveCheckpoint` by storing the complete messages and supplied `terminalReport` together in an atomic checkpoint. Await persistence and propagate any failure. Save assistant calls before dispatching effects and their correlated results after the executor durably records outcomes. For a terminal batch, persist the completed call, explicit skipped results, and terminal report in one checkpoint. On restore, display the saved report and preserve the same call identities. Reconcile recorded attempts before continuing a stopped or interrupted run.
 

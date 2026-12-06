@@ -149,3 +149,4 @@ Run these checks on the draft:
 4. Does the draft use the word "simply" or "just"? Cut.
 5. Does the draft claim the PR is "ready to merge"? Delete it; that's the reviewer's call.
 6. Does the draft name the file, line, or reason of a security, auth, or secret finding that this PR leaves open, deferred, or suppressed? Replace it with `open security finding (details reported privately)` and report the details to the user; a PR body is often public before the fix lands.
+7. Does the draft name a customer or organization, a user email, support ticket contents, a secret, or other PII? Replace it with the technical symptom.

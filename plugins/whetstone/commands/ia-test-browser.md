@@ -103,6 +103,8 @@ Record the immutable target SHA (`headRefOid` for a PR, resolved branch SHA othe
 
 Use the [file-to-route mapping](../shared-references/agent-browser-cli.md#file-to-route-mapping) and trace the changed component's consumers. List the route, rendering host, and affected state for each browser case. Track distinct placements even when they share a URL. If sampling equivalent placements, record the tested representative, the omitted placements, and the evidence that they are equivalent for the behavior and layout under test.
 
+Classify expectations against existing tests per [browser-test-coverage.md](../shared-references/browser-test-coverage.md#existing-coverage).
+
 </file_to_route_mapping>
 
 ### 4. Verify Server Revision and Availability
@@ -209,6 +211,9 @@ To reach empty or error states without a shared backend, stub the API per state 
 For an affected finite virtualized collection, use enough records to exceed the viewport. Scroll the actual collection from the beginning to a middle record, the final record, and back to the beginning. Verify the expected record identities without missing or duplicated rows. Check row placement for unexpected gaps or overlap. Exercise one row action after scrolling to confirm that a recycled row still acts on the correct record. An initial screenshot or the current DOM row count does not prove that the full collection is reachable.
 
 **Step 5: Take screenshots**
+
+First run the [capture readiness checks](../shared-references/browser-test-coverage.md#capture-readiness).
+
 ```bash
 agent-browser --session "[session-id]" screenshot "[capture-dir]/[route-id]-[width]x[height]-[state-id]-[iteration]-viewport.png"
 agent-browser --session "[session-id]" screenshot --full "[capture-dir]/[route-id]-[width]x[height]-[state-id]-[iteration]-full.png"
@@ -330,6 +335,8 @@ After all tests complete, present summary:
 ### Recorded Findings: [count]
 - `/dashboard` - [severity] - [reproduction steps]
 
+[Existing Coverage and Recommended Regression Tests per [browser-test-coverage.md](../shared-references/browser-test-coverage.md#summary-sections)]
+
 ### Result: [PASS / FAIL / PARTIAL]
 
 **Artifacts:** [invocation-owned paths with route/component, exact viewport dimensions, state, and iteration for each capture]
@@ -351,9 +358,3 @@ Report PARTIAL when any required browser case, revision, production build, runti
 # Test specific branch
 /ia-test-browser feature/new-dashboard
 ```
-
-## agent-browser CLI Reference
-
-See [shared-references/agent-browser-cli.md](../shared-references/agent-browser-cli.md) for the full command reference, file-to-route mapping, and setup instructions.
-
-**ALWAYS use agent-browser Bash commands. NEVER use mcp__claude-in-chrome__* tools.**

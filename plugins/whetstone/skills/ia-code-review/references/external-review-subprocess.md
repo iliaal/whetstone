@@ -47,7 +47,7 @@ Capture stdout/stderr to a file so a quiet tail isn't mistaken for a dead proces
   `unavailable` forever, so stop after the second failure instead of iterating.
   Report the external review as unavailable, naming the reviewer attempted, the
   number of attempts, and what happened on each (exit status, elapsed time, the
-  first line of any error output). Giving up does not convert the result: an
+  failure cause extracted as described below). Giving up does not convert the result: an
   `unavailable` pass is still never "clean" and never an input to a
   merge-readiness verdict.
 - **An `incomplete` pass (see below) gets one re-run** with the missing context
@@ -66,7 +66,17 @@ a timeout, or a nonzero exit makes the pass `unavailable`: never "clean", never
 operator's explicit `disabled` opt-out from a failure-driven `unavailable`; both
 are reported, and neither is a pass. On failure, do not silently substitute a
 different external provider; report which reviewer was attempted and what
-happened (exit status, elapsed time, the first line of any error output).
+happened (exit status, elapsed time, the extracted failure cause).
+
+**Extract the failure cause from the event stream, not stderr alone.** A CLI that
+streams JSONL events on stdout (for example `codex exec --json`, which emits
+`error` and `turn.failed` events) reports the real cause there, while stderr can
+carry only harmless warnings. Neither stderr nor its first line is the cause.
+Collect the message text of every error event on stdout and report it with
+stderr, deduplicated. Base the no-retry decision above on that cause: a quota or
+authentication message in an event makes the pass `unavailable` without a retry
+even when stderr shows none.
+
 When this skill writes the reviewer's prompt, require it to end with exactly
 `VERDICT: CLEAN` or `VERDICT: FINDINGS` as its last line, and read a clean pass
 only from the raw last non-empty line. A missing verdict line (a prose

@@ -8,11 +8,23 @@ Prioritize CSS-only solutions for HTML pages. Use the Motion library (framer-mot
 
 ## Stagger on Mount
 
-No instant mounts. One well-orchestrated page load with staggered reveals creates more delight than scattered micro-interactions.
+No instant page mounts. One well-orchestrated page load with staggered reveals creates more delight than scattered micro-interactions.
 
 **CSS approach:** `animation-delay: calc(var(--index) * 80ms)` using a CSS custom property set per element.
 
 **React (Motion) approach:** `staggerChildren: 0.08` in a parent variant so elements enter sequentially rather than appearing all at once.
+
+## Frequency Budget
+
+Scale motion inversely to how often the element appears. High-frequency or keyboard-opened UI (command palettes, shortcut menus, list navigation, used 100+ times a day) gets no animation; elements used tens of times a day get 150ms or none. Reserve staggered entrances for page mounts.
+
+## Interaction Motion
+
+- Never ease-in on UI: it delays the visible response to input. Use ease-out to enter and exit, and ease-in-out to move an element that stays on screen.
+- Grow popovers, menus, and tooltips from the trigger by setting `transform-origin` to the trigger side; keep modals centered.
+- Use transitions or springs, not keyframes, on anything a user can retrigger within a second, so a mid-flight retrigger retargets from the current value instead of restarting.
+- Put hover motion only inside `@media (hover: hover) and (pointer: fine)`, so touch devices do not get a stuck hover state.
+- Durations: controls 150-250ms (300ms ceiling); dialogs, drawers, sheets, and toasts 250-400ms; exits about 75% of the entrance.
 
 ## Spring Physics
 

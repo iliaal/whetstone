@@ -92,6 +92,4 @@ Use `env -C <worktree> <cmd>` for every command, never `cd`. A shell's cwd persi
 
 Read the relevant reference before implementing or reviewing the matching behavior:
 
-- For dependency provenance, environment adaptation, review/work workflows, branch completion, or hooks: [worktree-integration.md](./references/worktree-integration.md).
-
-Existing specialized references, when the corresponding topic applies:
+- For harness-supplied worktrees, dependency provenance, environment adaptation, review/work workflows, branch completion, or hooks: [worktree-integration.md](./references/worktree-integration.md).

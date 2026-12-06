@@ -33,7 +33,7 @@ First, determine the review target type and set up the code for analysis.
 
 - [ ] Determine review type: PR number (numeric), GitHub URL, file path (.md), or empty (current branch)
 - [ ] For a branch or PR target, resolve its exact snapshot through the [scope-resolution reference](../skills/ia-code-review/references/scope-resolution.md#base-branch-resolution-for-branch-reviews). For a PR, request `title,body,files,closingIssuesReferences` alongside the identity and revision fields in the same response and bind the metadata to that snapshot.
-- [ ] Give every reviewer the frozen comparison base and head, even when another branch is checked out. Before testing against the local checkout, verify its clean state and HEAD against the frozen head. For a different or dirty checkout, offer an isolated worktree through `ia-git-worktree` if tests need a materialized tree.
+- [ ] Give every reviewer the frozen comparison base and head, even when another branch is checked out. Before testing against the local checkout, verify its clean state and HEAD against the frozen head; an empty status can hide [index flags](../skills/ia-code-review/references/scope-resolution.md#hidden-index-flags-defeat-the-clean-checkout-gate). For a different or dirty checkout, offer an isolated worktree through `ia-git-worktree` if tests need a materialized tree.
 - [ ] Resolve and record each review unit's deterministic stack route using the `ia-code-review` language profile reference
 - [ ] Prepare security scanning environment
 - [ ] Review a different branch through its resolved diff range or an approved isolated worktree; do not switch the user's working tree during review setup
