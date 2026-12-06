@@ -3214,8 +3214,20 @@ def _session_record(line):
     return record if isinstance(record, dict) else None
 
 
+def _join_session_text(blocks, separator):
+    """Join text blocks, or return None if a text payload is not a string."""
+    parts = []
+    for block in blocks:
+        if isinstance(block, dict) and block.get("type") == "text":
+            text = block.get("text", "")
+            if not isinstance(text, str):
+                return None
+            parts.append(text)
+    return separator.join(parts)
+
+
 def _parse_session(jsonl_path):
-    """Parse a single JSONL session file into structured data.
+    """Parse a JSONL session file, skipping records with malformed text blocks.
 
     Returns dict with:
       - session_id: str
@@ -3265,18 +3277,6 @@ def _parse_session(jsonl_path):
             if not role:
                 continue
 
-            # Extract metadata from first user message
-            if session_id is None:
-                session_id = obj.get("sessionId")
-                git_branch = obj.get("gitBranch")
-                claude_version = obj.get("version")
-
-            # Track model per assistant turn for staleness filtering
-            if role == "assistant":
-                turn_model = msg.get("model")
-                if turn_model:
-                    models.append(turn_model)
-
             content = msg.get("content", "")
             content_text = ""
             tool_calls = []
@@ -3287,14 +3287,18 @@ def _parse_session(jsonl_path):
                 content_text = content
                 typed_text = content
             elif isinstance(content, list):
+                content_text = None
                 text_parts = []
                 typed_parts = []
                 for block in content:
                     if not isinstance(block, dict):
                         continue
                     if block.get("type") == "text":
-                        text_parts.append(block.get("text", ""))
-                        typed_parts.append(block.get("text", ""))
+                        text = block.get("text", "")
+                        if not isinstance(text, str):
+                            break
+                        text_parts.append(text)
+                        typed_parts.append(text)
                     elif block.get("type") == "tool_use":
                         tool_calls.append({
                             "tool": block.get("name", ""),
@@ -3306,16 +3310,30 @@ def _parse_session(jsonl_path):
                         # (file contents after edits, bash output, grep results)
                         result_content = block.get("content", "")
                         if isinstance(result_content, list):
-                            result_content = " ".join(
-                                b.get("text", "") for b in result_content
-                                if isinstance(b, dict) and b.get("type") == "text"
-                            )
+                            result_content = _join_session_text(result_content, " ")
+                            if result_content is None:
+                                break
                         result_str = str(result_content)[:2000]
                         if result_str.strip():
                             tool_results.append(result_str)
                         text_parts.append(result_str[:500])
-                content_text = "\n".join(text_parts)
-                typed_text = "\n".join(typed_parts)
+                else:
+                    content_text = "\n".join(text_parts)
+                    typed_text = "\n".join(typed_parts)
+                if content_text is None:
+                    continue
+
+            # Extract metadata from first user message
+            if session_id is None:
+                session_id = obj.get("sessionId")
+                git_branch = obj.get("gitBranch")
+                claude_version = obj.get("version")
+
+            # Track model per assistant turn for staleness filtering
+            if role == "assistant":
+                turn_model = msg.get("model")
+                if turn_model:
+                    models.append(turn_model)
 
             # Skip meta/system messages with XML tags that aren't real user input
             if role == "user" and content_text.startswith("<local-command-"):
@@ -3689,7 +3707,8 @@ _CANDIDATE_NEGATIVE_HINTS = _re.compile(
 def discover_signals(top_n=30):
     """Scan session history for short user messages that might indicate undiscovered
     negative patterns. Surfaces candidates not matched by _NEGATIVE_SIGNAL_PATTERNS
-    but flagged by looser heuristics, ranked by frequency.
+    but flagged by looser heuristics, ranked by frequency. Records with
+    malformed typed text blocks are skipped.
 
     Returns dict with candidate patterns and example messages for human review.
     """
@@ -3721,9 +3740,9 @@ def discover_signals(top_n=30):
                         if isinstance(content, str):
                             text = content
                         elif isinstance(content, list):
-                            for b in content:
-                                if isinstance(b, dict) and b.get("type") == "text":
-                                    text += b.get("text", "")
+                            text = _join_session_text(content, "")
+                            if text is None:
+                                continue
                         # Same filters as _classify_signal
                         if len(text) > 500 or len(text) < 8:
                             continue
