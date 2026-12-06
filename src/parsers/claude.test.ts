@@ -356,3 +356,35 @@ test("malformed allowed-tools entry does not split commas in its neighbors", asy
   expect(byName["ia-open"]).toEqual(["Read(", "Bash(jq -r .a,.b)", "Write"])
   expect(byName["ia-stray"]).toEqual(["Read)", "Bash(jq -r .a,.b)"])
 })
+
+// Malformed hook configs used to surface as raw TypeErrors from mergeHooks on every target.
+for (const [config, message] of [
+  ["{}", "Invalid hooks config: expected an object with a hooks object"],
+  ['{"hooks": null}', "Invalid hooks config: expected an object with a hooks object"],
+  ["[]", "Invalid hooks config: expected an object with a hooks object"],
+  ["null", "Invalid hooks config: expected an object with a hooks object"],
+  ['{"hooks": {"PreToolUse": null}}', "Invalid hooks config for PreToolUse: expected an array"],
+  ['{"hooks": {"PreToolUse": {}}}', "Invalid hooks config for PreToolUse: expected an array"],
+] as const) {
+  test(`loadClaudePlugin rejects hooks.json ${config}`, async () => {
+    const root = await pluginRoot()
+    await mkdir(path.join(root, "hooks"), { recursive: true })
+    await writeFile(path.join(root, "hooks", "hooks.json"), config)
+
+    await expect(loadClaudePlugin(root)).rejects.toThrow(message)
+  })
+}
+
+test("loadClaudePlugin rejects inline manifest hooks without a hooks object", async () => {
+  const root = await pluginRoot({ hooks: { description: "no hooks key" } })
+
+  await expect(loadClaudePlugin(root)).rejects.toThrow("Invalid hooks config: expected an object with a hooks object")
+})
+
+test("loadClaudePlugin still loads an empty hooks array as no events", async () => {
+  const root = await pluginRoot()
+  await mkdir(path.join(root, "hooks"), { recursive: true })
+  await writeFile(path.join(root, "hooks", "hooks.json"), '{"hooks": []}')
+
+  expect((await loadClaudePlugin(root)).hooks).toEqual({ hooks: {} })
+})

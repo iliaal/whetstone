@@ -294,7 +294,12 @@ function isInSupportDir(file: string, roots: string[]): boolean {
 function mergeHooks(hooksList: ClaudeHooks[]): ClaudeHooks {
   const merged: ClaudeHooks = { hooks: {} }
   for (const hooks of hooksList) {
+    // An empty hooks array loaded as no events before this check, so it stays accepted.
+    if (typeof hooks?.hooks !== "object" || hooks.hooks === null) {
+      throw new Error("Invalid hooks config: expected an object with a hooks object")
+    }
     for (const [event, matchers] of Object.entries(hooks.hooks)) {
+      if (!Array.isArray(matchers)) throw new Error(`Invalid hooks config for ${event}: expected an array`)
       if (!Object.hasOwn(merged.hooks, event)) {
         setOwn(merged.hooks, event, [])
       }

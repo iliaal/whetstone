@@ -146,7 +146,7 @@ function convertHooks(hooks: ClaudeHooks, pluginName: string) {
     }
     // These events only prune Whetstone's subagent queue, which is unused once the recorder is skipped.
     if (skipRecorder && (event === "PostToolUseFailure" || event === "PermissionDenied")
-      && matchers.every((m) => m.hooks.every((h) => h.type === "command" && h.command === 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/discard-subagent.sh"'))) {
+      && matchers.every((m) => Array.isArray(m?.hooks) && m.hooks.every((h) => h?.type === "command" && h.command === 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/discard-subagent.sh"'))) {
       console.warn(`Warning: skipping Whetstone's ${event} queue cleanup: the subagent queue is not used in OpenCode.`)
       continue
     }
@@ -154,9 +154,13 @@ function convertHooks(hooks: ClaudeHooks, pluginName: string) {
       throw new Error(`OpenCode conversion does not support Claude hook event ${event}`)
     }
     for (const matcher of matchers) {
+      if (typeof matcher !== "object" || matcher === null || !Array.isArray(matcher.hooks)) {
+        throw new Error(`Invalid ${event} hook matcher: expected an object with a hooks array`)
+      }
       if (matcher.matcher && matcher.matcher !== "*") new RegExp(matcher.matcher)
       const retained = []
       for (const hook of matcher.hooks) {
+        if (typeof hook !== "object" || hook === null) throw new Error(`Invalid ${event} hook: expected an object`)
         if (hook.type !== "command") throw new Error(`OpenCode conversion does not support ${hook.type} hooks`)
         if (skipRecorder && event === "PreToolUse" && hook.command === 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/inject-skills.sh"') {
           console.warn("Warning: skipping Whetstone's paired skill recorder: automatic per-task skill context is unavailable in OpenCode; prompts will not be queued.")
