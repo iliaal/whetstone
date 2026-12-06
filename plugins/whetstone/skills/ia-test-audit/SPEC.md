@@ -69,14 +69,12 @@ python3 -m pytest -q distillery/scripts/test_ia_test_audit_detectors.py
 Deeper (when behavior risk warrants):
 
 ```bash
-python3 distillery/scripts/distiller.py dspy-eval ia-test-audit
 python3 distillery/scripts/distiller.py diagnose-negatives ia-test-audit
 ```
 
 Acceptance gates:
 - `validate-plugin --component ia-test-audit` returns 0 HIGH findings.
 - `test-triggers --skill ia-test-audit` returns F1 = 1.0 with floors of 5 should_trigger and 5 should_not_trigger.
-- For dspy-eval, the composite score does not regress against the most recent saved baseline (see `distillery/.eval-data/ia-test-audit/history.json`).
 
 ## Known Limitations
 

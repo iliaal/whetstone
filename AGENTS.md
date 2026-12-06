@@ -4,7 +4,7 @@
 
 This codebase is yours: what it's for and how it's built are your call, and you'll keep building on it. Merge duplicated code and fix defects next to code you touch. Changes to existing user-visible behavior remain suggestions unless requested.
 
-Claude Code plugin for PHP/React/Python/JavaScript/TypeScript workflows. Includes the plugin (agents, commands, skills, hooks), a skill distillery, and a CLI for cross-tool conversion.
+Claude Code plugin for PHP/React/Python/JavaScript/TypeScript workflows. Includes the plugin (agents, commands, skills, hooks), skill maintenance tooling, and a CLI for cross-tool conversion.
 
 ## Repository structure
 
@@ -12,11 +12,11 @@ Claude Code plugin for PHP/React/Python/JavaScript/TypeScript workflows. Include
 whetstone/
 ├── .claude-plugin/
 │   └── marketplace.json          # Marketplace catalog
-├── distillery/                   # Skill distillery (generate skills from skills.sh)
+├── distillery/                   # Skill maintenance tooling (session mining, trigger tests, validation)
 │   ├── scripts/
-│   │   ├── distiller.py          # Search, fetch, validate, eval, harvest, test
+│   │   ├── distiller.py          # Harvest, misfire analysis, validation, injection scan, trigger tests
 │   │   └── test_distiller.py     # pytest tests for distiller
-│   └── generated-skills/         # Generated skill output directory
+│   └── tests/fixtures/           # Trigger regression fixtures
 ├── scripts/
 │   ├── update-metadata.sh        # Update component counts in plugin.json + marketplace.json
 │   ├── generate-skill-hooks.sh   # Generate hook patterns from SKILL.md frontmatter
@@ -230,23 +230,9 @@ Keep component edits separate from release bookkeeping. Defer version changes, m
 2. Create hook script in `plugins/whetstone/hooks/`
 3. Test the hook's emitted protocol and intended caller behavior.
 
-## Skill distillery
+## Distillery
 
-The `distillery/` directory generates skills from top-rated skills on skills.sh. Use the `skill-distiller` project-level skill (`.claude/skills/skill-distiller/SKILL.md`) for the full workflow.
-
-```
-# Generate a new skill
-python3 distillery/scripts/distiller.py search "react"
-python3 distillery/scripts/distiller.py fetch --skills '<json>'
-# ... analyze, synthesize, validate → distillery/generated-skills/<name>/
-
-# Promote to plugin
-cp -r distillery/generated-skills/<name> plugins/whetstone/skills/<name>
-# Metadata and distribution run during /release.
-
-# Mirror to ai-skills (read-only public distribution)
-bash scripts/mirror-to-ai-skills.sh
-```
+`distillery/` holds the plugin's maintenance tooling: `distiller.py` mines session logs, validates components, scans for prompt injection, and runs trigger regression tests. Author new skills with `/write-skill`; metadata and distribution run during `/release`.
 
 ### Claude plugin directory edition
 
@@ -254,45 +240,14 @@ bash scripts/mirror-to-ai-skills.sh
 
 When a source edit makes a patch stop applying, re-author it in a scratch directory: `d=$(mktemp -d); cp -r plugins/whetstone "$d/a"; cp -r plugins/whetstone "$d/b"`, apply the remaining patches to `$d/b` with `git apply -p1`, redo the edit in `$d/b`, and write `(cd "$d" && diff -u a/<path> b/<path>)` over the patch file. Then run `python3 scripts/package-claude-directory.py` and `claude plugin validate --profile directory claude-directory/whetstone`.
 
-### SkillOpt optimizer (offline)
+## Session harvesting
 
-`distillery/skillopt/` is a vendored [microsoft/SkillOpt](https://github.com/microsoft/SkillOpt) (MIT, see its `VENDORED.md`) plus a whetstone env that optimizes a process `SKILL.md` by running the target model **agentically** (Claude Code via `claude_code_exec`) against curated fixtures, with a hybrid reward: deterministic `hard` (fixture test red→green) + a per-skill process rubric `soft`. It is the **Tier 3** rung of the skill-optimization ladder (`eval-skills` → `evolve` → SkillOpt) — the higher-fidelity, higher-cost path for process skills whose value is agentic, reached when the single-turn DSPy `evolve` plateaus.
-
-**Validated recipe** (full procedure in [SKILLOPT-RUNBOOK.md](distillery/skillopt/SKILLOPT-RUNBOOK.md)): optimize for the **weaker model that actually runs the skill** (capable models saturate `hard`; the process gap is in the weak model), and **blend `soft` into the gate** via `SKILLOPT_SOFT_WEIGHT` (keep `λ < 1/n_val` to preserve the deterministic floor) — a process skill cannot be optimized by the `hard`-only gate.
-
-**Safety:** the rollout drives a `bypassPermissions` agent with its bash sandbox off, so it can reach the host filesystem. Run it **from a bare terminal, never nested in a Claude Code session**, `git`-checkpoint first, keep fixtures tracked, and OS-sandbox anything beyond your own curated fixtures.
-
-**Offline only: not mirrored, not in the release pipeline; `best_skill.md` promotion stays manual and gated by `test-triggers`.** See `distillery/skillopt/README.md` and the runbook.
-
-## Session harvesting and eval
-
-The distillery mines Claude Code session logs to build skill evaluation and golden datasets and to score skill effectiveness.
+The distillery mines Claude Code session logs to measure where skill injection fires and how those sessions turn out.
 
 ```bash
 # Harvest per-skill eval datasets from ~/.claude/projects/
 # Excludes stale examples (from before skill was last changed) by default
 python3 distillery/scripts/distiller.py harvest-sessions [--project <name>] [--skill <name>] [--include-stale]
-
-# Discover new negative signal patterns not yet in _NEGATIVE_SIGNAL_PATTERNS
-python3 distillery/scripts/distiller.py discover-signals [--top 30]
-
-# Score a skill via LLM-as-judge. Direct backend (default: claude -p, billed) OR
-# in-session sub-agents (no API cost): --emit-tasks (save the manifest) -> dispatch judge sub-agents
-# -> --score-from-verdicts @<file> --manifest @<manifest>. Verdicts carry only {index, response};
-# signal/session_id/skill_version come from the manifest, never from the judge's self-report.
-python3 distillery/scripts/distiller.py dspy-eval <skill> [--max-examples 20] [--backend claude-cli|openrouter] [--emit-tasks | --score-from-verdicts @<file> --manifest @<manifest>]
-
-# Find skills whose trigger regex may be too narrow (sessions that matched a skill's
-# keywords but never fired it). Keyword overlap, so rows are candidates for review, not a miss rate.
-python3 distillery/scripts/distiller.py analyze-undertriggers [--skill <name>] [--min-examples 5] [--overlap 6] [--include-stale]
-
-# Build golden eval dataset from harvested sessions
-python3 distillery/scripts/distiller.py build-golden <skill> [--top 20] [--auto]
-# Review candidates.jsonl, set labels to positive/negative/skip, then:
-python3 distillery/scripts/distiller.py approve-golden <skill>
-
-# Evolve a skill via DSPy GEPA/MIPROv2 (outputs diff for review, requires: pip install dspy)
-python3 distillery/scripts/distiller.py evolve <skill> [--optimizer gepa|mipro|bootstrap] [--iterations 5] [--save]
 
 # Identify skills injected into tasks where they're not needed (misfire detection)
 python3 distillery/scripts/distiller.py analyze-misfires [--min-examples 30] [--include-stale]
@@ -322,7 +277,7 @@ python3 scripts/generate-manifest.py
 These commands are integrated into the release pipeline (`/sync-from-repos` > `/audit-plugin` > `/release` > `/announce`):
 
 - `harvest-sessions` runs in `/sync-from-repos` Phase 1 (background, parallel with inventory)
-- `analyze-outcomes` runs in `/sync-from-repos` Phase 6 (surfaces project-context anomalies before audit); `discover-signals` is manual-only and not in the pipeline
+- `analyze-outcomes` runs in `/sync-from-repos` Phase 6 (surfaces project-context anomalies before audit)
 - `analyze-misfires`, `analyze-outcomes`, and `diagnose-negatives` run in `/audit-plugin` Phase 2 (trigger coverage checks)
 - `test-triggers` and `test-semantic` run in `/audit-plugin` Phase 7 and `/release` pre-commit gates
 

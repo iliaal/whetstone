@@ -65,14 +65,12 @@ python3 distillery/scripts/distiller.py test-triggers --skill ia-linux-bash-scri
 Deeper (when behavior risk warrants):
 
 ```bash
-python3 distillery/scripts/distiller.py dspy-eval ia-linux-bash-scripting
 python3 distillery/scripts/distiller.py diagnose-negatives ia-linux-bash-scripting
 ```
 
 Acceptance gates:
 - `validate-plugin --component ia-linux-bash-scripting` returns 0 HIGH findings.
 - `test-triggers --skill ia-linux-bash-scripting` returns F1 = 1.0 with floors of 5 should_trigger and 5 should_not_trigger.
-- For dspy-eval, the composite score does not regress against the most recent saved baseline (see `distillery/.eval-data/ia-linux-bash-scripting/history.json`).
 
 ## Known Limitations
 

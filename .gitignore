@@ -7,7 +7,6 @@ node_modules/
 todos/
 .announce/
 distillery/.env
-distillery/.skill-distiller/
 distillery/.eval-data/
 __pycache__/
 .pytest_cache/

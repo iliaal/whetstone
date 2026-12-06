@@ -72,7 +72,7 @@ bash scripts/refresh-codex-plugin.sh
 
 The legacy converter remains available for OpenCode and other non-plugin targets.
 
-In this checkout, Codex also discovers the 12 repository commands and `skill-distiller` through `.agents/skills/`. Invoke them as `$release`, `$audit-plugin`, `$write-skill`, or `$skill-distiller`, with arguments after the name. Command wrappers read the maintained `.claude/commands/` sources. If an existing session has not refreshed its skill list, start a new Codex session. These repository workflows are separate from the distributed plugin skills.
+In this checkout, Codex also discovers the 6 repository commands through `.agents/skills/`. Invoke them as `$release`, `$audit-plugin`, or `$write-skill`, with arguments after the name. Command wrappers read the maintained `.claude/commands/` sources. If an existing session has not refreshed its skill list, start a new Codex session. These repository workflows are separate from the distributed plugin skills.
 
 ### OpenCode
 
@@ -278,17 +278,14 @@ Every token a skill spends is one the agent can't use on your code, so the skill
 - **Every "don't" has a "do instead."** Bare prohibitions leave the agent guessing. Alternatives give it a clear path.
 - **Keyword-rich descriptions.** Only the description loads at startup. The agent uses it to decide whether to activate a skill, so it carries the phrases developers type. The body loads when the skill triggers.
 
-## Skill distillery
+## Distillery
 
-The `distillery/` directory is a pipeline for generating, evaluating, and evolving skills. It fetches top-rated community skills, analyzes overlapping advice, strips filler, resolves contradictions, and synthesizes one focused instruction set per topic.
-
-Beyond generation, the distillery mines Claude Code session logs to build evaluation datasets, scores skill effectiveness via LLM-as-judge, and evolves skills through DSPy optimization. Skills that pass evaluation get promoted to the plugin.
+The `distillery/` directory holds the plugin's maintenance tooling. It mines Claude Code session logs to measure where skill injection fires and how those sessions turn out, validates every component, and regression-tests trigger patterns.
 
 ```bash
-python3 distillery/scripts/distiller.py search "react"     # Find source skills
-python3 distillery/scripts/distiller.py harvest-sessions    # Mine session logs for eval data
-python3 distillery/scripts/distiller.py dspy-eval <skill>   # Score via LLM-as-judge
-python3 distillery/scripts/distiller.py evolve <skill>      # Optimize via DSPy
+python3 distillery/scripts/distiller.py harvest-sessions    # Mine session logs
+python3 distillery/scripts/distiller.py analyze-misfires    # Find skills injected where they don't apply
+python3 distillery/scripts/distiller.py validate-plugin     # Validate all plugin components
 python3 distillery/scripts/distiller.py test-triggers       # Regression test trigger patterns
 ```
 
@@ -302,9 +299,9 @@ whetstone/
 │   ├── skills/                     # 29 skills
 │   ├── hooks/                      # Skill injection into subagents
 │   └── README.md                   # Full component reference
-├── distillery/                     # Skill generation, eval, and evolution
+├── distillery/                     # Session mining, validation, trigger tests
 │   ├── scripts/                    # distiller.py + tests
-│   └── generated-skills/           # Generated skill output
+│   └── tests/fixtures/             # Trigger regression fixtures
 ├── scripts/                        # Repo maintenance
 └── src/                            # Bun/TS CLI for OpenCode/Codex conversion
 ```

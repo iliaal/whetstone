@@ -35,20 +35,6 @@ class TokenCountTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(int(result.stdout.strip()), expected)
 
-    def test_budget_counts_body_and_references(self):
-        encoder = tiktoken.get_encoding("cl100k_base")
-        body = "Explain <|fim_middle|> literally."
-        reference = "Example <|fim_suffix|>."
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / "SKILL.md").write_text(body, encoding="utf-8")
-            (root / "references").mkdir()
-            (root / "references" / "example.md").write_text(reference, encoding="utf-8")
-            report = distiller.token_budget_report(root)
-            self.assertEqual(report["body_tokens"], len(encoder.encode(body, disallowed_special=())))
-            self.assertEqual(report["total_tokens"],
-                             len(encoder.encode(body, disallowed_special=())) + len(encoder.encode(reference, disallowed_special=())))
-
 
 if __name__ == "__main__":
     unittest.main()

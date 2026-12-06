@@ -244,7 +244,7 @@ Ask: "Which items should I fix? (all / by number / high-only / skip)"
 For approved items:
 - Read the full target file before editing
 - Make surgical edits — fix the specific issue, don't restructure
-- After all edits, re-validate each modified component. For **plugin** components (skills/agents/commands under `plugins/whetstone/`, which carry the `ia-` prefix) run `python3 distillery/scripts/distiller.py validate-plugin --component <ia-name>` — exit 2 means the name didn't match (wrong/missing prefix), not a validation failure; fix the name and re-run. Reserve `python3 distillery/scripts/distiller.py validate <name>` for skills that actually live under `distillery/generated-skills/` (unprefixed dirs) — running it on a plugin component returns a false-FAIL 0/7.
+- After all edits, re-validate each modified component. For **plugin** components (skills/agents/commands under `plugins/whetstone/`, which carry the `ia-` prefix) run `python3 distillery/scripts/distiller.py validate-plugin --component <ia-name>` — exit 2 means the name didn't match (wrong/missing prefix), not a validation failure; fix the name and re-run.
 - Defer metadata/count regeneration to `/release`, including when components were added or removed
 
 ## Phase 5b: Append to decision log
@@ -274,7 +274,7 @@ If a rejection reason generalizes to a reusable rule, propose promoting it to a 
 
 After applying fixes, run the verification chain (stop on first failure):
 
-1. **Validate modified components** — for each changed **plugin** component run `python3 distillery/scripts/distiller.py validate-plugin --component <ia-name>` (exit 2 = wrong/missing-prefix name, not a failure; treat 0 findings as pass). Use `python3 distillery/scripts/distiller.py validate <name>` (7/7 gates) only for skills under `distillery/generated-skills/` — it false-FAILs 0/7 on plugin components.
+1. **Validate modified components** — for each changed **plugin** component run `python3 distillery/scripts/distiller.py validate-plugin --component <ia-name>` (exit 2 = wrong/missing-prefix name, not a failure; treat 0 findings as pass).
 2. **Trigger regression tests** — `python3 distillery/scripts/distiller.py test-triggers`. All skills must pass. If a pattern was modified, update fixtures in `distillery/tests/fixtures/triggers/<skill>.jsonl`.
 3. **JSON integrity** — `jq . .claude-plugin/marketplace.json && jq . plugins/whetstone/.claude-plugin/plugin.json`
 4. **Cross-reference check** — run `bash scripts/validate-cross-refs.sh`. It checks that every agent/command/skill reference across plugin files points at a component that exists. Fix any broken reference it reports.

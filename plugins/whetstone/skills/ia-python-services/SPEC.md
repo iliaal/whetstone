@@ -65,14 +65,12 @@ python3 distillery/scripts/distiller.py test-triggers --skill ia-python-services
 Deeper (when behavior risk warrants):
 
 ```bash
-python3 distillery/scripts/distiller.py dspy-eval ia-python-services
 python3 distillery/scripts/distiller.py diagnose-negatives ia-python-services
 ```
 
 Acceptance gates:
 - `validate-plugin --component ia-python-services` returns 0 HIGH findings.
 - `test-triggers --skill ia-python-services` returns F1 = 1.0 with floors of 5 should_trigger and 5 should_not_trigger.
-- For dspy-eval, the composite score does not regress against the most recent saved baseline (see `distillery/.eval-data/ia-python-services/history.json`).
 
 ## Known Limitations
 

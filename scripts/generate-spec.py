@@ -174,14 +174,12 @@ python3 distillery/scripts/distiller.py test-triggers --skill {skill}
 Deeper (when behavior risk warrants):
 
 ```bash
-python3 distillery/scripts/distiller.py dspy-eval {skill}
 python3 distillery/scripts/distiller.py diagnose-negatives {skill}
 ```
 
 Acceptance gates:
 - `validate-plugin --component {skill}` returns 0 HIGH findings.
 - `test-triggers --skill {skill}` returns F1 = 1.0 with floors of 5 should_trigger and 5 should_not_trigger.
-- For dspy-eval, the composite score does not regress against the most recent saved baseline (see `distillery/.eval-data/{skill}/history.json`).
 
 ## Known Limitations
 

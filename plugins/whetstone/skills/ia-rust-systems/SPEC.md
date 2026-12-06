@@ -65,14 +65,12 @@ python3 distillery/scripts/distiller.py test-triggers --skill ia-rust-systems
 Deeper (when behavior risk warrants):
 
 ```bash
-python3 distillery/scripts/distiller.py dspy-eval ia-rust-systems
 python3 distillery/scripts/distiller.py diagnose-negatives ia-rust-systems
 ```
 
 Acceptance gates:
 - `validate-plugin --component ia-rust-systems` returns 0 HIGH findings.
 - `test-triggers --skill ia-rust-systems` returns F1 = 1.0 with floors of 5 should_trigger and 5 should_not_trigger.
-- For dspy-eval, the composite score does not regress against the most recent saved baseline (see `distillery/.eval-data/ia-rust-systems/history.json`).
 
 ## Known Limitations
 

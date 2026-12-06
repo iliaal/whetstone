@@ -1,6 +1,5 @@
 """Regression coverage for frontmatter boundaries and skill argument substitution."""
 
-import json
 
 import pytest
 
@@ -135,36 +134,6 @@ def test_yaml_comments_before_closing_marker_remain_valid(plugin):
     write_component(plugin, "skill", f"---\n{FRONTMATTER}\n## Header comment\n---\n{BODY}")
     report = distiller.validate_plugin()
     assert report["passed"], report["findings"]
-
-
-@pytest.fixture
-def generated_skill(tmp_path, monkeypatch):
-    monkeypatch.setattr(distiller, "GENERATED_DIR", tmp_path)
-    skill_dir = tmp_path / "ia-example"
-    skill_dir.mkdir()
-    (skill_dir / "manifest.json").write_text(json.dumps({
-        "search_queries": ["example"], "sources": [{"id": "fixture/example/skill", "sha1": "abc"}],
-    }))
-    return skill_dir / "SKILL.md"
-
-
-def test_generated_validation_counts_complete_description_and_body(generated_skill):
-    description = "Use when checking input --- " + "description " * 100
-    generated_skill.write_text(f"---\nname: ia-example\ndescription: {description}\n---\n{BODY}")
-    report = distiller.validate("ia-example")
-    assert report["gates"]["frontmatter"]["pass"]
-    assert not report["gates"]["description"]["pass"]
-    assert report["body_tokens"] == distiller.count_tokens(BODY.strip())
-
-
-@pytest.mark.parametrize("content", INVALID_BOUNDARIES + [
-    pytest.param("---\n[one, two]\n---\n" + BODY, id="yaml-sequence"),
-])
-def test_generated_validation_rejects_invalid_frontmatter(generated_skill, content):
-    generated_skill.write_text(content)
-    report = distiller.validate("ia-example")
-    assert not report["gates"]["frontmatter"]["pass"]
-    assert not report["valid"]
 
 
 def test_keywords_include_entire_yaml_description_only():

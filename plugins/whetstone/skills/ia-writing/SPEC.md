@@ -65,14 +65,12 @@ python3 distillery/scripts/distiller.py test-triggers --skill ia-writing
 Deeper (when behavior risk warrants):
 
 ```bash
-python3 distillery/scripts/distiller.py dspy-eval ia-writing
 python3 distillery/scripts/distiller.py diagnose-negatives ia-writing
 ```
 
 Acceptance gates:
 - `validate-plugin --component ia-writing` returns 0 HIGH findings.
 - `test-triggers --skill ia-writing` returns F1 = 1.0 with floors of 5 should_trigger and 5 should_not_trigger.
-- For dspy-eval, the composite score does not regress against the most recent saved baseline (see `distillery/.eval-data/ia-writing/history.json`).
 
 ## Known Limitations
 

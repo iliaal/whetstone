@@ -8,7 +8,7 @@ argument-hint: "<skill-name>  (e.g. ia-foo)"
 
 **Skill name:** `$ARGUMENTS`
 
-Scaffold a new plugin skill from scratch, generate paired trigger fixtures, register the regex pattern, and run all gates. For distilling a skill from skills.sh sources, use the `skill-distiller` skill instead — `/write-skill` is for skills with no external upstream.
+Scaffold a new plugin skill from scratch, generate paired trigger fixtures, register the regex pattern, and run all gates.
 
 ## Phase 1: Resolve target
 
@@ -159,7 +159,21 @@ Three sections:
 
 Keep SOURCES.md ledger-style. Do not duplicate runtime content from SKILL.md or maintenance contract content from SPEC.md.
 
-If iteration evidence (positive/negative examples, holdout set) accumulates, store it under `references/evidence/EX-NNN.md` instead of in SOURCES.md — see `/diagnose-negatives` for the schema.
+If iteration evidence (positive/negative examples, holdout set) accumulates, append it to `references/evidence/findings-log.md` instead of SOURCES.md, one record per finding. Pick the next free `EX-NNN` number, redact secrets, customer data, and private URLs, and skip the record for one-off wording fixes. Record fields:
+
+```markdown
+## EX-NNN: <short label, ~7 words>
+
+- Label: <positive | negative>
+- Kind: <wrong_trigger | missing_source | skipped_reference | weak_output | missing_validation | unsafe_path | other>
+- Origin: <human-verified | harvested>
+- Source: <session id or short reproducer>
+- Status: <open | resolved>
+- Expected behavior: <one line>
+- Observed behavior: <one line>
+- Skill delta: <file:line and one-line summary>
+- Anonymization: <what was redacted, or "none needed">
+```
 
 ### 4e. Hook regex pattern
 

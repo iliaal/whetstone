@@ -45,9 +45,7 @@ class SessionRecordShapes(unittest.TestCase):
                 write_records(path, [first, second, third])
                 clean_parse = distiller._parse_session(path)
                 clean_harvest = distiller.harvest_sessions()
-                clean_signals = distiller.discover_signals()
                 self.assertEqual(clean_harvest["total_examples"], 1)
-                self.assertGreater(clean_signals["total_unmatched_with_hints"], 0)
                 dataset = Path(clean_harvest["skills"]["_unattributed"]["path"])
                 clean_bytes = dataset.read_bytes()
 
@@ -58,9 +56,6 @@ class SessionRecordShapes(unittest.TestCase):
                     with self.subTest(reader="harvest", bad=bad):
                         self.assertEqual(distiller.harvest_sessions(), clean_harvest)
                         self.assertEqual(dataset.read_bytes(), clean_bytes)
-                    with self.subTest(reader="signal discovery", bad=bad):
-                        self.assertEqual(distiller.discover_signals(), clean_signals)
-
 
 if __name__ == "__main__":
     unittest.main()
