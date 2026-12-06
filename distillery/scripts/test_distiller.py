@@ -1195,6 +1195,39 @@ class TestSkillNameInvocation:
         assert not _findings(report, "demo", "SKILL_NAME_INVOCATION")
 
 
+class TestSecretLeak:
+    # Assembled at runtime so this test file never holds a credential-shaped literal.
+    AWS = "AKIA" + "Q7RZ4M2KX9PLW3NB"
+    GH = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+
+    def test_secret_in_bundled_script_is_high(self, fake_plugin):
+        sk = _add_skill(fake_plugin, "demo", "Body.")
+        (sk / "scripts").mkdir()
+        (sk / "scripts" / "run.sh").write_text(f"export AWS_ACCESS_KEY_ID={self.AWS}\n")
+        report = distiller.validate_plugin()
+        hits = _findings(report, "skills/demo/scripts/run.sh", "SECRET_LEAK")
+        assert hits and hits[0]["severity"] == "HIGH"
+        assert self.AWS not in hits[0]["message"]
+
+    def test_secret_inside_fenced_example_is_flagged(self, fake_plugin):
+        _add_skill(fake_plugin, "demo", f"Example:\n\n```bash\ngh auth login --with-token {self.GH}\n```\n")
+        report = distiller.validate_plugin()
+        assert _findings(report, "skills/demo/SKILL.md", "SECRET_LEAK")
+
+    def test_vendor_placeholder_and_bytecode_cache_are_ignored(self, fake_plugin):
+        _add_skill(fake_plugin, "demo", "Use AKIAIOSFODNN7EXAMPLE as the documented placeholder.")
+        cache = fake_plugin / "hooks" / "__pycache__"
+        cache.mkdir(parents=True, exist_ok=True)
+        (cache / "x.txt").write_text(self.AWS)
+        report = distiller.validate_plugin()
+        assert not [f for f in report["findings"] if f["check"] == "SECRET_LEAK"]
+
+    def test_component_filter_skips_tree_scan(self, fake_plugin):
+        _add_skill(fake_plugin, "demo", f"token {self.GH}")
+        report = distiller.validate_plugin(component_filter="demo")
+        assert not [f for f in report["findings"] if f["check"] == "SECRET_LEAK"]
+
+
 class TestSpecGates:
     def test_spec_missing_flagged(self, fake_plugin):
         sk = _add_skill(fake_plugin, "demo", "Body.")

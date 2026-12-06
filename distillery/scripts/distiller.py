@@ -387,6 +387,25 @@ _ATTRIBUTION_FORBIDDING_CONTEXT = _re.compile(
     _re.IGNORECASE,
 )
 
+# Credential shapes that must never ship in published plugin files. Only
+# vendor-prefixed formats: a generic key=value rule fires on every config
+# example in the skill corpus.
+_PUBLISHED_SECRET_PATTERNS = (
+    _re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    _re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}"),
+    _re.compile(r"\bgithub_pat_[A-Za-z0-9_]{60,}"),
+    _re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}"),
+    _re.compile(r"\bsk-ant-[A-Za-z0-9_-]{20,}"),
+    _re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9]{32,}"),
+    _re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
+    _re.compile(r"\bAIza[0-9A-Za-z_-]{35}"),
+    _re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----"),
+    _re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
+)
+# Vendor documentation placeholders (AKIAIOSFODNN7EXAMPLE) are not credentials.
+_SECRET_PLACEHOLDER = _re.compile(r"EXAMPLE|XXXX|x{8,}|0{12,}", _re.IGNORECASE)
+_SECRET_SCAN_SKIP_DIRS = frozenset({"__pycache__", "node_modules", ".git"})
+
 REFERENCE_LINE_WARN = 150
 REFERENCE_LINE_ERROR = 800
 
@@ -561,6 +580,38 @@ def _find_attribution(text):
             if len(seen) >= 5:
                 return seen
     return seen
+
+def _find_secrets(text):
+    """Return redacted previews of credential-shaped strings, code blocks included.
+
+    Unlike the path and attribution checks, code is not stripped: a key inside
+    an example block is exactly as live as one in prose.
+    """
+    seen = []
+    for pattern in _PUBLISHED_SECRET_PATTERNS:
+        for match in pattern.finditer(text):
+            hit = match.group(0)
+            if _SECRET_PLACEHOLDER.search(hit):
+                continue
+            preview = hit[:8] + "..."
+            if preview not in seen:
+                seen.append(preview)
+            if len(seen) >= 5:
+                return seen
+    return seen
+
+def _scan_plugin_tree_for_secrets():
+    """Yield (relative path, previews) for every published text file holding a secret."""
+    for path in sorted(PLUGIN_DIR.rglob("*")):
+        if not path.is_file() or _SECRET_SCAN_SKIP_DIRS.intersection(path.relative_to(PLUGIN_DIR).parts):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        hits = _find_secrets(text)
+        if hits:
+            yield str(path.relative_to(PLUGIN_DIR)), hits
 
 def _find_broken_relative_links(text, base_dir):
     """Return missing local files or Markdown fragments, capped at 5 per source."""
@@ -847,6 +898,15 @@ def validate_plugin(component_filter=None):
             f"Reference file under agents/ gets registered as a subagent by Claude Code. Move to plugins/whetstone/shared-references/ and update link paths.",
             "HIGH",
         )
+
+    if not component_filter:
+        for rel_path, hits in _scan_plugin_tree_for_secrets():
+            add_finding(
+                rel_path,
+                "SECRET_LEAK",
+                f"Credential-shaped string(s) in a published file: {', '.join(hits)}",
+                "HIGH",
+            )
 
     def parse_frontmatter(content, component):
         """Parse YAML frontmatter from markdown content."""
