@@ -103,6 +103,8 @@ export function buildCodexMcpTables(servers: Record<string, ClaudeMcpServer>): R
   if (!isPlainObject(servers)) throw new Error("Invalid MCP server config: expected an object")
   const tables: Record<string, TomlTable> = {}
   for (const [name, server] of Object.entries(servers)) {
+    // Sync and OpenCode convert skip a null entry too; it names no server to write.
+    if (server === null) continue
     const table = toCodexMcpTable(name, server)
     if (table) setOwn(tables, name, table)
     else console.warn(`Skipping MCP server ${name}: it has neither command nor url`)
