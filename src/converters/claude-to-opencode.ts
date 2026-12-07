@@ -160,7 +160,7 @@ function convertHooks(hooks: ClaudeHooks, pluginName: string) {
       if (matcher.matcher && matcher.matcher !== "*") new RegExp(matcher.matcher)
       const retained = []
       for (const hook of matcher.hooks) {
-        if (typeof hook !== "object" || hook === null) throw new Error(`Invalid ${event} hook: expected an object`)
+        if (typeof hook !== "object" || hook === null || Array.isArray(hook)) throw new Error(`Invalid ${event} hook: expected an object`)
         if (hook.type !== "command") throw new Error(`OpenCode conversion does not support ${hook.type} hooks`)
         if (skipRecorder && event === "PreToolUse" && hook.command === 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/inject-skills.sh"') {
           console.warn("Warning: skipping Whetstone's paired skill recorder: automatic per-task skill context is unavailable in OpenCode; prompts will not be queued.")
