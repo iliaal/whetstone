@@ -94,6 +94,15 @@ def collection_evidence(
         basenames[normalise(path.name)].add(name)
         stems[normalise(path.stem)].add(name)
 
+    # Every trailing run of segments of every path key, so a report path rooted
+    # below the working directory is one lookup instead of a scan of all keys.
+    tails: dict[str, set[str]] = defaultdict(set)
+    for key, names in paths.items():
+        index = key.find("/")
+        while index >= 0:
+            tails[key[index + 1:]].update(names)
+            index = key.find("/", index + 1)
+
     short_patterns = [
         [(bounded(key), matches) for key, matches in aliases.items()]
         for aliases in (basenames, stems)
@@ -104,10 +113,7 @@ def collection_evidence(
         explicit = path_key(file) if file else ""
         matches: set[str] = set()
         if "/" in explicit:
-            tail = "/" + explicit
-            matches = paths.get(explicit) or {
-                name for key, names in paths.items() if key.endswith(tail) for name in names
-            }
+            matches = paths.get(explicit) or tails.get(explicit, set())
         if not matches:
             short_labels = tuple(map(normalise, (*labels, file)))
             matches = (

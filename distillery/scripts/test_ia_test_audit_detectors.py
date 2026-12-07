@@ -244,6 +244,57 @@ class DetectorCliTests(unittest.TestCase):
         self.assertIn("frontend/tests/test_a.py", ambiguous)
         self.assertNotIn("misc/test_a.py", ambiguous)
 
+    def test_census_prefers_exact_report_path_and_matches_deeper_trailing_segments(self):
+        for directory in ("tests", "backend/tests", "svc/api/tests", "svc/web"):
+            (self.root / directory).mkdir(parents=True)
+        for name in ("tests/test_a.py", "backend/tests/test_a.py", "svc/api/tests/test_b.py", "svc/web/test_b.py"):
+            self.write(name, "")
+        self.write(
+            "r.xml",
+            '<testsuite name="pytest">'
+            '<testcase file="tests/test_a.py" classname="tests.test_a" name="test_ok"/>'
+            '<testcase file="tests/test_b.py" classname="tests.test_b" name="test_ok"/>'
+            '</testsuite>',
+        )
+        result = self.run_detector("junit_census.py", "r.xml", "--test-files", "**/*.py")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        unseen = result.stdout.split("never mentioned by any report (2 of 4)", 1)[1]
+        self.assertEqual(
+            [line.strip() for line in unseen.splitlines() if line.startswith("  ")],
+            ["backend/tests/test_a.py", "svc/web/test_b.py"],
+        )
+        self.assertNotIn("collection ambiguous", result.stdout)
+
+    def test_census_trailing_path_lookup_matches_a_scan_of_every_key(self):
+        import importlib.util
+        import random
+
+        spec = importlib.util.spec_from_file_location("junit_census", SCRIPTS / "junit_census.py")
+        census = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(census)
+        rng = random.Random(7)
+        segments = ("tests", "backend", "contests", "unit", "a", "test_a.py", "test_b.py")
+        for _ in range(300):
+            files = sorted({
+                "/".join(rng.choice(segments) for _ in range(rng.randint(1, 5))) + "/test_x.py"
+                for _ in range(rng.randint(1, 6))
+            })
+            keys = {}
+            for name in files:
+                for spelling in (name, os.path.abspath(name)):
+                    keys.setdefault(census.path_key(spelling), set()).add(name)
+            probe = rng.choice(files).split("/")
+            explicit = "/".join(probe[rng.randint(0, len(probe) - 2):])
+            expected = keys.get(explicit) or {
+                name for key, names in keys.items() if key.endswith("/" + explicit) for name in names
+            }
+            confirmed, ambiguous = census.collection_evidence(files, {(explicit, ())})
+            self.assertEqual(
+                (confirmed, ambiguous),
+                (expected, set()) if len(expected) == 1 else (set(), expected),
+                (files, explicit),
+            )
+
     def test_census_reports_ambiguous_short_names_without_crediting_either_path(self):
         self.write("test_unique.py", "")
         for layer in ("unit", "integration"):
