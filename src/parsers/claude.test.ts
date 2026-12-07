@@ -6,6 +6,7 @@ import { loadClaudePlugin } from "./claude"
 import { convertClaudeToOpenCode } from "../converters/claude-to-opencode"
 import { renderCodexConfig } from "../targets/codex"
 import { parseFrontmatter } from "../utils/frontmatter"
+import type { ClaudeHooks } from "../types/claude"
 
 const tempRoots: string[] = []
 
@@ -358,20 +359,47 @@ test("malformed allowed-tools entry does not split commas in its neighbors", asy
 })
 
 // Malformed hook configs used to surface as raw TypeErrors from mergeHooks on every target.
-for (const [config, message] of [
-  ["{}", "Invalid hooks config: expected an object with a hooks object"],
-  ['{"hooks": null}', "Invalid hooks config: expected an object with a hooks object"],
-  ["[]", "Invalid hooks config: expected an object with a hooks object"],
-  ["null", "Invalid hooks config: expected an object with a hooks object"],
-  ['{"hooks": {"PreToolUse": null}}', "Invalid hooks config for PreToolUse: expected an array"],
-  ['{"hooks": {"PreToolUse": {}}}', "Invalid hooks config for PreToolUse: expected an array"],
-] as const) {
-  test(`loadClaudePlugin rejects hooks.json ${config}`, async () => {
+// Each level mergeHooks checks gets one row per JSON type: rejected naming that level, or loaded.
+const noHooksObject = "Invalid hooks config: expected an object with a hooks object"
+const noEventArray = "Invalid hooks config for PreToolUse: expected an array"
+const hookLevels: [string, string, string | ClaudeHooks][] = [
+  // hooks.json itself
+  ["{}", "top-level object without hooks", noHooksObject],
+  ['[{"hooks": {}}]', "top-level array", noHooksObject],
+  ["[]", "top-level empty array", noHooksObject],
+  ['"hooks"', "top-level string", noHooksObject],
+  ["1", "top-level number", noHooksObject],
+  ["true", "top-level boolean", noHooksObject],
+  ["null", "top-level null", noHooksObject],
+  // the hooks field
+  ['{"hooks": {}}', "hooks object", { hooks: {} }],
+  ['{"hooks": [{"matcher": "*", "hooks": []}]}', "hooks array", noHooksObject],
+  ['{"hooks": [[]]}', "hooks array of an empty array", noHooksObject],
+  ['{"hooks": []}', "hooks empty array (loads as no events)", { hooks: {} }],
+  ['{"hooks": "PreToolUse"}', "hooks string", noHooksObject],
+  ['{"hooks": 1}', "hooks number", noHooksObject],
+  ['{"hooks": true}', "hooks boolean", noHooksObject],
+  ['{"hooks": null}', "hooks null", noHooksObject],
+  // one event's matcher list; matchers themselves are checked by the OpenCode converter
+  ['{"hooks": {"PreToolUse": {}}}', "event object", noEventArray],
+  ['{"hooks": {"PreToolUse": [{"hooks": []}]}}', "event array", { hooks: { PreToolUse: [{ hooks: [] }] } }],
+  ['{"hooks": {"PreToolUse": []}}', "event empty array", { hooks: { PreToolUse: [] } }],
+  ['{"hooks": {"PreToolUse": "x"}}', "event string", noEventArray],
+  ['{"hooks": {"PreToolUse": 1}}', "event number", noEventArray],
+  ['{"hooks": {"PreToolUse": true}}', "event boolean", noEventArray],
+  ['{"hooks": {"PreToolUse": null}}', "event null", noEventArray],
+]
+for (const [config, label, expected] of hookLevels) {
+  test(`loadClaudePlugin hooks.json ${label}: ${config}`, async () => {
     const root = await pluginRoot()
     await mkdir(path.join(root, "hooks"), { recursive: true })
     await writeFile(path.join(root, "hooks", "hooks.json"), config)
 
-    await expect(loadClaudePlugin(root)).rejects.toThrow(message)
+    if (typeof expected === "string") {
+      await expect(loadClaudePlugin(root)).rejects.toThrow(expected)
+    } else {
+      expect((await loadClaudePlugin(root)).hooks).toEqual(expected)
+    }
   })
 }
 
@@ -379,12 +407,4 @@ test("loadClaudePlugin rejects inline manifest hooks without a hooks object", as
   const root = await pluginRoot({ hooks: { description: "no hooks key" } })
 
   await expect(loadClaudePlugin(root)).rejects.toThrow("Invalid hooks config: expected an object with a hooks object")
-})
-
-test("loadClaudePlugin still loads an empty hooks array as no events", async () => {
-  const root = await pluginRoot()
-  await mkdir(path.join(root, "hooks"), { recursive: true })
-  await writeFile(path.join(root, "hooks", "hooks.json"), '{"hooks": []}')
-
-  expect((await loadClaudePlugin(root)).hooks).toEqual({ hooks: {} })
 })
