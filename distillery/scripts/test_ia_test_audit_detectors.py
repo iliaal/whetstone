@@ -287,6 +287,28 @@ class DetectorCliTests(unittest.TestCase):
                 )
                 self.assertNotIn("collection ambiguous", result.stdout)
 
+    def test_census_matches_backslash_and_double_colon_classnames(self):
+        for directory in ("backend/tests", "backend/other"):
+            (self.root / directory).mkdir(parents=True)
+        for name in ("backend/tests/test_a.py", "backend/other/test_a.py"):
+            self.write(name, "")
+        for spelling in ("backend\\other\\test_a", "backend::other::test_a"):
+            with self.subTest(spelling=spelling):
+                self.write(
+                    "r.xml",
+                    '<testsuite name="pytest">'
+                    f'<testcase classname="{spelling}" name="test_ok"/>'
+                    '</testsuite>',
+                )
+                result = self.run_detector("junit_census.py", "r.xml", "--test-files", "backend/**/*.py")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                unseen = result.stdout.split("never mentioned by any report (1 of 2)", 1)[1]
+                self.assertEqual(
+                    [line.strip() for line in unseen.splitlines() if line.startswith("  backend/")],
+                    ["backend/tests/test_a.py"],
+                )
+                self.assertNotIn("collection ambiguous", result.stdout)
+
     def test_census_trailing_path_lookup_matches_a_scan_of_every_key(self):
         import importlib.util
         import random
