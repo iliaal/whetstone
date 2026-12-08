@@ -626,7 +626,7 @@ class TestAssistantTurns:
 
     def test_records_sharing_a_message_id_count_once(self, tmp_path):
         p = self._subagent_file(tmp_path, self._records(), meta={"agentType": "opus-high", "description": "x"})
-        ex = distiller._build_eval_example(distiller._parse_session(p))
+        ex = distiller._build_eval_example(distiller._parse_session(p, is_subagent=True))
         assert ex["turn_count"] == 6
         assert ex["assistant_turns"] == 2
         assert ex["tool_call_count"] == 2
@@ -637,7 +637,7 @@ class TestAssistantTurns:
         p = self._subagent_file(tmp_path, self._records(second_id=None) + [
             self._block(None, {"type": "text", "text": "Also this."}),
         ])
-        ex = distiller._build_eval_example(distiller._parse_session(p))
+        ex = distiller._build_eval_example(distiller._parse_session(p, is_subagent=True))
         assert ex["assistant_turns"] == 3
         assert ex["agent_type"] is None  # no meta.json beside the transcript
 
@@ -2429,6 +2429,27 @@ class TestHarvestSessions:
         # Per-skill file landed where expected.
         assert Path(result["skills"]["skill-x"]["path"]).exists()
         assert (self.eval_dir / "skill-x" / "sessions.jsonl").exists()
+
+    def test_harvest_classifies_by_transcript_location(self):
+        projects = ["-home-dev-main", "-home-dev-subagents-demo", "subagents"]
+        for project in projects:
+            # The same ordinary records can appear at either depth. Only a
+            # top-level transcript belongs in the unattributed dataset.
+            nested = _write_subagent_session(self.projects, project, "same-session",
+                                             "agent-unattributed", [])
+            (self.projects / project / "same-session.jsonl").write_text(nested.read_text())
+
+        nested = _write_subagent_session(self.projects, projects[1], "with-skill",
+                                         "agent-skilled", ["skill-x"])
+        nested.with_suffix(".meta.json").write_text(json.dumps({"agentType": "worker"}))
+
+        result = distiller.harvest_sessions()
+        assert result["stats"]["files_parsed"] == 7
+        root_examples = (self.eval_dir / "_unattributed" / "sessions.jsonl").read_text()
+        assert sorted(json.loads(row)["project"] for row in root_examples.splitlines()) == sorted(projects)
+        skill_examples = (self.eval_dir / "skill-x" / "sessions.jsonl").read_text().splitlines()
+        assert len(skill_examples) == 1
+        assert json.loads(skill_examples[0])["agent_type"] == "worker"
 
     def test_include_stale_keeps_model_stale_but_not_synthetic_or_maintenance(self):
         self._build_tree()
