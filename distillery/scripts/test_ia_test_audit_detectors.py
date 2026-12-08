@@ -321,6 +321,28 @@ class DetectorCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("cannot read bad.xml", result.stderr)
 
+    def test_census_rejects_non_junit_xml_without_a_partial_census(self):
+        self.write_junit("test_a")
+        for xml in ("<coverage />", "<coverage><testsuite><testcase /></testsuite></coverage>"):
+            with self.subTest(xml=xml):
+                self.write("coverage.xml", xml)
+                result = self.run_detector("junit_census.py", "r.xml", "coverage.xml")
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(
+                    result.stderr.strip(),
+                    "junit_census: coverage.xml: expected a JUnit testsuite or testsuites root, "
+                    "got 'coverage'; audit input is incomplete",
+                )
+
+    def test_census_accepts_empty_junit_suites(self):
+        for tag in ("testsuite", "testsuites"):
+            with self.subTest(tag=tag):
+                self.write("empty.xml", f"<{tag} />")
+                result = self.run_detector("junit_census.py", "empty.xml")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("testcases 0  skipped 0  failed/errored 0", result.stdout)
+
     def test_guard_pins_unmatched_glob_is_incomplete_input(self):
         self.write("app.py", 'raise ValueError("amount must be a positive integer")\n')
         self.write("test_app.py", 'assert "amount must be a positive integer" in str(error)\n')

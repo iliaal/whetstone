@@ -8,8 +8,9 @@ results never bound the semantic audit.
 All four static detectors (weak-negative, duplicate, guard, and junit census) return
 status 2 when an input glob matches no file. The weak-negative and duplicate CLIs also
 return 2 for other known incomplete input and can still print useful partial findings.
-The census also returns 2 on an unreadable report. For the reach probe, inspect pytest's
-terminal summary for an incomplete-evidence diagnostic before using its report.
+The census also returns 2 on an unreadable report or XML without a JUnit
+`testsuite` or `testsuites` root. An empty JUnit suite is valid. For the reach probe,
+inspect pytest's terminal summary for an incomplete-evidence diagnostic before using its report.
 Run each detector's `--help` for its contract instead of reading the source.
 Duplicate JSON includes `input_complete`, `unmatched_patterns`, `unsupported_files`,
 `unparsed_files`, and `unrecognized_files`.
