@@ -8,8 +8,8 @@ trailing run of path segments (a report rooted below the working directory), or 
 qualified module, then use bounded names or stems when unique. Colliding short names
 are reported separately.
 
-Exit status 2 means known incomplete input: an unreadable report, or a --test-files
-glob that matched no file. Output is still printed when a glob is unmatched.
+Exit status 2 means known incomplete input: an unreadable report, an XML report
+without a JUnit testsuite or testsuites root, or a --test-files glob that matched no file. Output is still printed when a glob is unmatched.
 """
 
 from __future__ import annotations
@@ -168,6 +168,13 @@ def main() -> int:
             root = ET.parse(report).getroot()
         except (OSError, ET.ParseError) as error:
             print(f"junit_census: cannot read {report}: {error}; audit input is incomplete", file=sys.stderr)
+            return 2
+        if root.tag not in {"testsuite", "testsuites"}:
+            print(
+                f"junit_census: {report}: expected a JUnit testsuite or testsuites root, "
+                f"got {root.tag!r}; audit input is incomplete",
+                file=sys.stderr,
+            )
             return 2
         for suite in root.iter("testsuite"):
             mentioned.add((suite.get("file", ""), (suite.get("name", ""),)))
