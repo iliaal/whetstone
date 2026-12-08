@@ -15,6 +15,7 @@ import tempfile
 import urllib.parse
 from collections import Counter, defaultdict
 from datetime import date
+from itertools import chain
 from pathlib import Path
 
 from markdown_links import broken_local_links, link_targets
@@ -2112,8 +2113,10 @@ def _join_session_text(blocks, separator):
     return separator.join(parts)
 
 
-def _parse_session(jsonl_path):
+def _parse_session(jsonl_path, *, is_subagent=False):
     """Parse a JSONL session file, skipping records with malformed text blocks.
+
+    The caller marks subagent traces based on how the file was discovered.
 
     Returns dict with:
       - session_id: str
@@ -2134,7 +2137,6 @@ def _parse_session(jsonl_path):
     claude_version = None
     models = []
     hook_injections = []
-    is_subagent = "subagents" in str(jsonl_path)
 
     with open(jsonl_path) as f:
         for line in f:
@@ -2438,7 +2440,8 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
         for f in project_dir.glob("*/subagents/*.jsonl"):
             subagent_files.append(f)
 
-    all_files = session_files + subagent_files
+    all_files = chain(((path, False) for path in session_files),
+                      ((path, True) for path in subagent_files))
     print(f"Found {len(session_files)} sessions, {len(subagent_files)} subagent traces", file=sys.stderr)
 
     skill_examples = defaultdict(list)
@@ -2451,8 +2454,8 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
         "signals": {"positive": 0, "negative": 0, "ambiguous": 0},
     }
 
-    for filepath in all_files:
-        parsed = _parse_session(filepath)
+    for filepath, is_subagent in all_files:
+        parsed = _parse_session(filepath, is_subagent=is_subagent)
         if parsed is None:
             stats["files_skipped"] += 1
             continue
