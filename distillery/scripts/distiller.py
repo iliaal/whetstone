@@ -2482,11 +2482,16 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
         # For subagent traces with injected skills, create per-skill examples
         if parsed["injected_skills"]:
             stats["subagent_with_skills"] += 1
+            common_example = None
             for skill_info in parsed["injected_skills"]:
                 skill_name = skill_info["skill"]
                 if skill_filter and skill_name != skill_filter:
                     continue
-                example = _build_eval_example(parsed)
+                # Parsing the work product and tool evidence is independent of
+                # the destination skill. Keep the version and staleness per row.
+                if common_example is None:
+                    common_example = _build_eval_example(parsed)
+                example = common_example.copy()
                 example["skill_version"] = skill_info["version"]
                 staleness = _is_example_stale(example, skill_name, manifest)
                 example["content_stale"] = staleness["content_stale"]
