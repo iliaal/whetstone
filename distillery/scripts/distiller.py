@@ -2190,7 +2190,6 @@ def _parse_session(jsonl_path, *, is_subagent=False):
                     elif block.get("type") == "tool_use":
                         tool_calls.append({
                             "tool": block.get("name", ""),
-                            "input_preview": json.dumps(block.get("input", {}))[:200],
                             "key": _tool_call_key(block.get("name", ""), block.get("input")),
                         })
                     elif block.get("type") == "tool_result":
