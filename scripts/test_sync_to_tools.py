@@ -72,3 +72,65 @@ def test_sync_source_availability(source, dry_run):
         for link in links:
             assert link.is_symlink() == (source != "empty" or dry_run)
             assert (link.parent / "unowned").read_text() == "preserve"
+
+
+@pytest.mark.parametrize("dry_run", [False, True], ids=["sync", "preview"])
+def test_sync_removes_only_links_inside_checkout_skills(tmp_path, dry_run):
+    scripts = tmp_path / "checkout" / "scripts"
+    scripts.mkdir(parents=True)
+    script = scripts / SCRIPT.name
+    shutil.copyfile(SCRIPT, script)
+    skills = scripts.parent / "plugins" / "whetstone" / "skills"
+    skills.mkdir(parents=True)
+    sibling = skills.with_name("skills-archive")
+    sibling.mkdir()
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    fake_codex = fake_bin / "codex"
+    fake_codex.write_text(
+        "#!/bin/sh\n"
+        "printf '%s\\n' "
+        "'{\"installed\":[{\"pluginId\":\"whetstone@whetstone\",\"installed\":true,\"enabled\":true}]}'\n"
+    )
+    fake_codex.chmod(0o755)
+    (scripts / "configure-codex-skill-sources.py").write_text("pass\n")
+
+    home = tmp_path / "home"
+    codex = home / ".codex"
+    owned = []
+    unowned = []
+    for parent in (home / ".agents", home / ".kilocode", codex):
+        dest = parent / "skills"
+        dest.mkdir(parents=True)
+        for name, target in [
+            ("ia-retired-absolute", skills / "ia-retired-absolute"),
+            ("ia-retired-relative", os.path.relpath(skills / "ia-retired-relative", dest)),
+            ("archived", sibling / "archived"),
+            ("archived-via-parent", skills / ".." / sibling.name / "archived"),
+        ]:
+            link = dest / name
+            link.symlink_to(target)
+            (owned if name.startswith("ia-retired-") else unowned).append((link, target))
+
+    argv = ["bash", str(script)]
+    if dry_run:
+        argv.append("--dry-run")
+    result = subprocess.run(
+        argv,
+        env={
+            **os.environ, "HOME": str(home), "CODEX_HOME": str(codex),
+            "PATH": str(fake_bin) + os.pathsep + os.environ["PATH"],
+        },
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == 0, result
+    for link, target in unowned:
+        assert os.readlink(link) == str(target)
+        assert link.name not in result.stdout
+    for link, target in owned:
+        assert link.is_symlink() == dry_run
+        if dry_run:
+            assert os.readlink(link) == str(target)
+        assert link.name in result.stdout
+    assert "Synced 0 skills to 2 tools: +0 -6 =0" in result.stdout

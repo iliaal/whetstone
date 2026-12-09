@@ -26,6 +26,15 @@ if [[ ! -d "$SKILLS_DIR" ]]; then
 	exit 1
 fi
 
+SKILLS_REAL_DIR="$(cd "$SKILLS_DIR" && pwd -P)"
+
+is_checkout_skill_link() {
+	local target
+	target=$(readlink -f "$1" 2>/dev/null) || return 1
+	# Match a resolved descendant, not a checkout directory's string prefix.
+	[[ "$target" == "$SKILLS_REAL_DIR/"* ]]
+}
+
 TOOL_DIRS=(
 	"$HOME/.agents/skills"
 	"$HOME/.kilocode/skills"
@@ -67,8 +76,7 @@ fi
 if [[ "$codex_plugin_installed" == true && -d "$CODEX_SKILLS_DIR" ]]; then
 	for link in "$CODEX_SKILLS_DIR"/*; do
 		[[ -L "$link" ]] || continue
-		link_target=$(readlink -f "$link" 2>/dev/null || true)
-		[[ "$link_target" == "$SKILLS_DIR/"* ]] || continue
+		is_checkout_skill_link "$link" || continue
 
 		printf "  - codex: %s (native plugin supersedes link)\n" "$(basename "$link")"
 		[[ "$DRY_RUN" == false ]] && rm -- "$link"
@@ -103,8 +111,7 @@ for tool_dir in "${TOOL_DIRS[@]}"; do
 	# Remove stale symlinks pointing into our skills dir
 	for link in "$tool_dir"/*; do
 		[[ -L "$link" ]] || continue
-		link_target=$(readlink "$link" 2>/dev/null || true)
-		[[ "$link_target" == "$SKILLS_DIR"* ]] || continue
+		is_checkout_skill_link "$link" || continue
 
 		name=$(basename "$link")
 		found=0
