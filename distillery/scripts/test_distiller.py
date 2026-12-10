@@ -2052,6 +2052,42 @@ class TestMalformedSessionText:
         assert [turn["typed_text"] for turn in parsed["turns"]] == ["There is a missing label"]
 
 
+def test_harvest_tool_calls_keep_diagnostics_without_input_previews(tmp_path, monkeypatch):
+    projects = tmp_path / "projects"
+    project = projects / "sample"
+    project.mkdir(parents=True)
+    path = project / "tools.jsonl"
+    source = "    item = inventory.lookup()\n" * 150
+    tool_input = {"file_path": "report.py", "content": source}
+    calls = [
+        {"type": "tool_use", "name": "Write", "input": tool_input},
+        {"type": "tool_use", "name": "Read", "input": {"file_path": "report.py"}},
+    ]
+    records = [
+        {"type": "user", "message": {"role": "user", "content": "Review inventory"}},
+        {"type": "assistant", "message": {"role": "assistant", "content": calls * 3}},
+        {"type": "user", "message": {"role": "user", "content": "The report looks good"}},
+    ]
+    path.write_text("".join(json.dumps(record) + "\n" for record in records))
+    monkeypatch.setattr(distiller, "CLAUDE_PROJECTS_DIR", projects)
+    monkeypatch.setattr(distiller, "EVAL_DATA_DIR", tmp_path / "output")
+    monkeypatch.setattr(distiller, "MANIFEST_PATH", tmp_path / "missing.json")
+    dumps = json.dumps
+
+    def without_preview(value, *args, **kwargs):
+        assert value != tool_input, "the full Write payload is not part of the harvest output"
+        return dumps(value, *args, **kwargs)
+
+    monkeypatch.setattr(json, "dumps", without_preview)
+    summary = distiller.harvest_sessions()
+    example = json.loads(Path(summary["skills"]["_unattributed"]["path"]).read_text())
+    assert example["tools_used"] == ["Read", "Write"]
+    assert example["tool_call_count"] == 6
+    read_group = next(group for group in example["repeated_calls"]["groups"] if group["tool"] == "Read")
+    assert (read_group["key"], read_group["count"]) == ("report.py", 3)
+    assert example["agent_output"] == ""
+
+
 class TestClassifySignal:
     """Signal classification must ignore tool_result text (skill bodies,
     quoted material) and scan only what the user actually typed."""
@@ -2828,8 +2864,7 @@ class TestScrubText:
 
 def _call(tool, **tool_input):
     """A parsed tool_use block, keyed the way _parse_session keys it."""
-    return {"tool": tool, "input_preview": json.dumps(tool_input)[:200],
-            "key": distiller._tool_call_key(tool, tool_input)}
+    return {"tool": tool, "key": distiller._tool_call_key(tool, tool_input)}
 
 
 def _turn(role, text="", tool_calls=(), tool_results=(), typed=None):
