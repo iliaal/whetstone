@@ -278,38 +278,32 @@ def strip_ia_prefix(name: str) -> str:
     return name[3:] if name.startswith("ia-") else name
 
 
-def name_similarity(a: str, b: str) -> float:
-    """Simple word-overlap similarity between component names."""
-    a = strip_ia_prefix(a)
-    b = strip_ia_prefix(b)
-    words_a = set(a.replace("-", " ").replace("_", " ").lower().split())
-    words_b = set(b.replace("-", " ").replace("_", " ").lower().split())
-    if not words_a or not words_b:
-        return 0.0
-    intersection = words_a & words_b
-    union = words_a | words_b
-    return len(intersection) / len(union)
+SimilarityFeatures = tuple[str, set[str], set[str]]
 
 
-def keyword_similarity(a: list[str], b: list[str]) -> float:
-    """Jaccard similarity between keyword sets."""
-    set_a = set(a)
-    set_b = set(b)
-    if not set_a or not set_b:
-        return 0.0
-    intersection = set_a & set_b
-    union = set_a | set_b
-    return len(intersection) / len(union)
+def similarity_features(component: Component) -> SimilarityFeatures:
+    """Prepare the name and keyword sets once for this comparison."""
+    name = strip_ia_prefix(component.name)
+    words = set(name.replace("-", " ").replace("_", " ").lower().split())
+    return name, words, set(component.keywords)
 
 
-def combined_similarity(ours: Component, theirs: Component) -> float:
+def jaccard_similarity(a: set[str], b: set[str]) -> float:
+    """Number of shared terms divided by the number of distinct terms."""
+    shared = len(a & b)
+    return shared / (len(a) + len(b) - shared) if shared else 0.0
+
+
+def combined_similarity(
+    ours: SimilarityFeatures,
+    theirs: SimilarityFeatures,
+) -> float:
     """Weighted combination of name and keyword similarity."""
-    ns = name_similarity(ours.name, theirs.name)
-    ks = keyword_similarity(ours.keywords, theirs.keywords)
-    # Exact name match gets a bonus (compare with the ia- prefix stripped)
-    if strip_ia_prefix(ours.name) == strip_ia_prefix(theirs.name):
-        ns = 1.0
-    # Weight: name match is more reliable than keyword overlap
+    ours_name, ours_words, ours_keywords = ours
+    theirs_name, theirs_words, theirs_keywords = theirs
+    # Exact names (after removing ia-) keep their case-sensitive bonus.
+    ns = 1.0 if ours_name == theirs_name else jaccard_similarity(ours_words, theirs_words)
+    ks = jaccard_similarity(ours_keywords, theirs_keywords)
     return 0.6 * ns + 0.4 * ks
 
 
@@ -333,12 +327,16 @@ def find_overlaps(
 ) -> list[Match]:
     """Find overlapping components above similarity threshold."""
     matches = []
+    external_by_kind: dict[str, list[tuple[Component, SimilarityFeatures]]] = {}
+    for theirs in external_components:
+        external_by_kind.setdefault(theirs.kind, []).append((theirs, similarity_features(theirs)))
     for ours in our_components:
-        for theirs in external_components:
-            # Only compare same kind (skill vs skill, agent vs agent)
-            if ours.kind != theirs.kind:
-                continue
-            sim = combined_similarity(ours, theirs)
+        same_kind = external_by_kind.get(ours.kind)
+        if not same_kind:
+            continue
+        our_features = similarity_features(ours)
+        for theirs, their_features in same_kind:
+            sim = combined_similarity(our_features, their_features)
             if sim >= threshold:
                 size_ratio = theirs.line_count / max(ours.line_count, 1)
                 matches.append(Match(ours=ours, theirs=theirs, similarity=sim, size_ratio=size_ratio))

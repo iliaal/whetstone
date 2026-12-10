@@ -72,6 +72,33 @@ class UnmatchedTests(unittest.TestCase):
         self.assertEqual(self.find_unmatched(external, [ours]), [])
 
 
+    def test_overlap_order_and_scores_for_normalized_names(self):
+        ours = [self.make("ia-review_guide", keywords=["test", "test", "deploy"]),
+                self.make("ia-", kind="agent")]
+        a = self.make("review-guide", keywords=["test"])
+        b = self.make("REVIEW_GUIDE", keywords=["test"])
+        exact_empty = self.make("", kind="agent")
+        unrelated = self.make("empty")
+        external = [a, b, a, exact_empty, unrelated]
+        overlaps = self.find_overlaps(ours, external, 0)
+        self.assertEqual(
+            [(match.ours, match.theirs, match.similarity) for match in overlaps],
+            [(ours[0], a, 0.8), (ours[0], b, 0.8), (ours[0], a, 0.8),
+             (ours[1], exact_empty, 0.6), (ours[0], unrelated, 0.0)],
+        )
+
+    def test_overlap_prepares_each_catalog_entry_once(self):
+        module = runpy.run_path(str(SCRIPT))
+        namespace = module["find_overlaps"].__globals__
+        prepare = Mock(wraps=namespace["similarity_features"])
+        local = [self.make("ia-review"), self.make("ia-testing")]
+        external = [self.make("review"), self.make("testing"), self.make("triage")]
+        with patch.dict(namespace, {"similarity_features": prepare}):
+            matches = module["find_overlaps"](local, external)
+        self.assertEqual([match.theirs.name for match in matches], ["review", "testing"])
+        self.assertEqual([call.args[0] for call in prepare.call_args_list], external + local)
+
+
 class BlockScalarTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
