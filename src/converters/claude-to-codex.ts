@@ -103,8 +103,11 @@ function transformContentForCodex(body: string): string {
     return `${prefix}Use the $${skillName} skill to: ${trimmedArgs}`
   })
 
-  // Matches /command-name and /ns:command; the lookbehind excludes URLs (://) and path segments.
-  const slashCommandPattern = /(?<![:\w])\/([a-z][a-z0-9_:-]*?)(?=[\s,."')\]}`]|$)/gi
+  // Matches /command-name and /ns:command at the start of a word. A slash after any other
+  // character (https://host, ./file, **/glob, ${DIR}/name, [dir]/name) is part of a URL or
+  // path, and a dot followed by a word character (/file.md, //www.example.com) ends a file or
+  // host name, not a command.
+  const slashCommandPattern = /(?<=^|[\s(\[`"'])\/([a-z][a-z0-9_:-]*?)(?=[\s,"')\]}`]|\.(?!\w)|$)/gi
   result = result.replace(slashCommandPattern, (match, commandName: string) => {
     if (commandName.includes('/')) return match
     if (['dev', 'tmp', 'etc', 'usr', 'var', 'bin', 'home'].includes(commandName)) return match
