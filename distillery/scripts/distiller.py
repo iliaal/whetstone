@@ -1672,6 +1672,15 @@ def _parse_semver(version_str):
     """Parse a semver string into a comparable tuple. Returns (0,0,0) for None."""
     if not version_str:
         return (0, 0, 0)
+    # Bound both the number and size of retained keys from harvested rows.
+    if type(version_str) is str and len(version_str) <= 64:
+        return _parse_semver_string(version_str)
+    return _parse_semver_string.__wrapped__(version_str)
+
+
+@functools.lru_cache(maxsize=128)
+def _parse_semver_string(version_str):
+    # Reports repeatedly compare the same harvested and manifest versions.
     parts = version_str.split(".")
     try:
         return tuple(int(p) for p in parts[:3])

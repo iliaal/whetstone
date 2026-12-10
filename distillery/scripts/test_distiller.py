@@ -2716,6 +2716,22 @@ class TestParseSemver:
     def test_ordering(self):
         assert distiller._parse_semver("2.0.0") > distiller._parse_semver("1.9.9")
 
+    def test_reuses_short_versions_without_retaining_large_values(self):
+        parse = distiller._parse_semver
+        cache = distiller._parse_semver_string
+        cache.cache_clear()
+        try:
+            assert parse("2.50.0") == parse("2.50.0") == (2, 50, 0)
+            assert cache.cache_info().hits == 1
+            assert parse("2.50.0." + "0" * 100) == (2, 50, 0)
+            assert parse([]) == (0, 0, 0)
+            assert cache.cache_info().currsize == 1
+            for minor in range(256):
+                assert parse(f"2.{minor}.0") == (2, minor, 0)
+            assert cache.cache_info().currsize == 128
+        finally:
+            cache.cache_clear()
+
 
 class TestIsExampleStale:
     def _manifest(self, **skill_info):
