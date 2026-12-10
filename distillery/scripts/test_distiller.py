@@ -2466,6 +2466,44 @@ class TestHarvestSessions:
         assert Path(result["skills"]["skill-x"]["path"]).exists()
         assert (self.eval_dir / "skill-x" / "sessions.jsonl").exists()
 
+    def test_harvest_builds_shared_evidence_once_and_keeps_skill_metadata(self, monkeypatch):
+        path = _write_subagent_session(
+            self.projects, "project", "multi", "agent-multi", ["skill-x", "skill-y"],
+            task="calculate the total", version="2.0.0",
+        )
+        path.write_text(path.read_text().replace(
+            "/2.0.0/skills/skill-y/", "/0.9.0/skills/skill-y/",
+        ))
+        _write_subagent_session(
+            self.projects, "project", "single", "agent-single", ["skill-y"],
+            task="render the invoice", version="3.0.0",
+        )
+        build = distiller._build_eval_example
+        calls = []
+
+        def counted(parsed):
+            calls.append(parsed["session_id"])
+            return build(parsed)
+
+        monkeypatch.setattr(distiller, "_build_eval_example", counted)
+        distiller.harvest_sessions(include_stale=True)
+        assert sorted(calls) == ["multi", "single"]
+        rows_x = [
+            json.loads(row) for row in
+            (self.eval_dir / "skill-x" / "sessions.jsonl").read_text().splitlines()
+        ]
+        rows_y = (self.eval_dir / "skill-y" / "sessions.jsonl").read_text().splitlines()
+        rows_y = {entry["session_id"]: entry for entry in map(json.loads, rows_y)}
+        assert len(rows_x) == 1
+        assert set(rows_y) == {"multi", "single"}
+        assert rows_x[0]["skill_version"] == "2.0.0"
+        assert rows_x[0]["content_stale"] is False
+        assert rows_y["multi"]["skill_version"] == "0.9.0"
+        assert rows_y["multi"]["content_stale"] is True
+        assert rows_y["multi"]["pattern_stale"] is True
+        assert rows_y["single"]["skill_version"] == "3.0.0"
+        assert rows_y["single"]["task_input"] == "render the invoice"
+
     def test_harvest_classifies_by_transcript_location(self):
         projects = ["-home-dev-main", "-home-dev-subagents-demo", "subagents"]
         for project in projects:
