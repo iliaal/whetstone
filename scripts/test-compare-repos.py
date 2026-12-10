@@ -15,6 +15,23 @@ from unittest.mock import Mock, patch
 SCRIPT = Path(__file__).with_name("compare-repos.py")
 
 
+class KeywordTests(unittest.TestCase):
+    def test_casefolded_and_multiline_keywords(self):
+        extract = runpy.run_path(str(SCRIPT))["extract_keywords"]
+        text = (
+            "## Warm-up résumé\n"
+            "someTRİGGERſ:\t'First', Second\n"
+            "KEYWORD:\n  Third\n"
+            "Pattern: Fourth\n"
+            "tEyWoRd: not a match\n"
+            "pRigGer: not a match\n"
+        )
+        self.assertEqual(
+            extract(text, "ia-report"),
+            ["first", "fourth", "report", "rsum", "second", "third", "warmup"],
+        )
+
+
 class UnmatchedTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
