@@ -1,6 +1,7 @@
 """Tests for distiller.py"""
 
 import json
+import stat
 import subprocess
 import sys
 import tempfile
@@ -2505,6 +2506,87 @@ class TestHarvestSessions:
         # Per-skill file landed where expected.
         assert Path(result["skills"]["skill-x"]["path"]).exists()
         assert (self.eval_dir / "skill-x" / "sessions.jsonl").exists()
+
+    def test_interrupted_harvest_preserves_existing_snapshot(self, monkeypatch):
+        for number in (1, 2):
+            _write_subagent_session(
+                self.projects, "project", f"session-{number}", f"agent-{number}", ["skill-x"],
+                task=f"render invoice {number}", model="claude-opus-4-8",
+            )
+        directory = self.eval_dir / "skill-x"
+        directory.mkdir(parents=True)
+        snapshot = directory / "sessions.jsonl"
+        previous = b'{"session_id":"previous","signal":"positive"}\n'
+        snapshot.write_bytes(previous)
+        original_dumps = json.dumps
+        seen = 0
+
+        def interrupt_after_first_row(row, *args, **kwargs):
+            nonlocal seen
+            if isinstance(row, dict) and "task_input" in row and "agent_output" in row:
+                seen += 1
+                if seen == 2:
+                    # Readers must still see the complete previous report here.
+                    assert snapshot.read_bytes() == previous
+                    raise KeyboardInterrupt
+            return original_dumps(row, *args, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(distiller.json, "dumps", interrupt_after_first_row)
+            with pytest.raises(KeyboardInterrupt):
+                distiller.harvest_sessions()
+        assert seen == 2
+        assert snapshot.read_bytes() == previous
+        assert list(directory.iterdir()) == [snapshot]
+
+        result = distiller.harvest_sessions()
+        rows = [json.loads(line) for line in snapshot.read_text().splitlines()]
+        assert result["skills"]["skill-x"]["count"] == len(rows) == 2
+        assert {row["task_input"] for row in rows} == {"render invoice 1", "render invoice 2"}
+        assert list(directory.iterdir()) == [snapshot]
+
+    def test_harvest_rename_failure_keeps_existing_snapshot(self, monkeypatch):
+        self._build_tree()
+        directory = self.eval_dir / "skill-x"
+        directory.mkdir(parents=True)
+        snapshot = directory / "sessions.jsonl"
+        previous = b'{"session_id":"previous"}\n'
+        snapshot.write_bytes(previous)
+        attempts = []
+
+        def cannot_replace(staging, destination):
+            assert destination == snapshot
+            attempts.append([json.loads(line) for line in staging.read_text().splitlines()])
+            raise PermissionError("simulated rename failure")
+
+        monkeypatch.setattr(Path, "replace", cannot_replace)
+        with pytest.raises(PermissionError, match="simulated rename failure"):
+            distiller.harvest_sessions()
+        assert len(attempts) == len(attempts[0]) == 1
+        assert attempts[0][0]["task_input"] == "build the widget feature"
+        assert snapshot.read_bytes() == previous
+        assert list(directory.iterdir()) == [snapshot]
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX symlink and mode fixture")
+    def test_harvest_keeps_snapshot_symlink_and_target_mode(self, tmp_path):
+        self._build_tree()
+        directory = self.eval_dir / "skill-x"
+        directory.mkdir(parents=True)
+        target = tmp_path / "saved" / "archive.jsonl"
+        target.parent.mkdir()
+        target.write_text("{}\n")
+        target.chmod(0o640)
+        snapshot = directory / "sessions.jsonl"
+        snapshot.symlink_to(target)
+
+        result = distiller.harvest_sessions()
+        assert result["skills"]["skill-x"]["path"] == str(snapshot)
+        assert snapshot.is_symlink() and snapshot.resolve() == target
+        assert stat.S_IMODE(target.stat().st_mode) == 0o640
+        rows = [json.loads(line) for line in target.read_text().splitlines()]
+        assert result["skills"]["skill-x"]["count"] == len(rows) == 1
+        assert rows[0]["task_input"] == "build the widget feature"
+        assert list(target.parent.iterdir()) == [target]
 
     def test_harvest_builds_shared_evidence_once_and_keeps_skill_metadata(self, monkeypatch):
         path = _write_subagent_session(
