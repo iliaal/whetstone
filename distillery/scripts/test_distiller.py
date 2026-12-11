@@ -2392,6 +2392,46 @@ class TestAnalyzeMisfiresAttribution:
         co = {c["skill"]: c["count"] for c in x["top_co_injected"]}
         assert co == {"skill-y": 1, "skill-z": 1}
 
+    def test_reuses_only_short_prompts_across_owner_skills(self):
+        skills = distiller.PLUGIN_DIR / "skills"
+        for owner, description in (("skill-x", "Python database"), ("skill-y", "Browser layout")):
+            skill_dir = skills / owner
+            skill_dir.mkdir()
+            (skill_dir / "SKILL.md").write_text(f"---\ndescription: {description}\n---\n")
+        short = "Review the PYTHON database change"
+        long = "Browser layout " + ("ordinary text " * 45)
+        injected = _inj("skill-x", "skill-y")
+        rows = [
+            dict(_make_injected_example("positive", injected), task_input=short),
+            dict(_make_injected_example("negative", injected), task_input=long),
+        ]
+        for owner in ("skill-x", "skill-y"):
+            _write_session_examples(self.eval_dir, owner, rows)
+
+        with mock.patch.object(distiller, "_task_keywords", wraps=distiller._task_keywords) as tokenize:
+            report = distiller.analyze_misfires(min_examples=1, include_stale=True)
+            assert tokenize.call_args_list == [mock.call(short), mock.call(long), mock.call(long)]
+            assert distiller.analyze_misfires(min_examples=1, include_stale=True) == report
+            assert tokenize.call_args_list.count(mock.call(short)) == 2
+
+        by_skill = {row["skill"]: row for row in report["misfires"]}
+        assert by_skill["skill-x"]["relevant"] == by_skill["skill-y"]["relevant"] == 1
+        assert by_skill["skill-x"]["irrelevant_samples"] == [long[:150]]
+        assert by_skill["skill-y"]["irrelevant_samples"] == [short]
+
+    def test_does_not_cache_prompts_with_no_other_owner(self):
+        skill_dir = distiller.PLUGIN_DIR / "skills" / "skill-x"
+        skill_dir.mkdir()
+        (skill_dir / "SKILL.md").write_text("---\ndescription: Python database\n---\n")
+        task = "Compare Python database migrations"
+        row = dict(_make_injected_example("positive", _inj("skill-x")), task_input=task)
+        _write_session_examples(self.eval_dir, "skill-x", [row, row])
+
+        with mock.patch.object(distiller, "_task_keywords", wraps=distiller._task_keywords) as tokenize:
+            report = distiller.analyze_misfires(min_examples=1, include_stale=True)
+        assert tokenize.call_args_list == [mock.call(task), mock.call(task)]
+        assert report["misfires"][0]["relevant"] == 2
+
     def test_staleness_keyed_to_owner_directory(self):
         # CR-001 side effect: pattern-staleness is keyed to the directory skill.
         # A record filtered as stale in skill-x's dir must not leak a count to

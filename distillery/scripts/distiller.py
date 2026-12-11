@@ -2627,12 +2627,12 @@ def _task_keywords(task_input):
     return set(_re.findall(r'[a-zA-Z]{3,}', task_input.lower()))
 
 
-def _check_skill_relevance(task_input, skill_keywords, threshold=2):
+def _check_skill_relevance(task_input, skill_keywords, threshold=2, *, tokenize=_task_keywords):
     """Check if a task is relevant to a skill based on keyword overlap.
 
     Returns (is_relevant, overlap_count).
     """
-    overlap = skill_keywords & _task_keywords(task_input)
+    overlap = skill_keywords & tokenize(task_input)
     return len(overlap) >= threshold, len(overlap)
 
 
@@ -2682,6 +2682,10 @@ def analyze_misfires(min_examples=30, include_stale=False):
         if skill_file.exists():
             skill_keywords_cache[skill_dir.name] = _extract_skill_keywords(skill_file.read_text())
 
+    # Harvest copies the same prompt to each injected skill's file. Reuse its
+    # tokens only for co-injections, and do not retain large prompts.
+    cached_task_keywords = functools.lru_cache(maxsize=2048)(_task_keywords)
+
     total_examples = 0
     stale_count = 0
     for owner_skill, ex in _iter_misfire_rows():
@@ -2712,7 +2716,8 @@ def analyze_misfires(min_examples=30, include_stale=False):
         # Check relevance against the owner skill's keywords
         keywords = skill_keywords_cache.get(owner_skill, set())
         if keywords:
-            is_rel, overlap = _check_skill_relevance(task_input, keywords)
+            tokenize = cached_task_keywords if len(injected) > 1 and len(task_input) <= 512 else _task_keywords
+            is_rel, _ = _check_skill_relevance(task_input, keywords, tokenize=tokenize)
             if is_rel:
                 stats["relevant"] += 1
             else:
