@@ -120,6 +120,14 @@ def parse_frontmatter(text: str) -> dict:
     return result
 
 
+# A literal first-character set lets re skip non-candidate positions.
+# Keep Unicode case folding, including Kelvin K and long s.
+_KEYWORD_LINE_RE = re.compile(
+    r"[tTkKpPK](?i:(?:(?<=t)rigger|(?<=k)eyword|(?<=p)attern)s?)[:\s]+(.+)"
+)
+_KEYWORD_PUNCT_RE = re.compile(r"[^a-z0-9]")
+
+
 def extract_keywords(text: str, name: str) -> list[str]:
     """Extract likely keywords from skill/agent content."""
     keywords = set()
@@ -132,12 +140,12 @@ def extract_keywords(text: str, name: str) -> list[str]:
     for m in re.finditer(r"^##\s+(.+)$", text, re.MULTILINE):
         heading = m.group(1).strip().lower()
         for word in heading.split():
-            word = re.sub(r"[^a-z0-9]", "", word)
+            word = _KEYWORD_PUNCT_RE.sub("", word)
             if len(word) > 3:
                 keywords.add(word)
 
     # Look for trigger/keyword sections
-    for m in re.finditer(r"(?:trigger|keyword|pattern)[s]?[:\s]+(.+)", text, re.IGNORECASE):
+    for m in _KEYWORD_LINE_RE.finditer(text):
         for word in m.group(1).split(","):
             word = word.strip().strip('"').strip("'").lower()
             if 2 < len(word) < 30:
