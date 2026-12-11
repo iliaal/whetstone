@@ -2962,45 +2962,25 @@ def _percentile(values, pct):
     return values[lo] + (values[hi] - values[lo]) * frac
 
 
-def _load_skill_sessions(skill_name, fresh_only=True):
-    """Load harvested sessions for a skill. fresh_only filters out stale rows."""
+def _iter_budget_sessions(skill_name, manifest):
+    """Yield rows fresh at harvest time and still fresh under the current manifest."""
     sessions_path = EVAL_DATA_DIR / skill_name / "sessions.jsonl"
     if not sessions_path.exists():
-        return []
-    rows = []
+        return
     with open(sessions_path) as f:
         for line in f:
-            line = line.strip()
-            if not line:
+            if not line.strip():
                 continue
             try:
-                rec = json.loads(line)
+                row = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if fresh_only:
-                stale_flags = (rec.get("content_stale"), rec.get("pattern_stale"), rec.get("model_stale"))
-                if any(str(f).lower() == "true" for f in stale_flags):
-                    continue
-            rows.append(rec)
-    return rows
-
-
-def _load_budget_sessions(skill_name, manifest):
-    """Fresh rows, re-checked against the current manifest.
-
-    Staleness flags are written at harvest time; a skill edited after the last
-    harvest leaves rows flagged fresh that predate the content a new baseline
-    would be fingerprinted with.
-    """
-    rows = _load_skill_sessions(skill_name, fresh_only=True)
-    if not manifest:
-        return rows
-    fresh = []
-    for row in rows:
-        stale = _is_example_stale(row, skill_name, manifest)
-        if not (stale["content_stale"] or stale["pattern_stale"] or stale["model_stale"]):
-            fresh.append(row)
-    return fresh
+            stale_flags = (row.get("content_stale"), row.get("pattern_stale"), row.get("model_stale"))
+            if any(str(flag).lower() == "true" for flag in stale_flags):
+                continue
+            if manifest and any(_is_example_stale(row, skill_name, manifest).values()):
+                continue
+            yield row
 
 
 def _budget_summary(values):
@@ -3012,23 +2992,21 @@ def _budget_summary(values):
     }
 
 
-def _compute_budget_metrics(sessions):
-    """Aggregate assistant_turns and tool variety across sessions. Returns dict or None.
-
-    Rows without assistant_turns predate the metric and are skipped rather than
-    approximated from turn_count, which counts transcript records.
-    """
-    turns = []
-    tool_variety = []
-    for s in sessions:
-        raw = s.get("assistant_turns")
+def _compute_budget_strata(sessions):
+    """Keep only the numeric samples needed for exact per-agent budget statistics."""
+    groups = defaultdict(lambda: ([], []))
+    for row in sessions:
+        # Older harvests lack assistant_turns; turn_count counts records, not turns.
+        raw = row.get("assistant_turns")
         if raw is None or isinstance(raw, bool):
             continue
         try:
-            turns.append(int(raw))
+            turns_sample = int(raw)
         except (ValueError, TypeError):
             continue
-        tools_field = s.get("tools_used")
+        turns, tool_variety = groups[row.get("agent_type") or ""]
+        turns.append(turns_sample)
+        tools_field = row.get("tools_used")
         if isinstance(tools_field, str):
             try:
                 tools_field = ast.literal_eval(tools_field)
@@ -3036,26 +3014,15 @@ def _compute_budget_metrics(sessions):
                 tools_field = []
         if isinstance(tools_field, (list, tuple)):
             tool_variety.append(len(tools_field))
-    if not turns:
-        return None
+
     return {
-        "sample_size": len(turns),
-        "assistant_turns": _budget_summary(turns),
-        "tool_variety": _budget_summary(tool_variety),
+        key: {
+            "sample_size": len(turns),
+            "assistant_turns": _budget_summary(turns),
+            "tool_variety": _budget_summary(tool_variety),
+        }
+        for key, (turns, tool_variety) in sorted(groups.items())
     }
-
-
-def _compute_budget_strata(sessions):
-    """Budget metrics per agent_type stratum; rows without an agent type share the "" key."""
-    groups = defaultdict(list)
-    for s in sessions:
-        groups[s.get("agent_type") or ""].append(s)
-    strata = {}
-    for key in sorted(groups):
-        metrics = _compute_budget_metrics(groups[key])
-        if metrics is not None:
-            strata[key] = metrics
-    return strata
 
 
 def _manifest_model_prefixes(manifest):
@@ -3110,11 +3077,12 @@ def record_budget(skill_name, min_samples=BUDGET_MIN_BASELINE_SAMPLES):
               "so the baseline could not be checked for staleness. Run scripts/generate-manifest.py.",
               file=sys.stderr)
         return 1
-    sessions = _load_budget_sessions(skill_name, fingerprint["manifest"])
-    if not sessions:
+    sessions = _iter_budget_sessions(skill_name, fingerprint["manifest"])
+    first = next(sessions, None)
+    if first is None:
         print(f"No fresh sessions for '{skill_name}'. Run harvest-sessions first.", file=sys.stderr)
         return 1
-    strata = _compute_budget_strata(sessions)
+    strata = _compute_budget_strata(chain((first,), sessions))
     if not strata:
         print(f"Could not compute metrics for '{skill_name}' (no rows carry assistant_turns; "
               "re-run harvest-sessions).", file=sys.stderr)
@@ -3228,7 +3196,7 @@ def check_budget(skill_name, ratio_cap=BUDGET_DEFAULT_RATIO_CAP,
         return {"status": "stale_baseline", "reasons": reasons,
                 "recorded_at": baseline.get("recorded_at")}
 
-    current_strata = _compute_budget_strata(_load_budget_sessions(skill_name, fingerprint["manifest"]))
+    current_strata = _compute_budget_strata(_iter_budget_sessions(skill_name, fingerprint["manifest"]))
     if not current_strata:
         return {"status": "no_data"}
 

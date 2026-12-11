@@ -551,14 +551,14 @@ class TestPercentile:
         assert distiller._percentile([1, 2, 3, 4, 5], 95) == 4.8
 
 
-class TestComputeBudgetMetrics:
+class TestComputeBudgetStrata:
     def test_aggregates_turns_and_variety(self):
         sessions = [
             {"assistant_turns": 5, "tools_used": ["Read", "Edit", "Bash"]},
             {"assistant_turns": 7, "tools_used": ["Read", "Bash"]},
             {"assistant_turns": 3, "tools_used": ["Read"]},
         ]
-        m = distiller._compute_budget_metrics(sessions)
+        m = distiller._compute_budget_strata(iter(sessions))[""]
         assert m["sample_size"] == 3
         assert m["assistant_turns"]["mean"] == 5.0
         assert m["tool_variety"]["mean"] == 2.0
@@ -568,32 +568,32 @@ class TestComputeBudgetMetrics:
             {"assistant_turns": 4, "tools_used": "['Read', 'Edit']"},
             {"assistant_turns": 4, "tools_used": "['Read']"},
         ]
-        m = distiller._compute_budget_metrics(sessions)
+        m = distiller._compute_budget_strata(iter(sessions))[""]
         assert m["tool_variety"]["mean"] == 1.5
 
     def test_missing_tools_field_handled(self):
         sessions = [{"assistant_turns": 5}, {"assistant_turns": 7, "tools_used": ["Read"]}]
-        m = distiller._compute_budget_metrics(sessions)
+        m = distiller._compute_budget_strata(iter(sessions))[""]
         assert m is not None
         assert m["sample_size"] == 2
         assert m["tool_variety"]["mean"] == 1.0  # only the one that had tools
 
-    def test_empty_returns_none(self):
-        assert distiller._compute_budget_metrics([]) is None
+    def test_empty_has_no_strata(self):
+        assert distiller._compute_budget_strata(iter(())) == {}
 
     def test_invalid_turn_count_skipped(self):
         sessions = [
             {"assistant_turns": "not-a-number", "tools_used": ["Read"]},
             {"assistant_turns": 5, "tools_used": ["Read"]},
         ]
-        m = distiller._compute_budget_metrics(sessions)
+        m = distiller._compute_budget_strata(iter(sessions))[""]
         assert m["sample_size"] == 1
         assert m["assistant_turns"]["mean"] == 5.0
 
     def test_record_count_rows_not_approximated(self):
         # Rows harvested before assistant_turns existed only carry turn_count,
         # a transcript-record count; they must not stand in for the new metric.
-        assert distiller._compute_budget_metrics([{"turn_count": 40, "tools_used": ["Read"]}]) is None
+        assert distiller._compute_budget_strata(iter([{"turn_count": 40, "tools_used": ["Read"]}])) == {}
 
 
 class TestAssistantTurns:
@@ -732,6 +732,43 @@ class TestRecordCheckBudget:
         assert stratum["sample_size"] == 20
         assert stratum["assistant_turns"]["mean"] == 6.0
         assert distiller.check_budget("foo")["status"] == "ok"
+
+    def test_budget_reads_mixed_history_without_changing_strata(self, capsys):
+        rows = [
+            self._row(4, agent=None),
+            self._row(8, ("Read", "Edit"), agent=None),
+            dict(self._row("6", agent="quick"), tools_used="['Read', 'Bash']"),
+            dict(self._row(100), content_stale="TrUe"),
+            dict(self._row(101), pattern_stale=True),
+            dict(self._row(102), model_stale=True),
+            dict(self._row(103), skill_version="0.9.0"),
+            dict(self._row(104), model_id="old-model"),
+            {"turn_count": 999, "tools_used": ["Read"], "agent_type": "old"},
+            self._row(True, agent="old"),
+        ]
+        self._write_sessions("foo", rows)
+        with (self.eval_dir / "foo" / "sessions.jsonl").open("a") as stream:
+            stream.write("\nnot json\n")
+        assert distiller.record_budget("foo", min_samples=1) == 0
+        baseline = json.loads((self.eval_dir / "foo" / "budget.json").read_text())
+        assert baseline["strata"] == {
+            "": {"sample_size": 2, "assistant_turns": {"mean": 6.0, "p50": 6.0, "p95": 7.8},
+                 "tool_variety": {"mean": 1.5, "p50": 1.5, "p95": 1.95}},
+            "quick": self._stratum(6.0, variety=2.0, n=1),
+        }
+        capsys.readouterr()
+        assert distiller.check_budget_cli("foo", min_samples=1) == 0
+        (result,) = json.loads(capsys.readouterr().out)["skills"]
+        assert [(s["agent_type"], s["current_sample_size"], s["status"])
+                for s in result["strata"]] == [("", 2, "ok"), ("quick", 1, "ok")]
+
+    def test_record_distinguishes_missing_samples_from_no_fresh_rows(self, capsys):
+        self._write_sessions("foo", [{"turn_count": 9, "skill_version": "1.0.0"}])
+        assert distiller.record_budget("foo") == 1
+        assert "Could not compute metrics" in capsys.readouterr().err
+        self._write_sessions("foo", [dict(self._row(6), skill_version="0.9.0")])
+        assert distiller.record_budget("foo") == 1
+        assert "No fresh sessions" in capsys.readouterr().err
 
     def test_record_no_sessions_exits_nonzero(self):
         assert distiller.record_budget("nope") != 0
@@ -1980,7 +2017,7 @@ class TestInjectionVerdictParser:
     def test_invalid_verdict_value_rejected(self):
         assert distiller._parse_injection_verdict('{"verdict":"banana","confidence":5}') is None
 
-    def test_empty_returns_none(self):
+    def test_empty_has_no_strata(self):
         assert distiller._parse_injection_verdict("") is None
 
 
