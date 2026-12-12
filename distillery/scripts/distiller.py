@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -2411,6 +2412,32 @@ def _build_eval_example(parsed_session):
     return example
 
 
+def _write_harvest_snapshot(path, examples):
+    """Publish one complete JSONL snapshot without truncating the previous one."""
+    # Keep writing through any existing symlink, as the direct writer did.
+    destination = path.resolve()
+    try:
+        mode = stat.S_IMODE(destination.stat().st_mode)
+    except FileNotFoundError:
+        mode = None
+
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=destination.parent,
+            prefix=".sessions-", suffix=".jsonl", delete=False,
+        ) as handle:
+            temporary = Path(handle.name)
+            for example in examples:
+                handle.write(json.dumps(example) + "\n")
+        if mode is not None:
+            temporary.chmod(mode)
+        temporary.replace(destination)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, include_stale=False):
     """Walk ~/.claude/projects/, extract per-skill eval datasets.
 
@@ -2420,7 +2447,8 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
         min_turns: minimum conversation turns to include (default 3)
         include_stale: include examples from before the skill was last changed (default False)
 
-    Returns summary dict. Writes per-skill JSONL to distillery/.eval-data/<skill>/sessions.jsonl.
+    Returns summary dict. Replaces each per-skill distillery/.eval-data/<skill>/sessions.jsonl
+    after all rows for that skill have been written.
     """
     if not CLAUDE_PROJECTS_DIR.exists():
         print(f"Error: {CLAUDE_PROJECTS_DIR} not found", file=sys.stderr)
@@ -2544,9 +2572,7 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
         skill_dir.mkdir(parents=True, exist_ok=True)
         out_path = skill_dir / "sessions.jsonl"
 
-        with open(out_path, "w") as f:
-            for ex in examples:
-                f.write(json.dumps(ex) + "\n")
+        _write_harvest_snapshot(out_path, examples)
 
         written[skill_name] = {
             "count": len(examples),
