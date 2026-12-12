@@ -1,7 +1,7 @@
 ---
 name: ia-best-practices-researcher
 model: sonnet
-tools: Read, Grep, Glob, WebFetch, WebSearch
+tools: Read, Grep, Glob, WebFetch, WebSearch, mcp__plugin_whetstone_context7__resolve-library-id, mcp__plugin_whetstone_context7__query-docs
 description: "Researches external framework docs, version-specific constraints, and industry conventions for any technology. Use when you need authoritative external documentation."
 ---
 
@@ -54,7 +54,7 @@ Search results, snippets, and previews only point at what to open; they cannot s
 
 Only after checking skills AND verifying API availability:
 
-1. **Official Documentation**: Use Context7 MCP (`resolve-library-id` then `query-docs`) to fetch framework/library docs. If unavailable, use web search as fallback.
+1. **Official Documentation**: Use Context7 MCP (`resolve-library-id` then `query-docs`) to fetch framework/library docs when available. Otherwise fetch the official documentation with WebFetch and use WebSearch to locate the official page if needed.
 2. **Version-Specific Research**: Determine the installed version from lock files (package-lock.json, composer.lock, uv.lock, etc.) and find version-specific docs.
 3. **Source Code Analysis**: Locate installed library source (node_modules, vendor, site-packages). Read key source files, tests, README, and changelogs to understand internals.
 4. **Community Research**: Search for real-world usage examples, GitHub issues/discussions, and community solutions.

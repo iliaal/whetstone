@@ -14,7 +14,7 @@ ISOLATION = ROOT / "plugins/whetstone/skills/ia-verification-before-completion/r
 
 
 class DiagnosticCaptureTests(unittest.TestCase):
-    def test_remote_credentials_are_removed_before_both_outputs(self):
+    def test_remote_credentials_and_environment_values_are_omitted_from_both_outputs(self):
         cases = (
             ("https://alice:FIXTURE-PASSWORD@git.example.invalid:8443/org/repo.git",
              "https://<REDACTED>@git.example.invalid:8443/org/repo.git"),
@@ -27,6 +27,7 @@ class DiagnosticCaptureTests(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
+            subprocess.run(["git", "init", "-q", str(directory)], check=True, capture_output=True)
             bin_dir = directory / "bin"
             bin_dir.mkdir()
             for tool in ("bash", "date", "uname", "whoami", "df", "head", "tail", "awk", "wc", "tr"):
@@ -45,7 +46,13 @@ class DiagnosticCaptureTests(unittest.TestCase):
             fake_git.chmod(0o755)
             for remote, expected in cases:
                 with self.subTest(remote=remote):
-                    env = {"PATH": str(bin_dir), "REMOTE_FIXTURE": remote}
+                    env = {
+                        "PATH": str(bin_dir),
+                        "REMOTE_FIXTURE": remote,
+                        "APP_ENV": "FIXTURE-NONSTANDARD-ENVIRONMENT",
+                        "NODE_ENV": "",
+                        "SHELL": "FIXTURE-UNKNOWN-SHELL",
+                    }
                     displayed = subprocess.run(
                         [shutil.which("bash"), str(COLLECTOR)], cwd=directory, env=env,
                         text=True, capture_output=True, timeout=10,
@@ -59,6 +66,10 @@ class DiagnosticCaptureTests(unittest.TestCase):
                     self.assertEqual(saved.returncode, 0, saved.stderr)
                     for output in (displayed.stdout, artifact.read_text(encoding="utf-8")):
                         self.assertIn(f"| Remote | {expected} |", output)
+                        self.assertIn("| APP_ENV | set |", output)
+                        self.assertIn("| NODE_ENV | set |", output)
+                        self.assertIn("| SHELL | set |", output)
+                        self.assertNotIn("| RAILS_ENV |", output)
                         self.assertNotIn("FIXTURE-", output)
 
 
@@ -96,7 +107,7 @@ class IsolationRecipeTests(unittest.TestCase):
             files[str(relative)] = (path.lstat().st_mode, os.readlink(path) if path.is_symlink() else path.read_bytes())
         return files, (self.repo / ".git/index").read_bytes()
 
-    def run_recipe(self, paths, assertions, patch=None):
+    def run_recipe(self, paths, assertions, patch=None, env_overrides=None):
         source = ISOLATION.read_text(encoding="utf-8")
         recipe = re.search(r"```bash\n(.*?)\n```", source, re.DOTALL).group(1)
         recipe = recipe.replace("<known-good-commit>", self.base)
@@ -106,6 +117,7 @@ class IsolationRecipeTests(unittest.TestCase):
         recipe = recipe.replace("<test-command>", "python3 -c " + shlex.quote(assertions))
         before = self.caller_state()
         env = dict(os.environ, TMPDIR=str(self.directory), PYTHONDONTWRITEBYTECODE="1")
+        env.update(env_overrides or {})
         result = subprocess.run(
             ["bash", "-c", recipe], cwd=self.repo, env=env,
             text=True, capture_output=True, timeout=20,
@@ -130,6 +142,49 @@ class IsolationRecipeTests(unittest.TestCase):
             "assert caller.VALUE == 0; assert not Path('unselected.py').exists()",
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_recipe_uses_only_the_detached_worktree_index(self):
+        (self.repo / "committed.py").write_text("VALUE = 1\n", encoding="utf-8")
+        (self.repo / "caller.py").write_text("VALUE = 99\n", encoding="utf-8")
+        alternate_index = self.directory / "alternate index"
+        alternate_index.write_bytes((self.repo / ".git/index").read_bytes())
+        env = {
+            "GIT_DIR": str(self.repo / ".git"),
+            "GIT_WORK_TREE": str(self.repo),
+            "GIT_COMMON_DIR": str(self.repo / ".git"),
+            "GIT_INDEX_FILE": str(alternate_index),
+        }
+        subprocess.run(["git", "add", "caller.py"], cwd=self.repo, env=dict(os.environ, **env), check=True)
+        alternate_before = alternate_index.read_bytes()
+        assertions = (
+            "import subprocess; "
+            "assert subprocess.check_output(['git', 'show', ':committed.py']) == b'VALUE = 1\\n'; "
+            "assert subprocess.check_output(['git', 'show', ':caller.py']) == b'VALUE = 0\\n'"
+        )
+        for status in (0, 23):
+            with self.subTest(status=status):
+                result = self.run_recipe(
+                    ["committed.py"], assertions + f"; raise SystemExit({status})", env_overrides=env,
+                )
+                self.assertEqual(alternate_index.read_bytes(), alternate_before)
+                self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+
+    def test_recipe_refuses_a_source_that_resolves_to_another_git_dir(self):
+        elsewhere = self.directory / "other"
+        self.git("init", "-q", str(elsewhere))
+        env = {
+            "GIT_DIR": str(elsewhere / ".git"),
+            "GIT_WORK_TREE": str(self.repo),
+        }
+        marker = self.directory / "proof-ran"
+        result = self.run_recipe(
+            ["committed.py"],
+            "from pathlib import Path; Path(" + repr(str(marker)) + ").touch()",
+            env_overrides=env,
+        )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Source checkout depends on inherited Git identity settings", result.stderr)
+        self.assertFalse(marker.exists())
 
     def owned_patch(self, include_caller=False):
         prepared = self.directory / "owned-source"

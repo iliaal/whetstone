@@ -27,7 +27,7 @@ In `chunkById + json_decode + mutate + json_encode + update`, the window between
 
 ## `$withinTransaction` savepoint mechanics (Postgres)
 
-Migrations default to `public $withinTransaction = true`: on Postgres/SQLite all of `up()` runs in one outer transaction. A per-row `DB::transaction()` loop inside a data backfill therefore creates nested savepoints, not independent commits: each inner "commit" merely releases a savepoint, nothing is durable until `up()` returns, and row locks accumulate for the whole run. One mid-loop failure rolls back every prior row. MySQL auto-commits DDL, so the flag is a no-op there.
+Migrations default to `public $withinTransaction = true`. Laravel wraps `up()` in an outer transaction only when the configured schema grammar reports `supportsSchemaTransactions()`. The bundled PostgreSQL grammar opts in. A per-row `DB::transaction()` loop then uses savepoints, and row locks accumulate until the outer commit. A failure that escapes `up()` rolls back every prior row. The bundled SQLite grammar does not opt in, although SQLite supports transactional DDL. Make the transaction explicit where atomicity is required and the grammar omits the wrapper.
 
 ## Database cache locks inside PostgreSQL transactions
 

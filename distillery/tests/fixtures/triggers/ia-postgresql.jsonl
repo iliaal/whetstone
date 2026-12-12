@@ -22,3 +22,6 @@
 {"prompt":"upsert the billing records in Postgres","expect":true,"source":"audit-2026-11-28"}
 {"prompt":"upsert the SQLite row","expect":false,"source":"audit-2026-11-28"}
 {"prompt":"upsert ledger records in a Rust JSON file","expect":false,"source":"audit-2026-11-28"}
+{"prompt":"Tune wal_writer_delay after a standby promotion","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Review this PostgreSQL failover runbook","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Review the HTTP proxy failover runbook","expect":false,"source":"audit-2026-12-12"}

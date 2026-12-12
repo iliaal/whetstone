@@ -62,13 +62,13 @@ tool("list_available_types", ...)  // Discover what's available
 tool("read_health_data", { dataType: z.string() }, ...)  // Access any type
 ```
 
-**Incomplete CRUD**: Agent can create but not update or delete.
+**Incomplete CRUD**: An applicable lifecycle operation has no agent path.
 ```typescript
 // User: "Delete that journal entry"
 // Agent: "I don't have a tool for that"
 tool("create_journal_entry", ...)  // Missing: update, delete
 ```
-Fix: Every entity needs full CRUD.
+Fix: Close applicable gaps using [CRUD completeness](./mcp-tool-design.md#crud-completeness).
 
 **Sandbox isolation**: Agent works in separate data space from user.
 ```

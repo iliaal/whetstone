@@ -86,10 +86,9 @@ no-findings sentence in its place), any text after the verdict line, or
 Ask the reviewer to state its scope coverage. A structured verdict that reports
 missing context, inaccessible inputs, truncated input, or an unfinished
 assessment is `incomplete`, never clean; when the reviewer says nothing about
-coverage, treat coverage as unverified rather than complete. The reviewer's
-sandbox starts empty, so supply the unchanged files each change depends on, and
-never truncate or cap the packet silently: partition a large input so every
-change is reviewed against all the context it needs.
+coverage, treat coverage as unverified rather than complete. Supply the unchanged
+files each change depends on. Partition a large input so every change is
+reviewed against all the context it needs, and report any omissions.
 
 Before dispatch, when the transport exposes measurable limits, check that a
 plan covering the full selected scope fits both the encoded request limit and
@@ -120,6 +119,21 @@ Codex, numbered options in chat as the fallback).
 An answer that auto-continued on idle, or a result saying the user may be away
 or nobody answered, is not consent: send nothing, report the dispatch as
 awaiting a decision, and re-ask when the user returns.
+
+**Verify packet-only access before sending.** An approved stateless request to a
+provider API with tools, connectors, and remote file or URL retrieval disabled can send
+the frozen packet directly. For a CLI reviewer, launch in an invocation-owned
+workspace outside the target checkout. Enforce a read-only packet view as the
+reviewer's only project input and limit network access to the approved transport
+destination. Disable ambient project or user context, agents, hooks, MCP tools,
+and inherited sessions that could supply other inputs. Keep transport credentials
+out of model-visible data and tools. Verify the effective mounts, tool access,
+configuration, and egress rule for the chosen invocation before sending. Use a
+local test with synthetic files inside and outside the workspace if configuration
+inspection leaves access unclear. An empty working directory or a read-only
+sandbox can still allow access to sibling paths, the checkout, or the user's
+home. If access cannot be confined to the approved packet and destination,
+report the external pass as `unavailable` and continue authorized local review.
 
 **Hard exclusion of credential-bearing paths.** Exclude known credential-bearing
 paths from any external dispatch, unconditionally. Unlike ordinary noise

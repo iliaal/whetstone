@@ -29,6 +29,8 @@ Naming: tests `<feature>.spec.ts`, page objects `<page>.page.ts`, fixtures `<con
 
 Keep this config at the project root and run the CLI from that root. Playwright resolves `testDir` relative to the config file. For a nested config, adjust its relative directories and pass `--config <path>` explicitly.
 
+Run the server from the selected checkout or build with explicit test-only auth, API, and data configuration. This example starts its own server and fails if the configured port is occupied. To reuse a running server, first verify its served revision and effective backend.
+
 ```typescript
 import { defineConfig, devices } from '@playwright/test';
 
@@ -61,7 +63,7 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev',
     url: 'http://localhost:5173',
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
   },
 });
 ```
@@ -145,7 +147,9 @@ await page.getByTestId('spinner').waitFor({ state: 'hidden' });
 
 Save auth state once per run and reuse it in that run's dependent test projects. Add `/e2e/.auth/` to the root `.gitignore` before generating state. Browser state can include reusable credentials. Give each invocation a private directory and verify Git ignores the exact state file before running the fixture. [Playwright authentication guide](https://playwright.dev/docs/auth#core-concepts)
 
-Pass the same auth state setup to focused, repeated, headed, or UI runs that load this config. Replace the final test command below with the desired invocation.
+Before entering credentials, verify the serving process, revision or build, final login origin, and actual disposable auth and data backends. Check effective proxy and API destinations, including when the server launches locally. Use an authorized test account. Stop authentication if any binding cannot be established. Recheck after a server restart or target change.
+
+Use the wrapper below for test runs that load this config. Replace its final command for focused, repeated, or headed runs. For UI mode, start it with `npx playwright test --ui` as the final command and manually run the setup project in that UI session before dependent tests. Run setup again if the state expires. UI mode skips setup dependencies by default. [Playwright UI-mode authentication](https://playwright.dev/docs/auth#authenticating-in-ui-mode).
 
 ```bash
 (
@@ -169,6 +173,7 @@ setup('authenticate', async ({ page }) => {
   if (!authFile) throw new Error('PLAYWRIGHT_AUTH_FILE is required');
 
   await page.goto('/login');
+  await page.waitForURL('/login');
   await page.getByLabel('Email').fill('testuser@example.com');
   await page.getByLabel('Password').fill('TestPassword123!');
   await page.getByRole('button', { name: /sign in/i }).click();
@@ -198,6 +203,8 @@ Tests receive auth state via `storageState` in config projects.
 The screenshot animation option affects screenshot assertions. It does not disable application animations during interaction tests.
 
 **Quarantine workflow**: confirm flakiness before quarantining:
+Use these test commands inside the auth-state wrapper above.
+
 ```bash
 npx playwright test --repeat-each=10 path/to/test.spec.ts  # Confirm flakiness
 npx playwright test --retries=3 path/to/test.spec.ts       # Check if retries help
@@ -209,8 +216,4 @@ test.fixme(true, 'Flaky - Issue #123');                       // Always skip
 test.skip(!!process.env.CI, 'Flaky in CI only - Issue #123'); // Skip in CI only
 ```
 
-```bash
-npx playwright test --headed --debug  # Debug mode
-npx playwright show-trace trace.zip   # Trace viewer
-npx playwright test --ui              # Interactive UI
-```
+For debugging, use `npx playwright test --headed --debug` inside the auth-state wrapper or follow the UI-mode setup above. Open a saved trace with `npx playwright show-trace trace.zip`.

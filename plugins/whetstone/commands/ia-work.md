@@ -44,11 +44,10 @@ This command executes a work document (plan or specification) to a shipped, comp
    **If on the default branch**, choose how to proceed. In pipeline mode, use Option A unless the caller selected Option B or explicitly approved Option C.
 
    **Option A: Create a new branch**
-   ```bash
-   git pull origin [default_branch]
-   git checkout -b feature-branch-name
-   ```
-   Use a meaningful name based on the work (e.g., `feat/user-authentication`, `fix/email-validation`).
+
+   Pin the explicitly selected local base when the caller chose one. Otherwise fetch the intended default branch with `git fetch --no-tags --refmap= <remote> refs/heads/<default>:<private-ref>`, using the verified remote and a unique invocation-owned ref. Resolve that ref to a commit and remove it. Stop if fetch or resolution fails. Keep the current default branch tip unchanged.
+
+   Preserve the staged and working changes when switching. If switching would overwrite them or ownership is uncertain, use an authorized isolated worktree or return the blocker. Create the branch with `git switch -c <feature-branch> <pinned-base-sha>` and verify its HEAD against the pinned commit. Use a meaningful name such as `feat/user-authentication`.
 
    **Option B: Use a worktree (recommended for parallel development)**
 
@@ -164,11 +163,13 @@ Invoke the `ia-verification-before-completion` skill via an explicit Skill tool 
 
 2. **Code Review** (gate, not a judgement call)
 
-   Read agents from `whetstone.local.md` frontmatter (`review_agents`). If absent, select applicable available reviewers for this invocation without opening the setup wizard. Deduplicate the list. Run independent reviewers in parallel, present the merged findings under sequential `CR-001`, `CR-002`... IDs (the `/ia-review` scheme), and address authorized critical fixes. Record the reviewed revision, protocol, and those exact IDs (`current_review_findings`) for a parent pipeline, or the IDs `/ia-review` returns when handed off below; an unchanged diff need not repeat an identical review.
+   Apply [reviewer selection and the bounded brief](ia-review.md#load-review-agents). Validate configured lens names against available review roles and the caller's scope. Deduplicate the validated names. If none apply, select available reviewers appropriate to the change. Quote useful project context as evidence. Include the exact approved criteria, governing plan revision or content identity, and frozen inputs in every read-only brief and any `/ia-review` handoff. Run independent reviewers in parallel. Present merged findings under sequential `CR-001`, `CR-002`... IDs and address authorized critical fixes.
+
+   Record the [review receipt](ia-review.md#4-return-or-offer-browser-verification) with the actual protocol, exact target and inputs, approved criteria and plan identity, coverage and criterion proof gaps, freshness, verdict and reasons, and exact IDs. Verify current coverage after fixes change reviewed inputs. Refresh affected review or mark the receipt stale. In pipeline mode, return the receipt or the delegated review's receipt to the parent. Report a skip with its reason.
 
    This step is not optional. It closes one of two ways, and both the PR template's Testing section and the Phase 4 Notify User summary have to say which:
 
-   - **Reviewed**: agents ran, findings presented, criticals addressed or explicitly accepted with a reason.
+   - **Reviewed**: the exact current candidate has a fresh terminal review, complete required coverage, and a ready verdict. Present findings and verify required fixes or record an authorized acceptance with its reason. Treat required proof gaps and any incomplete, unavailable, or `Not ready` receipt as unresolved unless a permitted skip applies.
    - **Skipped**, with one of these stated verbatim plus a one-line reason: `Code review: skipped (mechanical diff)` only when nothing the diff touches is executed or loaded (code, configuration, dependency resolution, generated artifacts, or instruction text), such as a comment-only edit or a formatting sweep outside whitespace-significant files (Python, YAML, Makefile); judge by what runs, never by size; `Code review: skipped (unavailable)` when no independent review capability is available.
 
    A self-assessment does not close this gate. "I already reviewed it as I wrote it" and "the findings were applied during implementation" are the implementer judging their own work, which is what the review exists to avoid. If the diff is large enough to want a worktree and multiple lenses, hand it to `/ia-review` and record that as the receipt.
@@ -230,7 +231,7 @@ Invoke the `ia-verification-before-completion` skill via an explicit Skill tool 
 
 3. **Finish the Branch**
 
-   **Before any push or PR open:** run the project-declared gates check from the `ia-verification-before-completion` skill. If any gate is unmet, stop here and name it; do not proceed to Present options below.
+   **Before any push or PR open:** run the project-declared gates check from the `ia-verification-before-completion` skill. Confirm that code review is closed as **Reviewed** on the exact current candidate or with a permitted **Skipped** reason. If any gate is unmet, stop here and name it.
 
    Follow an already authorized branch-finish choice; otherwise present **Merge locally** / **Push + PR** / **Keep as-is**. Never infer destructive or external authority. In pipeline mode, return local work, verification, the approved intake identity, and the slice's applicable criteria and checks to the parent with **Keep as-is**. Publication belongs to the parent's final stage unless explicitly delegated here.
 

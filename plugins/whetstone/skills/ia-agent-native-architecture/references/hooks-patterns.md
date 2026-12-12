@@ -4,7 +4,9 @@ Hooks intercept agent lifecycle events to enforce policy, inject context, and ad
 
 ## Hook Event Coverage
 
-All 33 Claude Code hook events are declarable in agent frontmatter; there is no reduced subset. Plugin-shipped agents are the exception: Claude Code ignores their `hooks`, `mcpServers`, and `permissionMode` frontmatter fields at load, so a plugin ships its gates in `hooks/hooks.json` and its servers in `.mcp.json`, and a guard that must live in frontmatter goes in a project or user agent definition (see [plugin subagent scope](https://code.claude.com/docs/en/sub-agents#choose-the-subagent-scope)). The docs single out three as what matters most for subagent work, because those are the events tool execution and completion gating actually exercise:
+Choose hook events using the live [Claude Code hook reference](https://code.claude.com/docs/en/hooks#hook-events). Declare agent-local hooks in the frontmatter of a compatible agent definition, such as a user or trusted project agent. Claude Code ignores `hooks`, `mcpServers`, and `permissionMode` in plugin agent frontmatter. Ship plugin gates in `hooks/hooks.json` and MCP servers in `.mcp.json`. Plugin hooks apply when the plugin is enabled. Test whether each gate runs in the intended agent context. See [plugin subagent scope](https://code.claude.com/docs/en/sub-agents#choose-the-subagent-scope).
+
+Common policy and completion events:
 
 | Event | Fires in agent context | Decision control |
 |-------|----------------------|------------------|

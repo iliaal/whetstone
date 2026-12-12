@@ -84,7 +84,8 @@ Python (ast):
 
 Rust (#[test], #[tokio::test], #[rstest], #[test_case]), PHP (PHPUnit test methods,
 #[Test]/@test, Pest it()/test()), JS/TS (it/test blocks, including .each): token-based.
-Explicit JS/TS skips and todos are listed separately and never enter comparison groups.
+Explicit skips, todos, and expected failures that can be resolved statically are
+listed separately and never enter comparison groups.
 Comments and whitespace are stripped; locals are canonicalized (Rust `let` bindings, PHP
 `$variables`, JS `const`/`let`/`var` bindings); statements are split at top-level `;` (and
 line breaks in JS). A statement is an assertion when it starts with `assert*!` (Rust),
@@ -167,6 +168,7 @@ class Unit:
     needles: frozenset[str] = frozenset()
     real_act: bool = True
     inactive: str | None = None
+    expected_failure: str | None = None
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -1118,11 +1120,48 @@ def drop_default_kwargs(stmts: list[ast.stmt], defaults: dict[str, dict[str, obj
                 node.keywords = kept
 
 
+def mark_list(node: ast.expr) -> list[ast.expr]:
+    return node.elts if isinstance(node, ast.List | ast.Tuple) else [node]
+
+
+def scoped_pytest_marks(body: list[ast.stmt]) -> list[ast.expr]:
+    for stmt in reversed(body):
+        if isinstance(stmt, ast.Assign | ast.AnnAssign) and single_target(stmt) == "pytestmark":
+            return mark_list(stmt.value)
+    return []
+
+
+def python_execution_state(marks: list[ast.expr]) -> tuple[str | None, str | None]:
+    expected_failure = None
+    for mark in marks:
+        name = dotted(mark.func if isinstance(mark, ast.Call) else mark)
+        if name in ("pytest.mark.skip", "unittest.skip"):
+            return "skip", None
+        if name == "unittest.expectedFailure":
+            expected_failure = "expectedFailure"
+        args = mark.args if isinstance(mark, ast.Call) else []
+        options = {kw.arg: kw.value for kw in mark.keywords} if isinstance(mark, ast.Call) else {}
+        if name in ("unittest.skipIf", "unittest.skipUnless"):
+            condition = args[0] if args else options.get("condition")
+            if isinstance(condition, ast.Constant) and condition.value is (name == "unittest.skipIf"):
+                return name.rsplit(".", 1)[1], None
+        conditions = args or ([options["condition"]] if "condition" in options else [])
+        enabled = any(isinstance(value, ast.Constant) and value.value is True for value in conditions)
+        if name == "pytest.mark.skipif" and enabled:
+            return "skipif", None
+        if name == "pytest.mark.xfail" and (not conditions or enabled):
+            run = options.get("run")
+            if isinstance(run, ast.Constant) and run.value is False:
+                return "xfail with run=False", None
+            expected_failure = "xfail"
+    return None, expected_failure
+
+
 def parametrize_cases(
     func: ast.FunctionDef | ast.AsyncFunctionDef, constants: dict[str, ast.expr]
-) -> tuple[list[tuple[str, dict[str, ast.expr]]], set[str], set[str], bool]:
+) -> tuple[list[tuple[str, dict[str, ast.expr], list[ast.expr]]], set[str], set[str], bool]:
     """Return (cases, expanded names, symbolic names, parametrized?)."""
-    cases: list[tuple[str, dict[str, ast.expr]]] = [("", {})]
+    cases: list[tuple[str, dict[str, ast.expr], list[ast.expr]]] = [("", {}, [])]
     expanded: set[str] = set()
     symbolic: set[str] = set()
     parametrized = False
@@ -1149,13 +1188,16 @@ def parametrize_cases(
         if not isinstance(values_node, ast.List | ast.Tuple):
             symbolic.update(names)
             continue
-        rows: list[tuple[str, dict[str, ast.expr]]] = []
+        rows: list[tuple[str, dict[str, ast.expr], list[ast.expr]]] = []
         for index, element in enumerate(values_node.elts):
             label = None
+            marks: list[ast.expr] = []
             if isinstance(element, ast.Call) and call_name(element) == "param":
                 for kw in element.keywords:
                     if kw.arg == "id":
                         ok, label = literal(kw.value)
+                    elif kw.arg == "marks":
+                        marks = mark_list(kw.value)
                 element = (
                     element.args[0] if len(names) == 1 and element.args else ast.Tuple(elts=element.args)
                 )
@@ -1176,13 +1218,13 @@ def parametrize_cases(
                     if all(ok and isinstance(v, str | int | float | bool | None) for ok, v in simple)
                     else str(index)
                 )
-            rows.append((str(label), dict(zip(names, values, strict=True))))
+            rows.append((str(label), dict(zip(names, values, strict=True)), marks))
         if not rows:
             continue
         expanded.update(names)
         cases = [
-            ("-".join(p for p in (a, b) if p), {**ma, **mb})
-            for (a, ma), (b, mb) in itertools.product(cases, rows)
+            ("-".join(p for p in (a, b) if p), {**ma, **mb}, [*marks_a, *marks_b])
+            for (a, ma, marks_a), (b, mb, marks_b) in itertools.product(cases, rows)
         ][:64]
     return cases, expanded, symbolic, parametrized
 
@@ -1303,16 +1345,18 @@ def scan_python(path: str, text: str, part: int = 0, parts: int = 1) -> list[Uni
         if isinstance(stmt, ast.FunctionDef | ast.AsyncFunctionDef)
         and any("fixture" in dotted(d.func if isinstance(d, ast.Call) else d) for d in stmt.decorator_list)
     }
-    funcs: list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]] = []
+    module_marks = scoped_pytest_marks(tree.body)
+    funcs: list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef, list[ast.expr]]] = []
     for stmt in tree.body:
         if isinstance(stmt, ast.FunctionDef | ast.AsyncFunctionDef) and stmt.name.startswith("test"):
-            funcs.append((stmt.name, stmt))
+            funcs.append((stmt.name, stmt, module_marks))
         elif isinstance(stmt, ast.ClassDef):
+            class_marks = [*module_marks, *stmt.decorator_list, *scoped_pytest_marks(stmt.body)]
             for item in stmt.body:
                 if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef) and item.name.startswith("test"):
-                    funcs.append((f"{stmt.name}::{item.name}", item))
+                    funcs.append((f"{stmt.name}::{item.name}", item, class_marks))
     units: list[Unit] = []
-    for qual, func in funcs[part::parts]:
+    for qual, func, inherited_marks in funcs[part::parts]:
         cases, expanded, symbolic, parametrized = parametrize_cases(func, constants)
         params = [a.arg for a in [*func.args.posonlyargs, *func.args.args, *func.args.kwonlyargs]]
         fixtures = [p for p in params if p not in ("self", "cls") and p not in expanded]
@@ -1324,23 +1368,25 @@ def scan_python(path: str, text: str, part: int = 0, parts: int = 1) -> list[Uni
         scope = str(Path(path).parent)
         fixture_keys = tuple(sorted(f"{f}@{path if f in local_fixtures else scope}" for f in fixtures))
         base = [collapse(clone(stmt)) for stmt in func.body]
-        for label, subst in cases:
+        for label, subst, case_marks in cases:
             try:
-                units.append(
-                    py_unit(
-                        path,
-                        qual,
-                        func,
-                        base,
-                        label,
-                        subst,
-                        constants,
-                        defaults,
-                        tuple(fixtures),
-                        fixture_keys,
-                        parametrized,
-                    )
+                unit = py_unit(
+                    path,
+                    qual,
+                    func,
+                    base,
+                    label,
+                    subst,
+                    constants,
+                    defaults,
+                    tuple(fixtures),
+                    fixture_keys,
+                    parametrized,
                 )
+                unit.inactive, unit.expected_failure = python_execution_state(
+                    [*inherited_marks, *func.decorator_list, *case_marks]
+                )
+                units.append(unit)
             except RecursionError as error:
                 raise ValueError(f"{qual}: too deeply nested") from error
     return units
@@ -1573,6 +1619,7 @@ class Found(NamedTuple):
     params: bool
     key: str
     inactive: str | None = None
+    expected_failure: str | None = None
 
 
 def rust_tests(toks: list[Tok]) -> list[Found]:
@@ -1581,6 +1628,7 @@ def rust_tests(toks: list[Tok]) -> list[Found]:
     while i < len(toks):
         if toks[i].text == "#" and i + 1 < len(toks) and toks[i + 1].text == "[":
             is_test = params = False
+            inactive = None
             cases: list[str] = []
             j = i
             while j < len(toks) and toks[j].text == "#" and j + 1 < len(toks) and toks[j + 1].text == "[":
@@ -1592,6 +1640,8 @@ def rust_tests(toks: list[Tok]) -> list[Found]:
                     else:
                         break
                 head = "".join(path)
+                if head == "ignore":
+                    inactive = "ignore"
                 if head.split("::")[-1] in ("test", "rstest", "test_case") or head == "quickcheck":
                     is_test = True
                     params |= head.split("::")[-1] in ("rstest", "test_case") or "case" in head
@@ -1608,7 +1658,7 @@ def rust_tests(toks: list[Tok]) -> list[Found]:
                     close = match_close(toks, body_open)
                     signature = tok_text(toks[j + 2 : body_open])
                     key = f"{signature} {' '.join(cases)}" if params else ""
-                    out.append(Found(name, line, toks[body_open + 1 : close], params, key))
+                    out.append(Found(name, line, toks[body_open + 1 : close], params, key, inactive))
                     i = close + 1
                     continue
             i = j if j > i else i + 1
@@ -1705,10 +1755,13 @@ def js_tests(toks: list[Tok]) -> list[Found]:
         ):
             j, params, table = i + 1, False, ""
             inactive = "skip" if t.text in ("xit", "xtest", "xdescribe") else None
+            expected_failure = None
             while j + 1 < len(toks) and toks[j].text == "." and toks[j + 1].text in JS_MODIFIERS:
                 modifier = toks[j + 1].text
                 if modifier in ("skip", "todo"):
                     inactive = modifier
+                if modifier in ("fails", "failing"):
+                    expected_failure = modifier
                 if modifier == "each":
                     params = True
                     j += 2
@@ -1763,7 +1816,9 @@ def js_tests(toks: list[Tok]) -> list[Found]:
                                     end += 1
                                 body = toks[k:end]
                 if body or inactive:
-                    out.append(Found(toks[j + 1].text[1:-1], t.line, body, params, table, inactive))
+                    out.append(Found(
+                        toks[j + 1].text[1:-1], t.line, body, params, table, inactive, expected_failure,
+                    ))
                     i = j + 1
                     continue
         i += 1
@@ -1937,7 +1992,7 @@ def token_units(path: str, text: str, lang: str) -> list[Unit]:
             if toks[k].text in ("let", "var") and toks[k + 1].kind == "id" and id(toks[k]) not in inside
         }
     units = []
-    for name, line, body, params, key, inactive in found:
+    for name, line, body, params, key, inactive, expected_failure in found:
         # Class state set in setUp()/beforeEach makes an identical body mean different things per file.
         stateful = (
             lang == "php"
@@ -2000,6 +2055,7 @@ def token_units(path: str, text: str, lang: str) -> list[Unit]:
                 needles=frozenset(needles),
                 real_act=real_act,
                 inactive=inactive,
+                expected_failure=expected_failure,
             )
         )
     return units
@@ -2506,8 +2562,10 @@ def main() -> int:
     if args.explain:
         for u in units:
             if args.explain in u.name:
-                inactive = f"  inactive={u.inactive}" if u.inactive else ""
-                print(f"{u.path}:{u.line}  {u.name}  fixtures={list(u.fixtures)}{inactive}")
+                state = f"  inactive={u.inactive}" if u.inactive else ""
+                if u.expected_failure and not u.inactive:
+                    state = f"  expected_failure={u.expected_failure}"
+                print(f"{u.path}:{u.line}  {u.name}  fixtures={list(u.fixtures)}{state}")
                 for text in u.actions:
                     print(f"  act     {text}")
                 for label, bucket in (("pre", u.pre), ("assert", u.post)):
@@ -2516,7 +2574,11 @@ def main() -> int:
                 print(f"  final   {u.act_shape}\n")
         return 0 if input_complete else 2
     inactive_tests = [{**u.ref(), "reason": u.inactive} for u in units if u.inactive]
-    groups = build_groups([u for u in units if not u.inactive], args.ratio, args.cross_file)
+    expected_failure_tests = [
+        {**u.ref(), "reason": u.expected_failure} for u in units if u.expected_failure and not u.inactive
+    ]
+    comparable = [u for u in units if not u.inactive and not u.expected_failure]
+    groups = build_groups(comparable, args.ratio, args.cross_file)
     if args.kind:
         groups = [g for g in groups if g["kind"] in args.kind]
     order = {"REDUNDANT": 0, "SUBSUMED": 1, "FOLD": 2, "PARAMETRIZE": 3}
@@ -2542,6 +2604,7 @@ def main() -> int:
                 "unparsed_files": [{"file": name, "error": error} for name, error in sorted(errors.items())],
                 "unrecognized_files": unrecognized,
                 "inactive_tests": inactive_tests,
+                "expected_failure_tests": expected_failure_tests,
                 "counts": dict(counts),
                 "groups": groups,
             },
@@ -2559,6 +2622,10 @@ def main() -> int:
         if inactive_tests:
             print("Statically inactive tests (excluded from comparison groups):")
             for test in inactive_tests:
+                print(f"  {test['file']}:{test['line']}  {test['test']}  ({test['reason']})")
+        if expected_failure_tests:
+            print("Expected failures (excluded from comparison groups):")
+            for test in expected_failure_tests:
                 print(f"  {test['file']}:{test['line']}  {test['test']}  ({test['reason']})")
     summary = ", ".join(f"{k} {counts[k]}" for k in order if counts[k]) or "none"
     print(f"{len(files)} files, {tests} tests ({len(units)} cases); groups: {summary}", file=sys.stderr)

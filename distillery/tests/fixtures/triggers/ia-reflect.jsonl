@@ -27,3 +27,6 @@
 {"prompt": "Write a summary of this architecture document.", "expect": false, "source": "audit-2026-10-25"}
 {"prompt": "Investigate what went wrong with the current HTTP request.", "expect": false, "source": "audit-2026-10-25"}
 {"prompt": "Review the session expiry code for authentication defects.", "expect": false, "source": "audit-2026-10-25"}
+{"prompt":"What lessons from today's debugging are worth keeping?","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Audit how effective this session was after we finished","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Summarize the debugging notes for a teammate","expect":false,"source":"audit-2026-12-12"}

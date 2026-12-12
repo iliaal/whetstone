@@ -108,7 +108,7 @@ Do not include any of your thought process or the original data in the output.
 
 ## Discord Posting (Optional)
 
-For an authorized Discord post, preserve the exact approved changelog as file data. Create a session-owned temporary directory:
+Before a Discord post, verify the configured webhook's channel or thread. Obtain approval for the exact changelog and that destination. Keep the webhook token out of output. Create a session-owned temporary directory:
 
 ```bash
 mktemp -d /tmp/changelog.XXXXXX
@@ -123,13 +123,21 @@ jq -n --rawfile content "<printed-dir>/changelog.md" \
   '{content: $content}' > "<printed-dir>/payload.json"
 ```
 
-Verify that decoding `payload.json` reproduces `changelog.md` exactly. Check the decoded content against the 2000-character limit. If encoding or either check fails, stop before posting. With `DISCORD_WEBHOOK_URL` configured, send the encoded file:
+Verify that decoding `payload.json` reproduces `changelog.md` exactly. Check the decoded content against the 2000-character limit. If encoding or either check fails, stop before posting. Use the verified `DISCORD_WEBHOOK_URL` with any existing `wait` query parameter removed and the authorized thread parameter preserved. Request a [saved-message receipt](https://docs.discord.com/developers/resources/webhook#execute-webhook):
 
 ```bash
-curl --fail-with-body -H "Content-Type: application/json" \
+case "$DISCORD_WEBHOOK_URL" in
+  *\?*) post_url="${DISCORD_WEBHOOK_URL}&wait=true" ;;
+  *) post_url="${DISCORD_WEBHOOK_URL}?wait=true" ;;
+esac
+curl --disable --silent --show-error --fail-with-body \
+  -H "Content-Type: application/json" \
   --data-binary "@<printed-dir>/payload.json" \
-  "$DISCORD_WEBHOOK_URL"
+  --output "<printed-dir>/receipt.json" --write-out '%{http_code}\n' \
+  "$post_url"
 ```
+
+Report success only if curl succeeds with HTTP 2xx and the receipt contains a message ID, the expected `channel_id` (the thread ID for a thread), and the approved `content`. Report the message ID and destination. When the receipt or destination cannot be verified, report the outcome as unverified. Check the saved state before any retry to avoid duplicate posts.
 
 To get a webhook URL, go to your Discord server → Server Settings → Integrations → Webhooks → New Webhook.
 

@@ -66,7 +66,7 @@ async function gitInit(directory: string) {
   console.error('DEBUG git init:', {
     directory,
     cwd: process.cwd(),
-    nodeEnv: process.env.NODE_ENV,
+    nodeEnvSet: process.env.NODE_ENV !== undefined,
     stack: new Error().stack,
   });
   await execFileAsync('git', ['init'], { cwd: directory });

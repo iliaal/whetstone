@@ -313,7 +313,7 @@ describe('End-to-End Flows', () => {
     await verifyResearchArtifact(destination, fixture);
   });
 
-  test('Publish flow: request → tool call → feed update → UI reflects', async () => {
+  test('Publish flow persists a new feed record', async () => {
     // Setup
     await libraryService.addBook({ id: "book_1", title: "1984" });
 
@@ -336,6 +336,8 @@ describe('End-to-End Flows', () => {
   });
 });
 ```
+
+This publish test verifies persisted feed state. Check the new record in a mounted feed when UI updates are in scope.
 
 ### Failure Recovery Tests
 

@@ -40,12 +40,32 @@ queue_lock() {
 }
 
 queue_claim() {
-  local agent_type
-  agent_type=$(printf '%s' "$INPUT" | jq -er '
-    .agent_type | select(type == "string" and length > 0) | sub("^whetstone:"; "")
-  ')
-  # Serialize with recorders, discarders, and other claimers so the pending count stays exact.
+  local agent_key agent_type identity seen status
+  identity=$(jq -er '
+    .agent_id as $id
+    | select($id == null or ($id | type == "string"))
+    | .agent_type | select(type == "string" and length > 0)
+    | (($id // "") | @base64) + "\n" + sub("^whetstone:"; "")
+  ' <<<"$INPUT")
+  agent_key=${identity%%$'\n'*}
+  agent_type=${identity#*$'\n'}
   queue_lock
+  # Even a start with no matching record must never claim a later task on replay.
+  # Keep identity-only records for the session, beyond the lifetime of a pending prompt.
+  if [[ -n "$agent_key" ]]; then
+    seen="$QUEUE_DIR/.started"
+    [[ ! -L "$seen" ]]
+    if [[ -e "$seen" ]]; then
+      [[ -f "$seen" ]]
+      if grep -Fxq -e "$agent_key" -- "$seen"; then
+        return 1
+      else
+        status=$?
+        [[ "$status" -eq 1 ]]
+      fi
+    fi
+    printf '%s\n' "$agent_key" >>"$seen"
+  fi
   # Errexit ends the hook on a failed claim; on success, release before matching runs.
   queue_claim_locked "$agent_type"
   exec 9>&-

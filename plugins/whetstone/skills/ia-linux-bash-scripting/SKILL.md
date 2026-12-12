@@ -12,7 +12,7 @@ paths:
 
 # Linux Bash Scripting
 
-Produce bash scripts that pass `shellcheck --enable=all` and `shfmt -d` with zero warnings.
+Produce Bash scripts that pass the project's lint and format checks. For standalone scripts, use `shellcheck --enable=all` and `shfmt -i 2 -ci -d`.
 
 Target: GNU Bash 4.4+ on Linux. No macOS/BSD workarounds, no Windows paths, no POSIX-only restrictions.
 
@@ -96,10 +96,10 @@ Run `shellcheck --enable=all script.sh`. Key rules:
 - **SC2327/SC2328**: Keep stdout available to command substitution; redirecting it away leaves the captured value empty
 - Read regex captures from `${BASH_REMATCH[n]}`, not positional parameters
 
-Pre-commit: `shellcheck *.sh && shfmt -i 2 -ci -d *.sh`
+Standalone pre-commit check: `shellcheck --enable=all *.sh && shfmt -i 2 -ci -d *.sh`
 
 ## Verify
 
-Run `shellcheck --enable=all` and `shfmt -d` with zero warnings before declaring done. Test edge cases: empty input, missing files, spaces in paths.
+Run the lint and format checks above before declaring done. Test edge cases: empty input, missing files, spaces in paths.
 
-If `shellcheck` or `shfmt` is not installed (`command -v shellcheck` fails), the check was skipped, not passed: report "static analysis not run: shellcheck unavailable" and fall back to `bash -n` for syntax only. A skipped linter is the same silent no-op as the empty rules file above.
+If `shellcheck` is unavailable, report static analysis skipped and use `bash -n` to check syntax. If `shfmt` is unavailable, report the format check skipped. Run whichever tool is available.

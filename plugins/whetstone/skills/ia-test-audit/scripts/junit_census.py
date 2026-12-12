@@ -3,10 +3,10 @@
 
 Reads junit XML written by pytest (--junitxml), PHPUnit (--log-junit), Vitest
 (--reporter=junit), jest-junit, or cargo-nextest. Pass --test-files to list test files
-on disk that no report mentions. Prefer a reported path, matched exactly or as a
-trailing run of path segments (a report rooted below the working directory), or a
-qualified module, then use bounded names or stems when unique. Colliding short names
-are reported separately.
+on disk that no report mentions. Match a reported path exactly or match a relative
+path on a trailing segment boundary (a report rooted below the working directory).
+For records without a path, try qualified modules and then unique bounded names or
+stems. Colliding short names are reported separately.
 
 Exit status 2 means known incomplete input: an unreadable report, or a --test-files
 glob that matched no file. Output is still printed when a glob is unmatched.
@@ -88,8 +88,8 @@ def collection_evidence(
             spellings.add(absolute.relative_to(working_dir))
         for spelling in spellings:
             key = path_key(spelling.as_posix())
+            paths[key].add(name)
             if "/" in key:
-                paths[key].add(name)
                 modules[normalise(str(spelling.with_suffix("")))].add(name)
         basenames[normalise(path.name)].add(name)
         stems[normalise(path.stem)].add(name)
@@ -101,19 +101,18 @@ def collection_evidence(
     confirmed: set[str] = set()
     ambiguous: set[str] = set()
     for file, labels in mentions:
-        explicit = path_key(file) if file else ""
-        matches: set[str] = set()
-        if "/" in explicit:
-            tail = "/" + explicit
-            matches = paths.get(explicit) or {
-                name for key, names in paths.items() if key.endswith(tail) for name in names
-            }
-        if not matches:
-            short_labels = tuple(map(normalise, (*labels, file)))
+        if file:
+            explicit = path_key(file)
+            matches = paths.get(explicit, set())
+            rootdir_relative = "/" in explicit and not re.match(r"^(?:[A-Za-z]:)?/", explicit)
+            if not matches and rootdir_relative:
+                tail = "/" + explicit
+                matches = {name for key, names in paths.items() if key.endswith(tail) for name in names}
+        else:
+            short_labels = tuple(map(normalise, labels))
             matches = (
                 qualified_matches(tuple(map(path_key, labels)), paths)
                 or qualified_matches(tuple(label.replace(".", "/") for label in short_labels), modules)
-                or basenames.get(normalise(explicit), set())
             )
             if not matches:
                 for patterns in short_patterns:

@@ -54,6 +54,20 @@ def test_explicit_and_configured_ports_override_framework_defaults(tmp_path):
     assert resolve_port(tmp_path) == "6789"
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("00001", "1"), ("00065535", "65535"), ("0", "3000"), ("65536", "3000"),
+     ("18446744073709556789", "3000"), ("-5173", "3000")],
+)
+def test_port_is_bounded_before_arithmetic(tmp_path, value, expected):
+    assert resolve_port(tmp_path, value) == expected
+    (tmp_path / "package.json").write_text(json.dumps({"scripts": {"dev": f"vite -p {value}"}}))
+    (tmp_path / ".env").write_text(f"PORT={value}\n")
+    assert resolve_port(tmp_path) == expected
+    (tmp_path / "package.json").unlink()
+    assert resolve_port(tmp_path) == expected
+
+
 @pytest.mark.parametrize("reverse", [False, True])
 def test_port_follows_the_selected_launcher(tmp_path, reverse):
     launchers = [("start", "vite preview -p 4299"), ("dev", "vite --port=4511")]
@@ -195,3 +209,52 @@ def test_proxy_connect_success_does_not_hide_tls_failure():
     assert requests[0].startswith(b"CONNECT unreachable.invalid:443 ")
     assert result.returncode != 0
     assert "curl:" in result.stderr
+
+
+def video_bash_block(heading):
+    section = VIDEO_COMMAND.read_text().split(heading, 1)[1]
+    return section.split("```bash\n", 1)[1].split("\n```", 1)[0]
+
+
+@pytest.mark.parametrize("mktemp_fails", [False, True])
+def test_video_capture_directory_is_required(tmp_path, mktemp_fails):
+    source = video_bash_block("**Create an invocation-owned capture directory:**")
+    if mktemp_fails:
+        source = r"""mktemp() { return 17; }
+mkdir() { printf '%s\n' "$*" >> mkdir-calls; }
+""" + source
+    result = subprocess.run(["bash", "-c", source], cwd=tmp_path, capture_output=True, text=True)
+    if mktemp_fails:
+        assert result.returncode == 17
+        assert not result.stdout
+        assert (tmp_path / "mkdir-calls").read_text().splitlines() == ["-p tmp"]
+    else:
+        assert result.returncode == 0, result.stderr
+        capture = Path(result.stdout.strip())
+        assert capture.is_absolute()
+        assert capture.parent == tmp_path / "tmp"
+        assert {entry.name for entry in capture.iterdir() if entry.is_dir()} == {"videos", "screenshots"}
+
+
+@pytest.mark.parametrize(
+    ("failed_step", "expected_calls"),
+    [
+        ("open", ["open"]),
+        ("wait", ["open", "wait"]),
+        ("none", ["open", "wait", "screenshot"]),
+    ],
+)
+def test_video_capture_requires_navigation_and_readiness(tmp_path, failed_step, expected_calls):
+    mock = r"""agent-browser() {
+  shift 2
+  printf '%s\n' "$1" >> browser-calls
+  [ "$1" != "$FAILED_STEP" ]
+}
+"""
+    source = mock + video_bash_block("**Step 1: Navigate to starting point**")
+    result = subprocess.run(
+        ["bash", "-c", source], cwd=tmp_path, env={**os.environ, "FAILED_STEP": failed_step},
+        capture_output=True, text=True,
+    )
+    assert (result.returncode == 0) is (failed_step == "none")
+    assert (tmp_path / "browser-calls").read_text().splitlines() == expected_calls

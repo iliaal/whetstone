@@ -114,13 +114,14 @@ Does this look right?
 
 **Create an invocation-owned capture directory:**
 ```bash
-mkdir -p tmp
-CAPTURE_DIR=$(realpath "$(mktemp -d -p tmp feature-video.XXXXXXXX)")
-mkdir -p "$CAPTURE_DIR/videos" "$CAPTURE_DIR/screenshots"
-printf '%s\n' "$CAPTURE_DIR"
+mkdir -p tmp &&
+  CAPTURE_DIR=$(mktemp -d -p tmp feature-video.XXXXXXXX) &&
+  CAPTURE_DIR=$(realpath -- "$CAPTURE_DIR") &&
+  mkdir -p -- "${CAPTURE_DIR:?}/videos" "$CAPTURE_DIR/screenshots" &&
+  printf '%s\n' "$CAPTURE_DIR"
 ```
 
-Record that absolute path as `[capture-dir]` and its unique basename as `[capture-id]`. Substitute both in subsequent blocks; shell variables do not persist between tool calls. Capture, encode, upload, and clean up only this invocation's artifacts. Never reuse an existing capture directory.
+Continue only after allocation succeeds. Record the printed absolute path as `[capture-dir]` and its basename as `[capture-id]`. Substitute both literally in later calls. Use only this invocation's artifacts.
 
 </setup_recording>
 
@@ -136,46 +137,44 @@ For a persisted write, wait for completion within the operation's documented dea
 
 **Step 1: Navigate to starting point**
 ```bash
-agent-browser --session "[session-id]" open "[verified-base-url]/[start-route]"
-agent-browser --session "[session-id]" wait "[start-ready-selector]"
-agent-browser --session "[session-id]" screenshot "[capture-dir]/screenshots/01-start.png"
+agent-browser --session "[session-id]" open "[verified-base-url]/[start-route]" &&
+  agent-browser --session "[session-id]" wait "[start-ready-selector]" &&
+  agent-browser --session "[session-id]" screenshot "[capture-dir]/screenshots/01-start.png"
 ```
 
 **Step 2: Perform navigation/interactions**
 ```bash
-agent-browser --session "[session-id]" snapshot -i  # Get refs
-agent-browser --session "[session-id]" click @e1    # Click navigation element
-agent-browser --session "[session-id]" wait "[destination-ready-selector]"
-agent-browser --session "[session-id]" screenshot "[capture-dir]/screenshots/02-navigate.png"
+agent-browser --session "[session-id]" snapshot -i &&
+  agent-browser --session "[session-id]" click @e1 &&
+  agent-browser --session "[session-id]" wait "[destination-ready-selector]" &&
+  agent-browser --session "[session-id]" screenshot "[capture-dir]/screenshots/02-navigate.png"
 ```
 
 **Step 3: Demonstrate feature**
 ```bash
-agent-browser --session "[session-id]" snapshot -i  # Get refs for feature elements
-agent-browser --session "[session-id]" click @e2    # Click feature element
-agent-browser --session "[session-id]" wait "[feature-ready-selector]"
-agent-browser --session "[session-id]" screenshot "[capture-dir]/screenshots/03-feature.png"
+agent-browser --session "[session-id]" snapshot -i &&
+  agent-browser --session "[session-id]" click @e2 &&
+  agent-browser --session "[session-id]" wait "[feature-ready-selector]" &&
+  agent-browser --session "[session-id]" screenshot "[capture-dir]/screenshots/03-feature.png"
 ```
 
 **Step 4: Capture result**
 ```bash
-agent-browser --session "[session-id]" wait --text "[expected-result]"
-agent-browser --session "[session-id]" get text "[result-selector]"
-agent-browser --session "[session-id]" screenshot "[capture-dir]/screenshots/04-result.png"
+agent-browser --session "[session-id]" wait --text "[expected-result]" &&
+  result=$(agent-browser --session "[session-id]" get text "[result-selector]") &&
+  [ "$result" = "[expected-result]" ] &&
+  agent-browser --session "[session-id]" screenshot "[capture-dir]/screenshots/04-result.png"
 ```
 
 **Create video/GIF from screenshots:**
 
 ```bash
-# Create directories
-mkdir -p "[capture-dir]/videos" "[capture-dir]/screenshots"
-
 # Create MP4 video (RECOMMENDED - better quality, smaller size)
 # -framerate 0.5 = 2 seconds per frame (slower playback)
 # -framerate 1 = 1 second per frame
 ffmpeg -y -framerate 0.5 -pattern_type glob -i '[capture-dir]/screenshots/*.png' \
   -c:v libx264 -pix_fmt yuv420p -vf "scale=1280:-2" \
-  "[capture-dir]/videos/feature-demo.mp4"
+  "[capture-dir]/videos/feature-demo.mp4" &&
 
 # Create low-quality GIF for preview (small file, for GitHub embed)
 ffmpeg -y -framerate 0.5 -pattern_type glob -i '[capture-dir]/screenshots/*.png' \

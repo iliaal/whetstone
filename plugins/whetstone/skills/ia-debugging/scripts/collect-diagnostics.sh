@@ -38,7 +38,6 @@ collect() {
     buf+="|----------|-------|"$'\n'
     buf+="| OS | $(uname -s) $(uname -r) |"$'\n'
     buf+="| Arch | $(uname -m) |"$'\n'
-    buf+="| Shell | ${SHELL:-unknown} |"$'\n'
     if command -v bash &>/dev/null; then
         buf+="| Bash | $(bash --version | head -1) |"$'\n'
     fi
@@ -108,13 +107,12 @@ collect() {
     done
     buf+=$'\n'
 
-    buf+="## Environment (safe subset)"$'\n\n'
-    buf+="| Variable | Value |"$'\n'
+    buf+="## Environment variable presence"$'\n\n'
+    buf+="| Variable | Status |"$'\n'
     buf+="|----------|-------|"$'\n'
-    for var in NODE_ENV APP_ENV RAILS_ENV FLASK_ENV ENVIRONMENT CI TERM; do
-        local val="${!var:-}"
-        if [ -n "$val" ]; then
-            buf+="| ${var} | ${val} |"$'\n'
+    for var in NODE_ENV APP_ENV RAILS_ENV FLASK_ENV ENVIRONMENT CI TERM SHELL; do
+        if [[ ${!var+x} ]]; then
+            buf+="| ${var} | set |"$'\n'
         fi
     done
     buf+=$'\n'

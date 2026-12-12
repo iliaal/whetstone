@@ -51,25 +51,62 @@ For cleanup, keep lifecycle ownership exclusive from inspection through removal.
 
 ### Local merge and recovery
 
-1. Before an authorized local merge, require an exclusively owned base checkout with a clean tracked working tree and index. Record `integration_base=$(git rev-parse HEAD)`, then merge the selected feature commit and record `integration_head=$(git rev-parse HEAD)`. Preserve the feature branch and worktree until post-merge checks pass.
+1. Before an authorized local merge, use a shell without an inherited `GIT_INDEX_FILE` and require an exclusively owned base checkout with a clean tracked working tree and index. Record `integration_base=$(git rev-parse HEAD)`, then merge the selected feature commit and record `integration_head=$(git rev-parse HEAD)`. Preserve the feature branch and worktree until post-merge checks pass.
 2. Run the applicable checks against the integrated checkout. If they fail, retain the feature branch and diagnose. If the merge changed nothing (`integration_head` equals `integration_base`), report the failing baseline; there is no integration to undo.
 3. Before recovery, confirm HEAD still equals `integration_head` and the tracked working tree and index remain clean. Preserve test-generated or intervening changes; if they prevent safe recovery, report the blocker instead of overwriting them.
 4. Reverse the complete integrated tree, including every commit delivered by a fast-forward, using an inverse patch in this owned checkout:
 
    ```bash
-   rollback_patch=$(mktemp)
-   git diff --binary --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ "$integration_head" "$integration_base" -- > "$rollback_patch"
-   git apply --check --index "$rollback_patch"
-   git apply --index "$rollback_patch"
-   git diff --cached --binary --no-ext-diff --no-textconv
-   test "$(git write-tree)" = "$(git rev-parse "$integration_base^{tree}")"
+   bash -s -- "$integration_base" "$integration_head" <<'BASH'
+   set -euo pipefail
+   if [[ -v GIT_INDEX_FILE ]]; then
+       printf '%s\n' 'Use the checkout native index for rollback. GIT_INDEX_FILE is set.' >&2
+       exit 1
+   fi
+   base=$1
+   integrated=$2
+   root=$(git rev-parse --show-toplevel)
+   cd -- "$root"
+   test "$(git rev-parse HEAD)" = "$integrated"
+   expected_tree=$(git rev-parse --verify "$base^{tree}")
+   integrated_tree=$(git rev-parse --verify "$integrated^{tree}")
+   scratch=$(mktemp -d)
+   trap 'rm -rf -- "$scratch"' EXIT
+   git ls-files -v -z > "$scratch/index-flags"
+   if LC_ALL=C grep -zq '^[a-zS] ' "$scratch/index-flags"; then
+       printf '%s\n' 'Cannot verify tracked state with hidden index entries' >&2
+       exit 1
+   else
+       test "$?" -eq 1
+   fi
+   status=$(git -c core.fsmonitor=false -c core.ignoreStat=false status --porcelain \
+       --untracked-files=no --ignore-submodules=none)
+   test -z "$status"
+   if test "$integrated_tree" = "$expected_tree"; then
+       printf '%s\n' 'Integrated tree already matches the captured base'
+       exit 0
+   fi
+   patch="$scratch/inverse.patch"
+   git diff --binary --no-ext-diff --no-textconv --no-relative --no-color \
+       --ignore-submodules=none --submodule=short --src-prefix=a/ --dst-prefix=b/ \
+       "$integrated" "$base" -- > "$patch"
+   GIT_INDEX_FILE="$scratch/index" git read-tree "$integrated"
+   GIT_INDEX_FILE="$scratch/index" git apply --cached --whitespace=nowarn "$patch"
+   preview_tree=$(GIT_INDEX_FILE="$scratch/index" git write-tree)
+   test "$preview_tree" = "$expected_tree"
+   git apply --check --index --whitespace=nowarn "$patch"
+   git apply --index --whitespace=nowarn "$patch"
+   staged_tree=$(git write-tree)
+   test "$staged_tree" = "$expected_tree"
    git commit -m "Revert failed feature integration"
-   git diff --exit-code "$integration_base" HEAD --
+   actual_tree=$(git rev-parse --verify 'HEAD^{tree}')
+   test "$actual_tree" = "$expected_tree"
+   BASH
    ```
 
-   The explicit prefixes keep the patch applicable under a user's `diff.noprefix` or `diff.srcPrefix`/`diff.dstPrefix` config, which would otherwise make `git apply` strip the wrong path component and fail at the moment recovery is needed.
+   The child shell stops when any check or operation fails. Explicit diff settings preserve gitlinks and patch prefixes despite local configuration. The private index checks the complete inverse before applying it to the checkout. If an operation fails after real staging begins, report the resulting index and working-tree state before any further recovery. Comparing tree OIDs also detects a commit hook changing the staged result.
 
-5. Inspect the exact rollback commit, rerun the applicable checks, and report the recovery result. Do not claim restoration until the tree matches the captured base and checks have completed. Keep the feature branch for diagnosis.
+5. Inspect the exact rollback commit and verify any initialized submodule checkouts match the restored gitlinks before running the applicable checks. Applying the patch restores recorded gitlinks without changing those submodule checkouts. Report the recovery after verifying the tree and tests, and keep the feature branch for diagnosis.
 
 `git revert -m 1 HEAD` can succeed on an ordinary commit, but reverting only the tip of a multi-commit fast-forward leaves earlier feature changes integrated. Capturing the base and reversing the complete integration avoids that partial recovery for either merge topology.
 

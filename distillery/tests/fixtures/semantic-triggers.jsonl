@@ -15,3 +15,8 @@
 {"prompt": "Build a React component with loading and error states", "project_files": ["composer.json"], "permission_mode": "bypassPermissions", "tool_input": {"model": "sonnet", "run_in_background": true}, "should_trigger": ["ia-react-frontend"], "should_not_trigger": ["ia-php-laravel"]}
 {"prompt": "audit plugins/whetstone/skills/ia-test-audit/SKILL.md for compliance", "should_trigger": [], "should_not_trigger": ["ia-test-audit"]}
 {"prompt": "audit the tests in the billing module for false confidence", "should_trigger": ["ia-test-audit"], "should_not_trigger": ["ia-writing-tests"]}
+{"prompt":"用Laravel写控制器","should_trigger":["ia-php-laravel"],"should_not_trigger":[]}
+{"prompt":"WHY DOES CHECKOUT FAIL?","should_trigger":["ia-debugging"],"should_not_trigger":[]}
+{"prompt":"why\u00a0does checkout fail?","should_trigger":[],"should_not_trigger":["ia-debugging"]}
+{"prompt":"Fix one accepted finding from the code review of the pull request. Leave the other changes alone.","should_trigger":[],"should_not_trigger":["ia-code-review"]}
+{"prompt":"Please review this diff and fix any defects you find.","should_trigger":["ia-code-review"],"should_not_trigger":[]}

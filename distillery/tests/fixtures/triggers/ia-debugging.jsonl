@@ -42,3 +42,8 @@
 {"prompt": "Review regression test coverage for the previous fix.", "expect": false, "source": "audit-2026-10-25"}
 {"prompt": "review this diff, it looks quick", "expect": false, "source": "sync-2026-11-14", "note": "review request must not fire debugging (SK-06 guard)"}
 {"prompt": "can you look over this PR", "expect": false, "source": "sync-2026-11-14", "note": "review request must not fire debugging (SK-06 guard)"}
+{"prompt":"My async request times out after the second retry","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Trace this intermittent assertion failure","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Document the request timeout options","expect":false,"source":"audit-2026-12-12"}
+{"prompt":"why does checkout fail?","expect":false,"source":"audit-2026-12-12"}
+{"prompt":"WHY DOES CHECKOUT FAIL?","expect":true,"source":"audit-2026-12-12"}

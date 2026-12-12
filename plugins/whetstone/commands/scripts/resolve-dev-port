@@ -56,15 +56,11 @@ if [ -z "$port" ]; then
     fi
 fi
 
-# A port sourced from a file is external input: reject anything non-numeric before
-# it reaches arithmetic or a URL, and force base 10 so a zero-padded value is not
-# read as octal.
-if [[ ! "$port" =~ ^[0-9]+$ ]]; then
-    port=3000
-elif (( 10#$port < 1 || 10#$port > 65535 )); then
-    port=3000
+# Only a bounded, nonzero decimal reaches fixed-width Bash arithmetic.
+if [[ "${port}" =~ ^0*([1-9][0-9]{0,4})$ ]] && (( BASH_REMATCH[1] <= 65535 )); then
+    port=${BASH_REMATCH[1]}
 else
-    port=$(( 10#$port ))
+    port=3000
 fi
 
 printf '%s\n' "$port"

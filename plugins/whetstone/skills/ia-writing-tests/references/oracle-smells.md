@@ -30,9 +30,9 @@ Isolation and sandbox traps (containerized-timeout leaks, a harness sandboxing t
 
 ### Synchronous adapters hide timing-dependent races
 
-**Symptom:** Parallel requests through a zero-latency mock settle in the same microtask, so a dedup/coalescing guard passes; under real wire latency, staggered arrivals miss the window and spawn N operations.
+**Symptom:** A same-tick test passes while a later arrival starts a second operation before the first settles.
 
-**Fix:** Inject controllable latency (fake timers, staggered deferred resolution); assert the guard holds for arrival-staggered bursts, not just same-tick ones.
+**Fix:** Use the pending and post-settlement controls in [Synchronous adapters hide timing-dependent races](./anti-patterns-extended.md#synchronous-adapters-hide-timing-dependent-races).
 
 **Reproducing the race deterministically.** Spawning N processes, or sleeping between the two steps, hits the window intermittently, and a fixture that fails two runs in six reads as flake and gets retried away. Release N threads from a single barrier so every participant enters the window on the first round, against a freshly-cold resource each round. Where the race spans an external boundary, use a deterministic hook between the two operations rather than a timing sleep. Validate with a mutant: with the guard removed the fixture must fail every run, not most of them.
 

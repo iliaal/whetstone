@@ -8,3 +8,6 @@
 {"prompt": "write a Pulumi program for the same setup", "expect": false, "added_in": "3.0.3", "source": "tier1-floor-backfill"}
 {"prompt": "deploy via the AWS console", "expect": false, "added_in": "3.0.3", "source": "tier1-floor-backfill"}
 {"prompt": "write a CloudFormation template", "expect": false, "added_in": "3.0.3", "source": "tier1-floor-backfill"}
+{"prompt":"Review lifecycle replacement in modules/network/main.tf","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Review providers.tf after the provider update","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Review the lifecycle code in modules/network/main.ts","expect":false,"source":"audit-2026-12-12"}

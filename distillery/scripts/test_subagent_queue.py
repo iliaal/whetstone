@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
 
 import pytest
 
@@ -41,11 +42,16 @@ def record(env, prompt, agent="general-purpose", tool="tool", session="session",
     }, env, plugin) == ""
 
 
-def start(env, agent="general-purpose", session="session", plugin=PLUGIN):
-    output = run_hook("subagent-start.sh", {
-        "session_id": session, "agent_id": "agent", "agent_type": agent,
+def start(env, agent="general-purpose", session="session", plugin=PLUGIN, *, agent_id=...):
+    payload = {
+        "session_id": session, "agent_type": agent,
         "hook_event_name": "SubagentStart",
-    }, env, plugin)
+    }
+    if agent_id is ...:
+        agent_id = f"agent-{uuid4().hex}"
+    if agent_id is not None:
+        payload["agent_id"] = agent_id
+    output = run_hook("subagent-start.sh", payload, env, plugin)
     if not output:
         return ""
     body = json.loads(output)
@@ -219,6 +225,48 @@ def test_leftover_entry_does_not_blank_next_start(queue_env):
     record(queue_env, "write Python CLI", tool="orphan")
     record(queue_env, "build Laravel controller", tool="fresh")
     assert "ia-php-laravel/SKILL.md" in start(queue_env)
+
+
+@pytest.mark.parametrize("first_prompt", [None, "write Python CLI"])
+def test_repeated_start_does_not_claim_later_task(queue_env, first_prompt):
+    first_id = "opaque:α\n" + "x" * 130
+    if first_prompt is not None:
+        record(queue_env, first_prompt, tool="first")
+    first_context = start(queue_env, agent_id=first_id)
+    if first_prompt is None:
+        assert first_context == ""
+    else:
+        assert "ia-python-services/SKILL.md" in first_context
+
+    record(queue_env, "build Laravel controller", tool="second")
+    assert start(queue_env, agent_id=first_id) == ""
+    assert "ia-php-laravel/SKILL.md" in start(queue_env, agent_id="agent-two")
+    assert start(queue_env) == ""
+
+
+def test_repeat_in_batch_does_not_claim_remaining_member(queue_env):
+    record(queue_env, "write Python CLI", tool="first")
+    record(queue_env, "build Laravel controller", tool="second")
+    first = start(queue_env, agent_id="agent-one")
+    assert "ia-python-services/SKILL.md" in first
+    assert "ia-php-laravel/SKILL.md" in first
+    assert start(queue_env, agent_id="agent-one") == ""
+    assert start(queue_env, agent_id="agent-two") == first
+
+
+@pytest.mark.parametrize("agent_id", [None, ""])
+def test_missing_start_identity_uses_type_only(queue_env, agent_id):
+    record(queue_env, "write Python CLI", tool="first")
+    assert "ia-python-services/SKILL.md" in start(queue_env, agent_id=agent_id)
+    record(queue_env, "build Laravel controller", tool="second")
+    assert "ia-php-laravel/SKILL.md" in start(queue_env, agent_id=agent_id)
+
+
+def test_start_identity_is_scoped_to_session(queue_env):
+    record(queue_env, "write Python CLI", tool="first")
+    assert "ia-python-services/SKILL.md" in start(queue_env, agent_id="same-agent")
+    record(queue_env, "build Laravel controller", tool="second", session="other")
+    assert "ia-php-laravel/SKILL.md" in start(queue_env, session="other", agent_id="same-agent")
 
 
 def test_other_plugin_namespace_and_session_stay_distinct(queue_env):

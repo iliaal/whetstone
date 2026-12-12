@@ -206,6 +206,18 @@ class TestEvalTriggers:
         result = distiller.eval_triggers("test", queries, pattern=r"laravel")
         assert result["metrics"]["true_positives"] == 1
 
+    def test_gnu_ere_handles_posix_classes_and_literal_flag_prefix(self):
+        result = distiller.eval_triggers(
+            "test", {"should_trigger": ["Use -ABC"], "should_not_trigger": ["Use -321"]},
+            pattern=r"-[[:alpha:]]+$",
+        )
+        assert result["metrics"]["f1"] == 1.0
+
+    def test_invalid_ere_cannot_pass_as_a_negative(self, capsys):
+        with pytest.raises(SystemExit, match="2"):
+            distiller.eval_triggers("test", {"should_not_trigger": ["retry"]}, pattern="[")
+        assert "trigger matcher exited" in capsys.readouterr().err
+
     def test_negative_suppresses_a_positive_match(self):
         """A negative pattern blocks a prompt the positive would otherwise fire on."""
         queries = {

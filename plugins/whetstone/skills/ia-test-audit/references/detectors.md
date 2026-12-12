@@ -26,14 +26,17 @@ syntax. Reconcile omissions with the inventory before proceeding.
   complete framework syntax support.
 - The guard scanner counts textual occurrences, including unused strings. Its unpinned
   total is not a coverage estimate or an estimate of defective tests.
-- JUnit names may lack file paths. The census prefers explicit paths and qualified
-  module names. Short names and stems can identify one file only when unique in the
-  supplied inventory. Resolve the separately listed ambiguous files and suspected
-  collection gaps with runner output.
+- An explicit JUnit file path must match the inventory exactly or as a relative
+  path on a trailing segment boundary. A record naming a different path cannot
+  credit a file based on its class or basename. For records without a path, use
+  qualified modules or unique short names and stems. Resolve ambiguous matches and
+  suspected collection gaps with runner output.
 - Duplicate detection does not resolve every fixture, provider, hook, or module mock.
   Same executed lines or body shape do not establish equivalent contracts. Statically
-  inactive JS/TS tests appear separately and cannot substitute for active tests in a
-  comparison group. Check the actual gate for conditional skips and focused tests.
+  inactive tests and expected failures appear separately and cannot substitute for
+  ordinary active tests. The detector recognizes explicitly marked Python tests and
+  cases, Rust `#[ignore]`, and JS/TS skip, todo, and expected-failure modifiers.
+  Check the actual gate for computed marks, conditional skips, and focused tests.
 
 ## Consolidation leads
 

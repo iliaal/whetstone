@@ -350,6 +350,61 @@ def test_planner_subdirectory_rerun_keeps_unchecked_root_plan(tmp_path, git_env)
     assert not (nested / ".plan").exists()
 
 
+@pytest.mark.parametrize("rules", [b".plan/\n!.plan/\n", b"!/.plan/\n", b"!.plan/task_plan.md\n"])
+def test_planner_refuses_reincluded_scratch_paths(tmp_path, git_env, rules):
+    repo = make_repo(tmp_path / "repo", git_env)
+    ignore = repo / ".gitignore"
+    ignore.write_bytes(rules)
+
+    refused = run(repo, git_env, "bash", str(PLANNER), "task", check=False)
+
+    assert refused.returncode == 1, refused.stdout + refused.stderr
+    assert "existing ignore rules do not exclude .plan/" in refused.stderr
+    assert ignore.read_bytes() == rules
+    assert not (repo / ".plan").exists()
+
+
+def test_planner_reuses_effective_scratch_exclusion(tmp_path, git_env):
+    repo = make_repo(tmp_path / "repo", git_env)
+    ignore = repo / ".gitignore"
+    ignore.write_bytes(b"/.plan/\n")
+
+    initialized = run(repo, git_env, "bash", str(PLANNER), "task")
+
+    assert "Added .plan/" not in initialized.stdout
+    assert ignore.read_bytes() == b"/.plan/\n"
+    assert (repo / ".plan/task_plan.md").is_file()
+    run(repo, git_env, "git", "check-ignore", "-q", ".plan/task_plan.md")
+
+
+def test_planner_refuses_alternate_index_before_writing(tmp_path, git_env):
+    repo = make_repo(tmp_path / "repo", git_env)
+    plan = repo / ".plan/task_plan.md"
+    plan.parent.mkdir()
+    plan.write_text("# Plan: native staged file\n")
+    run(repo, git_env, "git", "add", ".plan/task_plan.md")
+    ignore = repo / ".gitignore"
+    ignore.write_bytes(b".plan/\n")
+    native_index = repo / ".git/index"
+    alternate_index = tmp_path / "alternate-index"
+    alternate_env = dict(git_env, GIT_INDEX_FILE=str(alternate_index))
+    run(repo, alternate_env, "git", "read-tree", "--empty")
+    original_plan = plan.read_bytes()
+    original_native_index = native_index.read_bytes()
+    original_alternate_index = alternate_index.read_bytes()
+
+    refused = run(
+        repo, alternate_env, "bash", str(PLANNER), "replacement", "--force", check=False
+    )
+
+    assert refused.returncode == 2, refused.stdout + refused.stderr
+    assert "unset alternate Git checkout and index settings" in refused.stderr
+    assert plan.read_bytes() == original_plan
+    assert ignore.read_bytes() == b".plan/\n"
+    assert native_index.read_bytes() == original_native_index
+    assert alternate_index.read_bytes() == original_alternate_index
+
+
 def test_planner_outside_repository_uses_working_directory(tmp_path, git_env):
     outside = tmp_path / "plain"
     outside.mkdir()

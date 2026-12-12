@@ -90,7 +90,7 @@ You will systematically execute these security scans:
    - Scan for hardcoded credentials, API keys, or secrets in source code
    - Classify scan inputs by content, using signatures or control bytes rather than filename extensions. Keep minified text in the scan; archives, office documents, PDFs, databases, and keystores need separate inspection.
    - List files the text scan cannot inspect as `unscanned, open manually`. Report a nonzero or unknown unscanned count as at least a warning. If enumeration stops early, mark the total unknown rather than zero.
-   - Before a push, publish, or visibility change, scan the published commits, not just the tree: `git log -i -G'<pattern>' --format=%H --name-only <range>` lists commits and files without echoing values. `<range>` is `<remote>/<branch>..<branch>` (`<branch> --not --remotes=<remote>` if new) or the release ref; `--all` (adds stashes, unpushed branches) is the conservative fallback. A history hit is a finding even if the current file is clean: rotate the credential and rewrite history, since a deleting commit leaves earlier ones intact
+   - For a push, publication, or visibility change, apply [History secret scan for publication](../skills/ia-code-review/references/scope-resolution.md#history-secret-scan-for-publication). Follow the exact exposed range and per-parent comparisons. Keep deletion-only evidence of prior exposure separate from hits in newly exposed trees. Report locations without values. If the required history cannot be read, report it as unverified.
    - Verify secrets come from environment variables or secret managers, not config files
    - Check for sensitive data in logs or error messages
    - Verify proper encryption for sensitive data at rest and in transit

@@ -4,13 +4,22 @@
 #
 # Creates .plan/task_plan.md at the repository root of the working
 # directory (the working directory itself outside a repository)
-# Adds .plan/ to that root's .gitignore if not present
+# Adds .plan/ to that root's .gitignore when needed
 # Refuses to overwrite a task_plan.md that still has unchecked tasks
 # unless --force is given.
 
 set -euo pipefail
 
-ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)
+if [[ ${GIT_DIR+x} || ${GIT_WORK_TREE+x} || ${GIT_COMMON_DIR+x} || ${GIT_INDEX_FILE+x} ]]; then
+    echo "ERROR: unset alternate Git checkout and index settings before initializing a plan." >&2
+    exit 2
+fi
+
+IN_REPOSITORY=1
+if ! ROOT=$(git rev-parse --show-toplevel 2>/dev/null); then
+    ROOT=$(pwd -P)
+    IN_REPOSITORY=0
+fi
 SKILL_ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 # Check the working directory too: a skill installed inside a git checkout
 # resolves ROOT to that checkout's root, which lies outside SKILL_ROOT.
@@ -38,11 +47,15 @@ command -v flock >/dev/null 2>&1 || {
     echo "ERROR: flock is required to initialize a plan safely." >&2
     exit 1
 }
-mkdir -p "${PLAN_DIR}"
-exec {plan_lock}>>"${PLAN_DIR}/.init.lock"
+# Lock before creating the scratch directory or changing its ignore rule.
+exec {plan_lock}<"$ROOT"
 flock -x "${plan_lock}"
 
 PLAN_FILE="${PLAN_DIR}/task_plan.md"
+if [[ -L "$PLAN_DIR" || (-e "$PLAN_DIR" && ! -d "$PLAN_DIR") ]]; then
+    echo "ERROR: $PLAN_DIR is not a directory." >&2
+    exit 1
+fi
 if [[ -L "${PLAN_FILE}" || (-e "${PLAN_FILE}" && ! -f "${PLAN_FILE}") ]]; then
     echo "ERROR: ${PLAN_FILE} is not a regular file." >&2
     exit 1
@@ -59,7 +72,35 @@ if [[ "${FORCE}" -ne 1 && -f "${PLAN_FILE}" ]]; then
     fi
 fi
 
-if ! grep -qxF '.plan/' "$GITIGNORE" 2>/dev/null; then
+scratch_is_ignored() {
+    local path
+    for path in .plan/ .plan/task_plan.md .plan/.init.lock; do
+        git -C "$ROOT" check-ignore --quiet -- "$path" || return "$?"
+    done
+}
+
+already_ignored=0
+if (( IN_REPOSITORY )); then
+    tracked_scratch=$(git -C "$ROOT" ls-files -- .plan)
+    if [[ -n "$tracked_scratch" ]]; then
+        echo "ERROR: .plan/ contains tracked files." >&2
+        exit 1
+    fi
+    if scratch_is_ignored; then
+        already_ignored=1
+    elif [[ $? -ne 1 ]] || grep -Eq '^(\.?/)?\.plan/$|^!/?\.plan(/|$)' "$GITIGNORE" 2>/dev/null; then
+        echo "ERROR: existing ignore rules do not exclude .plan/ and its scratch files." >&2
+        exit 1
+    fi
+elif grep -qxF '.plan/' "$GITIGNORE" 2>/dev/null; then
+    already_ignored=1
+fi
+
+if (( ! already_ignored )); then
+    if [[ -L "$GITIGNORE" || (-e "$GITIGNORE" && ! -f "$GITIGNORE") ]]; then
+        echo "ERROR: $GITIGNORE is not a regular file." >&2
+        exit 1
+    fi
     if [[ -s "$GITIGNORE" ]]; then
         ignore_last_byte=$(tail -c 1 "$GITIGNORE")
         if [[ -n "${ignore_last_byte}" ]]; then
@@ -67,8 +108,14 @@ if ! grep -qxF '.plan/' "$GITIGNORE" 2>/dev/null; then
         fi
     fi
     printf '%s\n' '.plan/' >>"$GITIGNORE"
+    if (( IN_REPOSITORY )) && ! scratch_is_ignored; then
+        echo "ERROR: could not exclude .plan/ and its scratch files." >&2
+        exit 1
+    fi
+    echo "Added .plan/ to ${GITIGNORE}"
 fi
 
+mkdir -p "${PLAN_DIR}"
 TEMP_PLAN=$(mktemp "${PLAN_DIR}/.task_plan.XXXXXXXXXX")
 trap 'rm -f -- "${TEMP_PLAN}"' EXIT
 cat >"${TEMP_PLAN}" <<EOF
@@ -113,4 +160,3 @@ mv -f -- "${TEMP_PLAN}" "${PLAN_FILE}"
 
 echo "Created ${PLAN_DIR}/ with:"
 echo "  - task_plan.md"
-echo "Added .plan/ to ${GITIGNORE}"

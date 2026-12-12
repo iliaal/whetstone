@@ -30,3 +30,6 @@
 {"prompt":"Write a unit test","expect":false,"source":"audit-2026-09-07"}
 {"prompt":"Review the driver that coordinates a team of agents","expect":false,"source":"audit-2026-09-07-boundary"}
 {"prompt":"The design document says run reviewers concurrently","expect":false,"source":"audit-2026-09-07-boundary"}
+{"prompt":"Run parallel specialist reviews through a synthesis step","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Design a pipeline that delegates the analysis to separate agents","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Schedule parallel specialist training without reviewing or merging work","expect":false,"source":"audit-2026-12-12"}

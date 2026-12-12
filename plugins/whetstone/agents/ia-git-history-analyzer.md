@@ -63,18 +63,21 @@ Extract: major refactorings, renames, and significant changes. Note the dates an
 For specific code sections that need explanation:
 
 ```bash
-"$REVIEW_GIT" --no-replace-objects blame -w -C -C -C "$REVIEWED_REVISION" -- <file>
+"$REVIEW_GIT" --no-replace-objects blame --line-porcelain -w -C -C -C "$REVIEWED_REVISION" -- <file>
 ```
 
-The `-w` ignores whitespace, `-C -C -C` follows code movement across files. Identify who wrote each section and when.
+The `-w` ignores whitespace, and `-C -C -C` follows code movement across files. Take the originating commit IDs from blame headers. Read each commit's raw author and date with `"$REVIEW_GIT" --no-replace-objects log -1 --format='%an <%ae> %aI' <origin-sha>`. Blame's author names and addresses can reflect the working tree's `.mailmap` or configured mappings.
 
 ### Step 4: Pattern Search
 
 Search for when specific patterns were introduced or removed:
 
 ```bash
-"$REVIEW_GIT" --no-replace-objects log -S"pattern" --oneline "$REVIEWED_REVISION" -- <path>
+"$REVIEW_GIT" --no-replace-objects log --full-history --diff-merges=separate --root \
+  --no-textconv --no-ext-diff -S"pattern" --format=%H --name-only "$REVIEWED_REVISION" -- <path>
 ```
+
+Compare a matching merge to every parent before attributing the origin. A match against one parent can carry content already present in another. Check renamed paths separately and use `-G` for matching-line changes that leave the occurrence count unchanged.
 
 Also search commit messages for recurring themes:
 
@@ -88,17 +91,17 @@ Also search commit messages for recurring themes:
 Identify key contributors and their domains at the same reviewed commit:
 
 ```bash
-"$REVIEW_GIT" --no-replace-objects shortlog -sn "$REVIEWED_REVISION" -- <path>
+"$REVIEW_GIT" --no-replace-objects log --format='%an <%ae>' "$REVIEWED_REVISION" -- <path>
 ```
 
-Use the repository's `.mailmap` identity mapping when grouping contributors; `git shortlog` applies it. Exclude confirmed bot accounts such as Dependabot and Renovate before identifying human contributors or inferring owners. Record the excluded identities.
+Group by raw author name and email. State that aliases can count separately. Normalize only with a verified mapping from the reviewed revision's tree, or label the normalization separately with the live mapping's sources. Exclude confirmed bot accounts such as Dependabot and Renovate before identifying human contributors or inferring owners. Record the excluded identities.
 
 ### Step 6: Change Clustering
 
 Select a bounded commit population independently of candidate paths for co-change analysis:
 
 ```bash
-"$REVIEW_GIT" --no-replace-objects log --use-mailmap --format='commit %H%nAuthor: %aN <%aE>%nSubject: %s' --name-only --max-count=100 "$REVIEWED_REVISION"
+"$REVIEW_GIT" --no-replace-objects log --format='commit %H%nAuthor: %an <%ae>%nSubject: %s' --name-only --max-count=100 "$REVIEWED_REVISION"
 ```
 
 Bound the sample by commits, not output lines. Declare a maximum changed-file count before ranking; discard commits above it and identified formatting, mass-rename, or dependency-only sweeps. Count each commit's full changed-path set before excluding noise paths. Exclude confirmed bots and noise paths such as lockfiles, CI glue, and editor configuration from the coupling calculation. Select candidate pairs after fixing this shared population. Retain commits touching only one member of each pair when calculating its denominator.

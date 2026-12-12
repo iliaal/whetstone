@@ -40,7 +40,7 @@ Resolve one verification scope before classifying or scanning changes:
 
 4. Apply phase filters (pre-pr mode only):
    - **Performance**: skip for docs-only changes
-   - **Accessibility**: skip for backend-only or docs-only changes
+   - **Accessibility**: skip when the change cannot affect an accessible interface or interaction
    - **Infrastructure**: skip for pure frontend changes (no migrations, no env changes, no CI changes)
    - **Documentation**: always run when user-facing files changed; skip for internal refactors with no API/behavior change
 
@@ -147,18 +147,17 @@ Scan the diff for common performance regressions:
 
 Report: file:line for each concern. These are warnings, not blockers, unless an unbounded query hits a table known to be large.
 
-### 8. Accessibility (pre-pr only, skip for backend-only and docs-only changes)
+### 8. Accessibility (pre-pr only, when applicable)
 
-If the diff touches frontend markup, templates, or components, dispatch the `ia-accessibility-tester` agent for a full WCAG pass (keyboard navigation, screen reader, contrast, ARIA, forms, cognitive) and fold its findings into this phase's report row.
+Scope coverage to affected behavior, including CSS-only changes. For broad changes, dispatch `whetstone:ia-accessibility-tester` for a full WCAG pass over the affected interface. For narrow changes or an unavailable agent, run the relevant inline checks:
 
-Fall back to the inline checks below only for a tiny diff where a full agent dispatch isn't warranted, or when the agent is unavailable:
+- **Keyboard**: verify focus and operation. Flag `onClick` on non-interactive elements without `role`, `tabIndex`, and keyboard handling.
+- **ARIA**: check custom controls for roles, accessible names, and state (`aria-expanded`, `aria-selected`).
+- **Contrast**: check changed colors at 4.5:1 for text or 3:1 for large text.
+- **Focus and motion**: test changed focus styles by keyboard and changed animations under reduced motion.
+- **Images**: require meaningful `alt`, or `alt=""` for decorative images with `aria-hidden`.
 
-- **Keyboard navigation**: interactive elements (`button`, `a`, custom clickable divs) must be focusable and operable via keyboard. Flag `onClick` on non-interactive elements without `role`, `tabIndex`, and `onKeyDown`.
-- **ARIA attributes**: custom interactive elements (dropdowns, modals, tabs, accordions) need appropriate `role`, `aria-label`/`aria-labelledby`, and state attributes (`aria-expanded`, `aria-selected`).
-- **Contrast**: if color values changed in the diff (CSS/Tailwind custom colors), flag for contrast ratio verification (4.5:1 text, 3:1 large text).
-- **Image alt text**: new `<img>` tags or `Image` components must have non-empty `alt` (or explicit `alt=""` for decorative images with `aria-hidden`).
-
-Report: file:line for each finding. These are warnings. Skip this phase entirely if no frontend markup was changed.
+Report the scope checked and `file:line` for each warning.
 
 ### 9. Infrastructure (pre-pr only, skip for pure frontend changes)
 

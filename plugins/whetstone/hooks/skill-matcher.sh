@@ -54,7 +54,7 @@ prompt_context() {
 
 # True when an ERE matches any line of the current prompt or its flattened copy.
 prompt_matches() {
-  grep -qE "$1" <<<"$PROMPT_HAYSTACK" 2>/dev/null
+  grep -qE -e "$1" <<<"$PROMPT_HAYSTACK" 2>/dev/null
 }
 
 # A skill name is usable only when it is a known pattern key with an installed SKILL.md.

@@ -16,6 +16,15 @@ bash <<'EOF'
 set -euo pipefail
 umask 077
 repo_root=$(git rev-parse --show-toplevel)
+source_git_dir=$(git rev-parse --absolute-git-dir)
+source_common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_IMPLICIT_WORK_TREE GIT_PREFIX
+unset GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_SHALLOW_FILE GIT_GRAFT_FILE
+if [[ $(git -C "$repo_root" rev-parse --absolute-git-dir) != "$source_git_dir" ||
+    $(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir) != "$source_common_dir" ]]; then
+    printf 'Source checkout depends on inherited Git identity settings: %s\n' "$repo_root" >&2
+    exit 1
+fi
 verify_base=$(git -C "$repo_root" rev-parse --verify "<known-good-commit>^{commit}")
 owned_paths=(path/to/owned-file path/to/other-owned-file path/to/selected-new-file)
 owned_pathspecs=()
@@ -104,7 +113,7 @@ PY
 EOF
 ```
 
-The tree comparison rejects a reviewed patch that changed files outside the selected manifest. The content check rejects missing files, wrong symlink targets, executable-mode drift, and checkout/filter conversions; resolve a mismatch rather than treating an index match as byte-level proof. The snapshot applies literal matching to the enumerated filenames without exporting it to the build or test commands, which may use their own Git globs and exclusions. If another writer changes the selected source during capture, stop and recapture a stable snapshot.
+The recipe clears inherited Git repository and index settings inside its subprocess so the detached checkout and its checks use their own Git state. It stops before creating a worktree if the source cannot be rediscovered at the resolved root. The tree comparison rejects a reviewed patch that changed files outside the selected manifest. The content check rejects missing files, wrong symlink targets, executable-mode drift, and checkout/filter conversions; resolve a mismatch rather than treating an index match as byte-level proof. The snapshot applies literal matching to the enumerated filenames without exporting it to the build or test commands, which may use their own Git globs and exclusions. If another writer changes the selected source during capture, stop and recapture a stable snapshot.
 
 Before running the build or tests, resolve disposable targets under the [Pre-Verification Check](./proof-integrity.md#pre-verification-check). Cleanup removes only the invocation-owned scratch checkout and artifacts. Never stash, reset, stage, or overwrite the caller's files or index for this proof.
 

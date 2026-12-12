@@ -701,19 +701,34 @@ def _load_skill_negative(name, patterns_file=None):
     return m.group(1) if m else None
 
 
-_HOOK_WHITESPACE_RUN = _re.compile(r"[\t\n\r\v\f ]+")
+_HOOK_WHITESPACE_RUN = _re.compile(rb"[\t\n\r\v\f ]+")
 
 
 def _trigger_haystack(text):
-    """The records the hook's grep sees for one lowercased prompt.
+    """The bytes the hook's C-locale grep sees for one prompt.
 
-    Mirrors prompt_context in skill-matcher.sh: command substitution drops
-    trailing newlines, grep tests each line separately, and one extra line holds
-    the whole prompt with whitespace runs collapsed (`tr -s`) so keyword spans
-    can cross line breaks.
+    Bash command substitution drops NUL and trailing newlines. The hook appends
+    a line with whitespace squeezed so keyword spans can cross line breaks.
     """
-    text = text.rstrip("\n")
-    return text.split("\n") + [_HOOK_WHITESPACE_RUN.sub(" ", text)]
+    prompt = text.encode("utf-8").replace(b"\0", b"").rstrip(b"\n").lower()
+    return prompt + b"\n" + _HOOK_WHITESPACE_RUN.sub(b" ", prompt) + b"\n"
+
+
+def _trigger_pattern_matches(pattern, haystack):
+    """Use the same regex dialect and byte boundaries as prompt_matches."""
+    try:
+        result = subprocess.run(
+            ["grep", "-qE", "-e", pattern.encode("utf-8")], input=haystack,
+            capture_output=True, env={**os.environ, "LC_ALL": "C"}, check=False,
+        )
+    except OSError as exc:
+        print(f"Error: cannot run trigger matcher: {exc}", file=sys.stderr)
+        sys.exit(2)
+    if result.returncode not in (0, 1):
+        error = result.stderr.decode("utf-8", errors="replace").strip()
+        print(f"Error: trigger matcher exited {result.returncode}: {error}", file=sys.stderr)
+        sys.exit(2)
+    return result.returncode == 0
 
 
 def _trigger_fires(pattern, negative, text):
@@ -723,11 +738,9 @@ def _trigger_fires(pattern, negative, text):
     should_not_trigger cannot drift apart. Mirrors the hook's two greps.
     """
     haystack = _trigger_haystack(text)
-    if not any(_re.search(pattern, record) for record in haystack):
+    if not _trigger_pattern_matches(pattern, haystack):
         return False
-    if negative and any(_re.search(negative, record) for record in haystack):
-        return False
-    return True
+    return not negative or not _trigger_pattern_matches(negative, haystack)
 
 
 def eval_triggers(name, queries, pattern=None, patterns_file=None, negative=None):
@@ -747,7 +760,7 @@ def eval_triggers(name, queries, pattern=None, patterns_file=None, negative=None
     tp, fp, tn, fn = 0, 0, 0, 0
 
     for query in should_trigger:
-        matched = _trigger_fires(pattern, negative, query.lower())
+        matched = _trigger_fires(pattern, negative, query)
         matches.append({"query": query, "expected": True, "matched": matched, "correct": matched})
         if matched:
             tp += 1
@@ -755,7 +768,7 @@ def eval_triggers(name, queries, pattern=None, patterns_file=None, negative=None
             fn += 1
 
     for query in should_not_trigger:
-        matched = _trigger_fires(pattern, negative, query.lower())
+        matched = _trigger_fires(pattern, negative, query)
         matches.append({"query": query, "expected": False, "matched": matched, "correct": not matched})
         if matched:
             fp += 1
@@ -1526,7 +1539,7 @@ def test_semantic(max_tests=None, fixtures_path=None):
 
     Drives the silent PreToolUse recorder and then SubagentStart for each fixture,
     validating additionalContext from the real queued prompt. Exercises tier
-    bucketing, maintenance suppression, and the 5-skill cap, which the Python
+    bucketing, maintenance suppression, and the 5-skill cap, which the per-skill
     regex test (test-triggers) does not. Each fixture runs in an isolated cwd and
     TMPDIR with its optional project_files markers.
 
@@ -4374,7 +4387,7 @@ def build_parser():
     p_eval_trig = sub.add_parser("eval-triggers", help="Test regex trigger patterns against evaluation queries")
     p_eval_trig.add_argument("name", help="Skill name")
     p_eval_trig.add_argument("--queries", required=True, help='JSON with "should_trigger" and "should_not_trigger" arrays')
-    p_eval_trig.add_argument("--pattern", default=None, help="Regex pattern to test (default: read from skill-patterns.sh)")
+    p_eval_trig.add_argument("--pattern", default=None, help="GNU ERE pattern to test (default: read from skill-patterns.sh)")
     p_eval_trig.add_argument("--patterns-file", default=None, help="Path to skill-patterns.sh (default: plugin repo)")
 
     # test-triggers

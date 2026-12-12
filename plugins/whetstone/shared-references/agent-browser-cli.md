@@ -26,12 +26,6 @@ agent-browser --session "[session-id]" screenshot --full "[capture-dir]/[route-i
 agent-browser --session "[session-id]" scrollintoview "[selector]"   # Bring lazy content into view before capture
 agent-browser --session "[session-id]" eval "[js-expression]"        # Readiness checks before a signoff capture; see browser-test-coverage.md
 
-# Debug evidence
-agent-browser --session "[session-id]" console --json > "[capture-dir]/[route-id]-[width]x[height]-[state-id]-[iteration]-console.json" # Console messages, including severity
-agent-browser --session "[session-id]" console --clear      # Clear after retaining any earlier evidence
-agent-browser --session "[session-id]" errors > "[capture-dir]/[route-id]-[width]x[height]-[state-id]-[iteration]-errors.txt" # Uncaught page errors
-agent-browser --session "[session-id]" errors --clear       # Clear before a new route's observation
-
 # Network (API evidence and per-state stubs)
 agent-browser --session "[session-id]" network requests --type xhr,fetch    # Captured API requests; failed, aborted, or pending ones mean the state is incomplete
 agent-browser --session "[session-id]" network requests --clear             # Clear before a new state's observation
@@ -57,6 +51,17 @@ Allocate `[capture-dir]` as a fresh invocation-owned directory before saving scr
 3. Before target navigation, inspect the effective launch in a fresh context opened on `about:blank`. For an authorized attachment, specify its verified endpoint and use supported strict `--pin-tab` from startup to bind an invocation-owned tab. Check the endpoint and bound tab, and recheck their identity before capturing evidence or mutating data and after reconnecting. If the tab binding is lost, report PARTIAL for affected cases. [Strict tab binding](https://agent-browser.dev/cdp-mode#tab-pinning).
 4. Use `session info --json` where supported, plus process or profile evidence when needed, to confirm the intended launch or attachment, loaded state, and relevant overrides. A session name identifies the daemon and gives no proof of its profile or connection. Before testing protected behavior, verify an account- or role-specific marker on the authorized origin. Report PARTIAL if the effective context cannot be verified.
 5. Close the invocation's session on exit, including after failure, using the same options. For an attachment, close only the verified invocation-owned tab and detach.
+
+## Console and page-error evidence
+
+Take snapshots immediately before each navigation or critical action and after its observed outcome. Replace `[before-or-after]` with the observation boundary. Retain both snapshots.
+
+```bash
+agent-browser --session "[session-id]" console --json > "[capture-dir]/[route-id]-[width]x[height]-[state-id]-[iteration]-[before-or-after]-console.json"
+agent-browser --session "[session-id]" errors --json > "[capture-dir]/[route-id]-[width]x[height]-[state-id]-[iteration]-[before-or-after]-errors.json"
+```
+
+Read the event arrays from successful responses. Attribute new occurrences from the suffix only when the earlier array is an exact ordered prefix of the later one. Compare arrays, since identical messages may represent distinct events. If snapshots fail, or log reset, truncation, or a context change breaks the prefix, mark the affected check unverified. Keep preflight and between-step records. Count each event once and label overlapping or delayed events unattributed unless evidence links them to a step.
 
 ## File-to-Route Mapping
 

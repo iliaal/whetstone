@@ -156,6 +156,68 @@ class DetectorCliTests(unittest.TestCase):
             {"skipped copy": "skip", "nested copy": "skipped suite", "pending": "todo"},
         )
 
+    def test_duplicate_detector_keeps_execution_states_separate(self):
+        py_body = "    result = run('fixture payload')\n    assert result == 'expected'\n"
+        self.write(
+            "test.py",
+            "import pytest\nimport unittest\n"
+            f"@pytest.mark.skip\ndef test_skipped():\n{py_body}"
+            f"@unittest.expectedFailure\ndef test_expected_failure():\n{py_body}"
+            f"@pytest.mark.xfail(run=False)\ndef test_never_runs():\n{py_body}"
+            f"@pytest.mark.skipif(False, reason='active')\ndef test_active():\n{py_body}"
+            f"def test_copy():\n{py_body}"
+            "class TestSkipped:\n"
+            "    pytestmark = [pytest.mark.skip]\n"
+            "    def test_inherited(self):\n"
+            f"{''.join('    ' + line for line in py_body.splitlines(keepends=True))}"
+            "@pytest.mark.parametrize('value', ["
+            "pytest.param(10, id='skip', marks=pytest.mark.skip), "
+            "pytest.param(20, id='xfail', marks=pytest.mark.xfail)])\n"
+            f"def test_parametrized(value):\n{py_body}",
+        )
+        rs_body = '{ let result = run("fixture payload"); assert_eq!(result, "expected"); }'
+        self.write(
+            "test.rs",
+            f'#[ignore = "inactive"]\n#[test]\nfn skipped() {rs_body}\n'
+            f"#[test]\nfn active() {rs_body}\n"
+            f"#[test]\nfn copy() {rs_body}\n",
+        )
+        js_body = '{ const result = run("fixture payload"); expect(result).toBe("expected"); }'
+        self.write(
+            "test.js",
+            f'test.fails("vitest failure", () => {js_body});\n'
+            f'test.failing("jest failure", () => {js_body});\n'
+            f'test("active", () => {js_body});\n'
+            f'test("copy", () => {js_body});\n',
+        )
+        result = self.run_detector("duplicate_tests.py", "test.*", "--json", "--jobs", "1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(
+            {member["test"]: member["reason"] for member in report["inactive_tests"]},
+            {
+                "test_skipped": "skip",
+                "test_never_runs": "xfail with run=False",
+                "TestSkipped::test_inherited": "skip",
+                "test_parametrized[skip]": "skip",
+                "skipped": "ignore",
+            },
+        )
+        self.assertEqual(
+            {member["test"]: member["reason"] for member in report["expected_failure_tests"]},
+            {
+                "test_expected_failure": "expectedFailure",
+                "test_parametrized[xfail]": "xfail",
+                "vitest failure": "fails",
+                "jest failure": "failing",
+            },
+        )
+        self.assertEqual(
+            [(group["kind"], [member["test"] for member in group["members"]]) for group in report["groups"]],
+            [("REDUNDANT", ["active", "copy"]), ("REDUNDANT", ["test_active", "test_copy"]),
+             ("REDUNDANT", ["active", "copy"])],
+        )
+
     def write_junit(self, *classnames):
         cases = "".join(f'<testcase classname="{c}" name="test_ok"/>' for c in classnames)
         return self.write("r.xml", f'<testsuite name="pytest">{cases}</testsuite>')
@@ -201,6 +263,27 @@ class DetectorCliTests(unittest.TestCase):
         self.assertEqual(
             [line.strip() for line in unseen.splitlines() if line.startswith("  tests/")],
             ["tests/integration/test_file.py", "tests/integration/test_module.py"],
+        )
+
+    def test_census_does_not_fall_back_after_explicit_path_mismatch(self):
+        (self.root / "tests").mkdir()
+        self.write("tests/test_widget.py", "")
+        self.write("tests/test_plugin.py", "")
+        self.write("test_root.py", "")
+        self.write(
+            "r.xml",
+            '<testsuite name="pytest">'
+            '<testcase file="/vendor/test_widget.py" classname="test_widget" name="test_ok"/>'
+            '<testcase file="other/test_plugin.py" classname="tests.test_plugin" name="test_ok"/>'
+            '<testcase file="test_root.py" classname="tests.test_widget" name="test_ok"/>'
+            '</testsuite>',
+        )
+        result = self.run_detector("junit_census.py", "r.xml", "--test-files", "**/*.py")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        unseen = result.stdout.split("never mentioned by any report (2 of 3)", 1)[1]
+        self.assertEqual(
+            [line.strip() for line in unseen.splitlines() if line.startswith("  ")],
+            ["tests/test_plugin.py", "tests/test_widget.py"],
         )
 
     def test_census_matches_rootdir_relative_report_path_on_segment_boundary(self):

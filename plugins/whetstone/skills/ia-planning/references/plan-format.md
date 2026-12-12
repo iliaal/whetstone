@@ -1,8 +1,8 @@
 # plan format
 
-## Planning Files
+## Scratch planning files
 
-Scaffold the `.plan/` directory with pre-populated templates using [init-plan.sh](../scripts/init-plan.sh):
+When the selected artifact is a scratch plan, scaffold `.plan/` using [init-plan.sh](../scripts/init-plan.sh):
 
 ```bash
 SKILL_DIR="<absolute path of the directory containing this SKILL.md>"
@@ -11,7 +11,7 @@ bash "$SKILL_DIR/scripts/init-plan.sh" "Feature Name"
 
 Substitute the real absolute path before running; never execute the command with the angle-bracket placeholder. The script refuses to overwrite a `task_plan.md` that still has unchecked tasks (the never-overwrite gate below); pass `--force` only after deciding which plan wins. Anchor the call to `SKILL_DIR` rather than a bare `init-plan.sh`: a relative path resolves against the caller's working directory, not the skill, and breaks from a subdirectory or under a non-Claude harness.
 
-The script requires Bash 4.1 or later and `flock` to serialize initializers. It checks for unfinished work under the lock, publishes the complete `.plan/task_plan.md` atomically, and adds `.plan/` to `.gitignore`.
+The script requires Bash 4.1 or later and `flock` to serialize initializers. It checks for unfinished work under the lock. In a Git checkout, it verifies that scratch paths are untracked and effectively ignored before writing the plan. It adds the default `.plan/` rule when needed and publishes the complete plan atomically.
 
 `.plan/` files are ephemeral working state; do not commit them. Old files are overwritten when starting a new feature. Before overwriting, check the existing `task_plan.md` for unchecked tasks: same work continuing means update in place, different work over an incomplete plan means stop and ask which plan wins. Never bulk-close or silently discard another plan's open items (the same rule applies to items mirrored into an external tracker). Within a multi-phase feature, use numbered intermediate files (`01-setup.md`, `02-phase1-complete.md`) to preserve state across phases. `docs/plans/` is the separate, committed home for a formal plan document; `.plan/` supports the work session.
 
@@ -19,7 +19,7 @@ The script requires Bash 4.1 or later and `flock` to serialize initializers. It 
 |------|---------|-------------|
 | `.plan/task_plan.md` | Goal, decisions, next step, phases, discoveries that affect the plan, and errors that affect recovery | When a decision, phase state, or recovery point changes |
 
-Do not create secondary findings or progress logs solely to prove activity. Add another planning artifact only when it carries state that `task_plan.md` cannot express clearly or when the user requested it as a deliverable.
+Add a recovery artifact only when the selected tracker and working-tree diff cannot hold the needed state, or when the user requested the artifact.
 
 ## Test Discovery (Existing Projects)
 

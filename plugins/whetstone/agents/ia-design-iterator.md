@@ -48,10 +48,10 @@ Focus the viewport on the target rather than capturing the full page by default.
 
 ### Setup: Set Appropriate Window Size
 
-Before starting iterations, open the browser in headed mode to see and resize as needed. Generate one ID per invocation (for example `ab-$(date +%s)-$$`), record it as `[session-id]`, and substitute it literally in every later call. Pass `--session "[session-id]"` on every `agent-browser` call, including `close`, so concurrent browser work does not share the `default` session. When the run ends, including after a failed or partial run, run `agent-browser --session "[session-id]" close`.
+Apply the [browser startup preflight](../shared-references/agent-browser-cli.md#browser-startup-preflight) before navigating. Start a verified local session with `--headed` when visible iteration is authorized. Use the preflight's config, environment, and invocation-owned session throughout, including cleanup. Report affected comparisons as unverified when the browser context cannot be established.
 
 ```bash
-agent-browser --session "[session-id]" --headed open [url]
+agent-browser --session "[session-id]" open "[url]"
 ```
 
 Recommended viewport sizes for reference:

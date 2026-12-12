@@ -46,3 +46,17 @@
 {"prompt":"run a deep review on the auth module","expect":true,"source":"audit-2026-12-06","note":"deep review is this skill's multi-agent mode"}
 {"prompt":"spin up the reviewer agent","expect":false,"source":"audit-2026-12-06","note":"'reviewer' stays excluded by the inflection list"}
 {"prompt":"review-ops code cleanup","expect":false,"source":"audit-2026-12-06","note":"'review-' stays excluded by [^-]"}
+{"prompt":"Deliverable: fix the confirmed bead. Repo: /workspace/dual-review (read CLAUDE.md first). Gate code is in extensions/.","expect":false,"source":"audit-2026-12-12"}
+{"prompt":"Fix one accepted finding from the code review of the pull request. Leave the other changes alone.","expect":false,"source":"audit-2026-12-12"}
+{"prompt":"Fix the approved change. Follow the review checklist for this patch without doing another review.","expect":false,"source":"audit-2026-12-12"}
+{"prompt":"Please review this diff and fix any defects you find.","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Fix the spelling mistake, then review this patch for correctness.","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Fix the accepted issue. Use the findings and review notes for patch context.","expect":false,"source":"audit-2026-12-12"}
+{"prompt":"Review and fix the changes in this PR.","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Please code review my diff.","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Can you code review this PR?","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Please deep review these changes.","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Need the code review notes to implement the approved fix.","expect":false,"source":"audit-2026-12-12"}
+{"prompt":"Do a review of this patch.","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"I'd like a code review of the diff.","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Review Mr. Smith's contract.","expect":false,"source":"audit-2026-12-12"}

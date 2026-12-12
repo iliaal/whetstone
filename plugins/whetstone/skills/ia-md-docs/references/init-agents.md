@@ -27,7 +27,7 @@ Claude Code v2.1.277 and later reads `AGENTS.md` and `.claude/AGENTS.md` in the 
 | Existing `CLAUDE.md` symlink to AGENTS.md | Leave it unless the user asks to remove it: other harnesses and the sessions in the row above still depend on it. Claude Code reads the content once either way |
 | `SessionStart` hook that prints AGENTS.md | Report it: with native loading it adds a second copy to context |
 
-Native loading differs from a symlink or import in two places: `InstructionsLoaded` hooks do not fire for a natively read AGENTS.md (they do fire through a CLAUDE.md symlink or `@AGENTS.md` import), and directories added with `--add-dir` while `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD` is set load their CLAUDE.md but not their AGENTS.md. Keep the symlink when either matters.
+[Native AGENTS.md loading](https://code.claude.com/docs/en/hooks#instructionsloaded) fires `InstructionsLoaded` on Claude Code v2.1.346 and later. For earlier versions, keep the CLAUDE.md symlink or `@AGENTS.md` import if that hook is required. With `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD` set, [directories added with `--add-dir`](https://code.claude.com/docs/en/memory#where-agents-md-differs-from-claude-md) load their CLAUDE.md. Keep the symlink or import there when those sessions need the directory's AGENTS.md.
 
 Use `ln -s`, not `ln -sf`: `-f` replaces a real CLAUDE.md without warning.
 

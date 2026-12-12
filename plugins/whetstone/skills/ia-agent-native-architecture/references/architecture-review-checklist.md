@@ -12,7 +12,7 @@ When designing an agent-native system, verify these **before implementation**:
 
 ### Tool Design
 - [ ] **Dynamic vs Static:** For external APIs where agent should have full access, use Dynamic Capability Discovery
-- [ ] **CRUD Completeness:** Every entity has create, read, update, AND delete
+- [ ] **CRUD Completeness:** Audit applicable operations and record exclusions using [CRUD completeness](./mcp-tool-design.md#crud-completeness)
 - [ ] **Primitives over Workflows:** Tools expose atomic capabilities; compose workflows in prompts
 - [ ] **API as Validator:** Use `z.string()` inputs when the API validates, not `z.enum()`
 - [ ] **Eval Gate:** 10 Q/A pairs in CI (read-only, multi-hop, closed-data), 9/10 pass threshold. See [mcp-tool-design.md](./mcp-tool-design.md) Evaluation section.
@@ -51,7 +51,7 @@ When designing an agent-native system, verify these **before implementation**:
 - [ ] **Content-Bound Attestation:** use one when the enforcement boundary cannot spawn the agent. See [durability-and-attestation.md](./durability-and-attestation.md) Content-Bound Attestation section for the judge/gate split and content-binding design.
 
 ### Hooks & Governance Automation
-- [ ] **Event Coverage:** All 33 hook events are declarable in agent frontmatter; PreToolUse, PostToolUse, and Stop/SubagentStop are the ones agent-native architectures lean on for tool-execution and completion gating
+- [ ] **Event Coverage:** Configure gates in a source Claude Code loads for the agent's scope and verify the needed events fire. Follow [hook event coverage](./hooks-patterns.md#hook-event-coverage).
 - [ ] **Decision Gates:** PreToolUse hooks enforce tool-level policy (allow/deny/ask/defer) instead of hardcoded checks
 - [ ] **Completion Gating:** SubagentStop hooks block premature completion when verification steps remain
 - [ ] **MCP Matchers:** Regex patterns target tools by server and operation for capability-based security

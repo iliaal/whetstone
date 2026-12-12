@@ -18,9 +18,9 @@ Never rely on tests "cleaning up after themselves." If a previous run errored mi
 
 ## Synchronous adapters hide timing-dependent races
 
-**Wire-latency mechanics:** a test fires two or more parallel requests through a mock/adapter that resolves synchronously (a promise that settles in the same microtask, an in-memory fake with zero latency) and asserts a coalescing/dedup/single-flight guard held. It passes, but only because every call observed the shared in-flight state before any reset ran. Under real wire latency the staggered arrivals miss the window, and the guard spawns N operations instead of one.
+Same-tick requests can hide a coalescing bug that appears when a second caller arrives later while the first operation is still pending. Hold the first result behind a controllable barrier, admit a same-key caller in a later turn, then release the result. Assert that both callers receive the expected outcome from one underlying operation.
 
-Same-tick microtask concurrency is not a proxy for production burst behavior. For dedup/coalescing logic, inject controllable latency (fake timers, deferred resolution staggered across ticks) so a later arrival lands after the reset, and assert the guard holds for arrival-staggered bursts.
+Exercise a post-settlement arrival separately. A single-flight contract permits new work once the previous operation settles. Require reuse or suppression after settlement only when the contract specifies a cache, retention window, or durable idempotency rule.
 
 ## Constructing the object-under-test below the layer that transforms it
 

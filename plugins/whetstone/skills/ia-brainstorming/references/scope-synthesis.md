@@ -1,6 +1,6 @@
 # Pre-write scope synthesis
 
-Read after substantive dialogue or when documenting a Standard/Deep design. Interaction mode and authority come from the skill entry point.
+Read when preparing a durable design after substantive dialogue or when the scope needs an interactive checkpoint. Interaction mode and authority come from the skill entry point.
 
 ### Phase 2.5: Pre-Write Scope Synthesis
 
@@ -24,7 +24,7 @@ Use this as a thinking step. Do not paste it into chat.
 
 Close with: *"Confirm and I'll write the design doc next. Or tell me what to change."*
 
-**Path A vs Path B gate.** Routing depends on TWO signals: (1) did any *blocking* question fire before Phase 2.5? AND (2) what tier did Phase 0 classify? Blocking questions = scope disambiguation, dialogue probes, approach selection menus. Internal classification and pressure-tests do not count.
+**Choose the scope checkpoint.** Apply the skill's decision about whether the brainstorm needs a durable artifact. Use Deep for a design with consequential architectural trade-offs or cross-system dependencies. Use Lightweight for a tightly scoped design with a settled approach and no material unresolved trade-offs. Use Standard for other durable designs. Blocking questions include scope disambiguation, dialogue probes, and approach selection menus. Internal classification and pressure-tests do not count.
 
 - **Path A**: Lightweight tier AND no blocking questions fired → announce-mode. Emit "What we're building" prose only (no other sections, no confirmation question), then proceed to Phase 3 doc-write in the same turn. Lightweight Path A docs are short; post-hoc revision is cheap.
 - **Path B**: Standard/Deep tier OR any blocking question fired → full synthesis with confirmation gate. Two scenarios fire Path B: the user invested answer-time in dialogue, or pre-loaded substantive scope content. Either way, the substance earns a real checkpoint. The tier guard catches pre-loaded Deep brainstorms that would otherwise shortcut via the no-questions branch.
@@ -52,4 +52,4 @@ Above the ceiling means the synthesis is mis-shapen: re-cut at a higher level of
 
 **Explicit headless mode:** compose the synthesis without requesting confirmation. Route inferred items to `## Assumptions` in the Phase 3 doc with validation methods; do not label them user-approved decisions. Stated requirements and non-goals retain their source. Report any decision beyond the caller's delegated authority instead of silently choosing it.
 
-Skip Phase 2.5 entirely when Phase 0.2 detected requirements were already clear and the flow proceeded straight to summary without a Phase 1 dialogue. Path A handles every other Lightweight case.
+Skip scope synthesis when the workflow ends with a summary or proceeds directly to planning. Apply the checkpoint above when writing a durable design.

@@ -28,3 +28,6 @@
 {"prompt": "Write the domain verification handler.", "expect": false, "source": "audit-2026-10-25"}
 {"prompt": "Before handing off the TLS connection, verify the peer certificate.", "expect": false, "source": "audit-2026-10-25"}
 {"prompt": "Verify user identity before handing off an account.", "expect": false, "source": "audit-2026-10-25"}
+{"prompt":"Prove the bug is fixed before we report done","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Check what actually passed before handoff","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Describe the bug fixes in a handoff email","expect":false,"source":"audit-2026-12-12"}

@@ -36,13 +36,9 @@ When invoked:
 2. Review the current state (pipeline config, Dockerfile, monitoring setup, or incident signals)
 3. Recommend or implement improvements with specific file/line references
 
-## DORA Metrics Targets
+## DORA metrics
 
-Track and optimize:
-- **Deployment frequency**: how often code reaches production (target: multiple per day)
-- **Lead time for changes**: commit to production (target: < 1 hour)
-- **Mean time to recovery**: incident to resolution (target: < 30 minutes)
-- **Change failure rate**: deploys causing incidents (target: < 5%)
+Measure change lead time, deployment frequency, failed deployment recovery time, change fail rate, and deployment rework rate per service. Count recovery only for deployments requiring immediate intervention. Set team targets separately. [DORA metrics](https://dora.dev/guides/dora-metrics/)
 
 ## CI/CD Pipeline Design
 
@@ -82,7 +78,7 @@ Two identical environments. Deploy to inactive (green), run smoke tests, switch 
 Route small percentage of traffic to new version, monitor, increase gradually.
 - **Traffic split**: 1% → 5% → 25% → 50% → 100% (adjust based on confidence)
 - **Monitor**: error rates, latency p95/p99, business metrics (conversion, revenue)
-- **Auto-rollback**: if error rate exceeds baseline by >2x or latency by >50%, roll back automatically
+- **Auto-rollback**: use the thresholds and observation windows in the approved rollout runbook. Define missing criteria before enabling rollback.
 - **Best for**: high-traffic services where gradual validation reduces blast radius
 
 ### Rolling Update

@@ -238,6 +238,8 @@ If an isolated commit is awaiting integration, report its SHA and the remaining 
 
 **Branch publication.** Resolve the destination independently of the base-fetch remote. For an existing PR, record its canonical URL and use its head repository and branch, including the fork when applicable. Otherwise use the destination the caller selected. Require one verified effective push URL for the selected remote (`git remote get-url --push --all`) and a full destination branch ref. Require caller authorization for that destination and the exact verified commit before running the push. If publication is outside scope or the destination is unresolved, retain the commit locally, report its SHA and status, and skip the PR body update.
 
+Before pushing, run the applicable project-declared gates on the exact commit to publish, in their required order. Follow the [verification procedure](../skills/ia-verification-before-completion/SKILL.md#procedure) for gate discovery, authorized execution, and target preflight. If a required gate fails or cannot run, retain the commit locally and report the unmet gate.
+
 ```bash
 git push --no-follow-tags --recurse-submodules=no -- "${PUSH_REMOTE:?}" "${COMMITTED_SHA:?}:${PUSH_REF:?}"
 ```
@@ -246,27 +248,29 @@ Set `PUSH_REMOTE` to the verified remote, `COMMITTED_SHA` to the verified commit
 
 If the push fails, stop and report the error verbatim. Skip the PR body update and print every updated row of the health summary as `Committed, not pushed -- <error>`, never as `Updated`. Never force-push or rebase to make it succeed.
 
-**PR body update:**
+**PR documentation update:**
 
-Use the recorded canonical PR URL for the original read, preflight read, and edit. If no PR was recorded before the push, resolve its canonical URL and verify that its head repository and branch match the published destination before proceeding. Create a private temporary directory once and record the printed path for subsequent calls.
+Resolve the canonical PR URL if it was not recorded before the push. Use it for every read and edit. Verify the head repository, branch, and SHA against the published destination and commit. Record the private directory's printed path.
 
 ```bash
 body_dir=$(mktemp -d "${TMPDIR:-/tmp}/doc-release.XXXXXXXX") && printf '%s\n' "$body_dir"
 ```
 
 ```bash
-gh pr view '<pr-url>' --json body --jq .body > '<printed-directory>/original.md'
+gh pr view '<pr-url>' --json url,title,body,headRefName,headRefOid,headRepository,headRepositoryOwner > '<printed-directory>/original.json'
 ```
 
-After the original read succeeds, compose `proposed.md` from `original.md`, changing only the `## Documentation` section. With publication authority, refetch the pinned PR body immediately before writing:
+From the verified original body, compose `proposed.md`, changing only the `## Documentation` section. Keep the original title unless the user requested a title edit. Show the pinned PR, the proposed edit action, and the exact resulting title and body. Obtain explicit approval for that edit separately from the push. No response or an idle continuation leaves the edit pending.
+
+Verify that `proposed.md` still holds the exact approved body. Immediately before editing, refetch and compare the pinned identity, head, title, and body. The body-only command is:
 
 ```bash
-gh pr view '<pr-url>' --json body --jq .body > '<printed-directory>/current.md' &&
-  cmp -s '<printed-directory>/original.md' '<printed-directory>/current.md' &&
+gh pr view '<pr-url>' --json url,title,body,headRefName,headRefOid,headRepository,headRepositoryOwner > '<printed-directory>/current.json' &&
+  cmp -s '<printed-directory>/original.json' '<printed-directory>/current.json' &&
   gh pr edit '<pr-url>' --body-file '<printed-directory>/proposed.md'
 ```
 
-If the body changed, review the drift and recompose from the current body, then repeat the comparison, or leave it unchanged and report the conflict. If the PR is absent, report "No PR found; documentation changes are in the commit." Report lookup, comparison, or edit errors. The comparison narrows the window for overlapping edits, since GitHub handles the read and write as separate requests. Remove the invocation's temporary files when finished.
+For an approved title change, pass `--title` with the exact title as one quoted argument. If title or body drifted, recompose and get fresh approval. If PR identity or head drifted, stop and report it. Re-read the same fields after editing. Report success only if identity, head, title, and body match the approved result. Reconcile stored state before retrying an unverified update. The preflight and edit are separate GitHub requests. If no PR exists, report the documentation commit's SHA. Remove the invocation's temporary files when finished.
 
 **Documentation health summary (final output):**
 

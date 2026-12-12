@@ -10,12 +10,12 @@ argument-hint: "[PR number, branch name, or 'current' for current branch]"
 
 Use the `agent-browser` CLI exclusively.
 
-**Pipeline context:** Only an explicit caller delegation enables non-interactive mode. Use headless mode and accept the caller's frozen base and head, governing plan path, and scoped route/state expectations. Return findings with severity and any human-only checks to the parent. Do not prompt, install tools globally, or fix code outside the delegation.
+**Pipeline context:** Only explicit delegation enables non-interactive mode. Use headless mode and accept the caller's frozen target, governing plan path, scoped route/state expectations, and any existing local build/start authority. Return the bound source identity, run verdict, coverage gaps, and findings with severity. Do not prompt, install tools globally, or fix code outside the delegation.
 
 ## Prerequisites
 
 <requirements>
-- Local application server running in the mode required by the check (development for iteration; production build for final frontend verification)
+- An authorized local server or repository-defined local startup for the required mode
 - agent-browser CLI installed (see [shared-references/agent-browser-cli.md](../shared-references/agent-browser-cli.md))
 - Git repository with changes to test
 </requirements>
@@ -91,11 +91,11 @@ Classify expectations against existing tests per [browser-test-coverage.md](../s
 
 <check_server>
 
-Bind the checkout to the selected target before running any project command. For a different branch or PR, use an authorized isolated checkout and leave the user's working tree in place.
+Bind the checkout to the selected target before running any project command. For a different branch or PR, use an authorized isolated checkout.
 
-For a review target, apply the [review execution preflight](../skills/ia-code-review/references/reviewer-trust-boundary.md#target-controlled-commands) before launching build, preview, start, or associated hooks. Compare the resolved commands against the review base. If comparison, required isolation, or authority is unavailable, use a bound, authorized running server or return PARTIAL.
+Reuse an authorized running server when its checkout, artifacts, backend, and required mode can be verified below. If no usable server is running, identify the repository's documented startup for this target. For a review target, apply the [review execution preflight](../skills/ia-code-review/references/reviewer-trust-boundary.md#target-controlled-commands) before any build, start, preview, or associated hooks. Compare the resolved commands against the review base.
 
-For final verification of a frontend with a build step, use an approved running server with proven fresh production assets or create a fresh production build with the repository's documented command after preflight. Serve it with the documented local preview/start command. Development-server runs remain valid during iteration. Record the build mode and commands. If the production build cannot be verified locally, return PARTIAL for final verification.
+After preflight, run the documented local startup when authorized. Use the local development command for iteration, the normal local startup when there is no frontend build step, or the documented fresh production build and local preview/start for final frontend verification. Verify the effective launch configuration and backend first. Require specific authority for migrations, seeding, shared-service writes, or replacing a running service. Record the mode and commands. Clean up only servers this invocation started, unless the caller requests handoff.
 
 Before the first navigation, inspect the serving process's command and working directory. Verify that checkout's SHA and scoped working-tree changes against the target. For generated assets, establish the running build's source identity through build metadata or a fresh scoped build and restart. Record the serving process, evidence, and base URL. Also record the data backend the server uses (dev proxy target, API base URL, session origin). Perform creation, editing, or deletion against a shared or production backend only with explicit approval for the specific action. Otherwise mark the interaction unverified.
 
@@ -108,16 +108,7 @@ agent-browser --session "[session-id]" open "[verified-base-url]"
 agent-browser --session "[session-id]" snapshot -i
 ```
 
-If server is not running, inform user:
-```markdown
-**Server not running**
-
-Start the application with the repository's documented local command for the required mode:
-- Final frontend verification with a build step: build, then preview/start the production build.
-- Iteration or an application without a frontend build step: use the documented local server command.
-
-Then run `/ia-test-browser` again.
-```
+If startup is blocked or fails, report PARTIAL with the missing permission, isolation, command, or runtime evidence and the exact local setup needed. In interactive mode, request missing startup authority when it would unblock the check. In delegated mode, return the blocker to the parent. Development-only evidence is partial for a required production-build check.
 
 </check_server>
 
@@ -136,19 +127,15 @@ Record the emitted absolute path as `[capture-dir]` and substitute it literally 
 
 For each selected route, rendering host, and state, use agent-browser CLI commands. Give distinct placements distinct capture IDs even on the same route.
 
-Collect preflight console/page errors before clearing them. Label preflight evidence with the current page's route ID, dimensions, `preflight` state, and iteration. Clear the buffers before each route navigation, then collect them after navigation and each critical interaction. Use the same capture identity for the matching console and page-error files. If the installed CLI lacks these commands or collection fails, mark the corresponding log check unverified rather than report zero errors.
+For each navigation or critical interaction, follow the [console and page-error evidence procedure](../shared-references/agent-browser-cli.md#console-and-page-error-evidence). Take the before snapshot just before the step and the after snapshot once its outcome is observed. Preserve preflight and between-step events and use the step's capture identity for its own evidence.
 
 Before each observed navigation or interaction, retain preceding evidence and clear the request log. Match requests initiated by and required for this state by URL, method, and start time or request ID. Mark evidence unverified if clearing fails or earlier in-flight requests cannot be excluded.
 
 **Step 1: Navigate and capture snapshot**
 ```bash
-agent-browser --session "[session-id]" console --clear
-agent-browser --session "[session-id]" errors --clear
 agent-browser --session "[session-id]" network requests --clear
 agent-browser --session "[session-id]" open "[verified-base-url]/[route]"
 agent-browser --session "[session-id]" snapshot -i
-agent-browser --session "[session-id]" console --json > "[capture-dir]/[route-id]-[width]x[height]-navigation-[iteration]-console.json"
-agent-browser --session "[session-id]" errors > "[capture-dir]/[route-id]-[width]x[height]-navigation-[iteration]-errors.txt"
 ```
 
 **Step 2: For headed mode (visual debugging)**
@@ -178,8 +165,6 @@ agent-browser --session "[session-id]" click @e1  # Use ref from snapshot
 agent-browser --session "[session-id]" wait "[expected-result-selector]"
 agent-browser --session "[session-id]" get text "[result-selector]"
 agent-browser --session "[session-id]" snapshot -i
-agent-browser --session "[session-id]" console --json > "[capture-dir]/[route-id]-[width]x[height]-[state-id]-[iteration]-console.json"
-agent-browser --session "[session-id]" errors > "[capture-dir]/[route-id]-[width]x[height]-[state-id]-[iteration]-errors.txt"
 ```
 
 Inspect collected messages and page errors; a screenshot with no visible error is not console evidence. Retain error severity, text, and the route/action that produced it. Report relevant runtime errors as findings even when the page looks normal.

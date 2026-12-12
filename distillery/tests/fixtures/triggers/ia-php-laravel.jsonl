@@ -43,3 +43,7 @@
 {"prompt": "Optimize UuidFactory.php:41,47 in a standalone FastUuid library.", "expect": false, "source": "audit-2026-10-25"}
 {"prompt": "Write a unit test for lib/UuidFactory.php in this standalone PHP library.", "expect": false, "source": "audit-2026-10-25"}
 {"prompt": "Review PHP service configuration for the native extension build.", "expect": false, "source": "audit-2026-10-25"}
+{"prompt":"Add authorization to the FormRequest authorize() method","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Review the policy in app/Policies/InvoicePolicy.php","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"用Laravel写控制器","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Check the fixtures in app/Policies/InvoicePolicy.phpt","expect":false,"source":"audit-2026-12-12"}

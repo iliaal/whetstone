@@ -35,7 +35,7 @@ Use when applicable, with no explanatory comments for these in generated code:
 
 ## Routing
 
-- Scoped route model binding to prevent cross-tenant access: `Route::scopeBindings()->group(fn() => ...)`
+- Use `Route::scopeBindings()` to resolve a child through its bound parent. Apply a policy that checks the caller's access to the parent and permission for the action. Test an allowed pair and a valid parent-child pair outside the caller's tenant.
 - `Route::model('conversation', AiConversation::class)` for custom binding resolution
 - API resource routes: `Route::apiResource('posts', PostController::class)` gives index/store/show/update/destroy without create/edit
 - **`Route::apiResource()` registers all five actions whether or not the controller implements them.** A missing `show()` makes `GET /posts/{post}` a 500, not a 404. Restrict with `->only()`/`->except()` and check `php artisan route:list --path=posts` against the controller's methods.

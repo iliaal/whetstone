@@ -95,12 +95,12 @@ Stacks (HCP; check current release status): orchestrates multiple configs as a s
 - Remote backend with locking: S3 with `use_lockfile = true` (1.10+), Azure Blob, GCS, or Terraform Cloud. Never local state for shared infrastructure. DynamoDB-based S3 locking (`dynamodb_table`) is deprecated and slated for removal; prefer `use_lockfile`. Both may be set at once while migrating an existing table off.
 - OpenTofu-only: `terraform { encryption { key_provider "pbkdf2" "k" {...}  method "aes_gcm" "m" { keys = key_provider.pbkdf2.k }  state { method = method.aes_gcm.m }  plan { method = method.aes_gcm.m } } }` encrypts state and plan files client-side (or via `TF_ENCRYPTION`). Roll out with a `fallback { method = method.unencrypted.x }` so existing plaintext state still loads, and never rename a key provider or method without a `fallback` block. OpenTofu also accepts `var.*`/`local.*` in `backend {}` arguments and in module `source`/`version` (resolved at `init`; no state or provider-function references); the same HCL is a hard error in Terraform ("A backend block cannot refer to named values").
 - Encrypt state at rest. Never commit `.tfstate`, `.terraform/`, or `*.tfplan`. Always commit `.terraform.lock.hcl`.
-- `sensitive = true` redacts CLI output (plan, apply, `terraform output`) only; the value is still stored in plaintext state. Keep secrets out of state in this order: provider-managed secrets (for example `manage_master_user_password = true`), then an `ephemeral` resource (1.10+) feeding a write-only `*_wo` argument (1.11+). Write-only values never enter plan or state, so changing one produces no diff: increment its `*_wo_version` companion argument (a provider convention, not enforced by core) to push a rotation.
+- `sensitive = true` masks values in normal plan and apply displays and the all-outputs listing. A named `terraform output` or `-raw`/`-json` can print the value. State and saved plans retain sensitive values. Restrict access to those artifacts and unredacted output. Prefer provider-managed secrets, then an `ephemeral` resource (1.10+) feeding a write-only `*_wo` argument (1.11+). Write-only values stay out of plan and state. To rotate, increment the companion `*_wo_version` when the provider supports it.
 - `default_tags` on provider for consistent resource tagging.
 - Encryption at rest on all storage. Private networking by default; public access is opt-in.
 - Least-privilege security groups. No `0.0.0.0/0` ingress without explicit justification.
 - Never hardcode credentials; use assume_role, OIDC, or secrets managers.
-- Pre-commit: auto-format first (`terraform fmt -recursive` rewrites files), then verify (`terraform validate && tflint && trivy config .`)
+- Pre-commit: auto-format first (`terraform fmt -recursive` rewrites files), then follow [Verify](#verify).
 - Use `moved` blocks with `from` and `to` addresses for refactoring resource names/modules without destroy-recreate. Retain historical moves for downstream upgrades; remove only after every affected state has migrated, or as an explicitly breaking module release.
 
 
@@ -133,10 +133,12 @@ This forces Terraform to destroy subnets before CIDR associations, which prevent
 Run before declaring done:
 
 ```bash
-terraform fmt -check && terraform validate && tflint && trivy config .
+terraform fmt -check && terraform validate && tflint
 ```
 
-All commands must pass with zero errors. Inspect providers, data sources, provisioners, and external commands before selecting test files. Include safe plan tests and fully mocked apply tests in completion checks. Keep real-service or infrastructure tests behind the task's authorization and cost boundary. Pass the root-relative test filename, such as `terraform test -filter=tests/vpc_unit_test.tftest.hcl`, and verify that the intended file completed at least one run; an exit code alone can accept an unknown filter with no tests selected. Use the checked selection recipe in [native-test-patterns.md](./references/native-test-patterns.md).
+For a blocking Trivy configuration scan, run `trivy config --exit-code 1 --severity "${blocking_severities:?Set the blocking severities}" .` with the project's comma-separated severity list. Verify the actual command fails on an in-scope finding and passes on a clean control. Trivy reports findings with exit status zero by default. [Trivy exit codes](https://trivy.dev/docs/latest/configuration/others/#exit-code)
+
+Project checks must pass on the candidate. Inspect providers, data sources, provisioners, and external commands before selecting test files. Include safe plan tests and fully mocked apply tests in completion checks. Keep real-service or infrastructure tests behind the task's authorization and cost boundary. Pass the root-relative test filename, such as `terraform test -filter=tests/vpc_unit_test.tftest.hcl`, and verify that the intended file completed at least one run; an exit code alone can accept an unknown filter with no tests selected. Use the checked selection recipe in [native-test-patterns.md](./references/native-test-patterns.md).
 
 ## Task-specific references
 

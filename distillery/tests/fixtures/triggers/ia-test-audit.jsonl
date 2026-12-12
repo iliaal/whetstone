@@ -62,3 +62,6 @@
 {"prompt": "add a lint step to the ci gate", "expect": false, "added_in": "4.6.1", "source": "audit-2026-09-26"}
 {"prompt": "the saml assertion signature check is weak", "expect": false, "added_in": "4.6.1", "source": "audit-2026-09-26"}
 {"prompt": "weak password assertions in the login form validator", "expect": false, "added_in": "4.6.1", "source": "audit-2026-09-26"}
+{"prompt":"Audit whether this suite actually catches regressions","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Evaluate the quality of the newly generated tests","expect":true,"source":"audit-2026-12-12"}
+{"prompt":"Check whether the suite finishes within the build timeout","expect":false,"source":"audit-2026-12-12"}

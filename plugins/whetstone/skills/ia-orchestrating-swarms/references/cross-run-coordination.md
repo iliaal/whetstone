@@ -8,14 +8,14 @@
 
 ## TTL lease file
 
-**Serialize a shared resource with a TTL lease file, not a coordination daemon.** When the participants are one-shot subprocesses and short-lived subagents rather than pollers, a message bus is a daemon where a lock is needed; the real concurrency is session-against-session on one checkout or one test database. Four design points decide whether the lease works:
+For short-lived subprocesses coordinating access to one checkout or test database, keep a lease file across invocations. Serialize updates to the file with a lock. Record the session ID and expiry, then publish updates with an atomic rename. Use the acquiring shell's PID for diagnosis only, since that shell can exit while its workers still hold the resource.
 
-- A file-lock cannot express the lifetime. A round spans many separate invocations, so lock only the read-modify-write of a lease *file* stamped with the session id, and write it by rename from a temp file so a reader never sees a torn lease.
-- Process liveness is not a staleness signal. The acquiring shell exits immediately, so keying staleness on the recorded pid reads every live lease as breakable; expiry is TTL plus explicit release, and the pid is diagnostic only.
-- Expiry outranks ownership. Check the TTL *before* holder equality, or a session's own expired lease reports as held-by-me, the exact false confidence the lease exists to remove.
-- Size the TTL above the work's realistic maximum and renew it while the work is alive. A TTL set exactly equal to the expected duration has no margin: the one run that overshoots frees the lease under itself and admits a second concurrent holder.
+Renew while work is active. Check expiry before holder equality and mark an expired claim stale. A paused holder can still resume, including partway through a mutation. Before takeover, require one of these controls:
 
-Scope it honestly: the lease is advisory for the work. It removes one destructive collision and serializes one resource; it does not stop an agent that never asks.
+- **Resource-level fencing.** Advance a monotonic ownership token and have the resource reject writes from earlier tokens. Enforce the token through the mutation or commit, including in-flight writes. Checking only the lease file before starting a command leaves a race.
+- **Verified quiescence.** Confirm that the previous holder and any delegated or detached writers have stopped, and that pending writes have settled. Follow [worker recovery](./resilience-patterns.md#recovery-strategy) before reassigning work.
+
+When neither control is available, keep the stale claim unresolved and use an independent resource for work that can continue.
 
 ## Deterministic right-of-way without a lock
 
