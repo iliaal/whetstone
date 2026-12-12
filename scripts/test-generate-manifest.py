@@ -61,6 +61,46 @@ class TriggerHistoryTests(unittest.TestCase):
             {"content_stale": False, "pattern_stale": pattern_stale, "model_stale": False},
         )
 
+    def test_index_preserves_first_single_quote_and_multiline_assignments(self):
+        for name in ("ia-overlap", "ia-double-only", "ia-never", "ia-weird]"):
+            skill = self.skills / name
+            skill.mkdir()
+            (skill / "SKILL.md").write_text("# Example\n", encoding="utf-8")
+        self.plugin.write_text('{"version": "1.0.0"}', encoding="utf-8")
+        self.patterns.write_text(
+            'SKILL_PATTERNS[ia-example]="double first"\n'
+            "SKILL_PATTERNS[ia-example]='outer\n"
+            'SKILL_PATTERNS[ia-overlap]="inside the multiline value"\n'
+            "tail'\n"
+            "SKILL_PATTERNS[ia-example]='single second'\n"
+            'SKILL_NEGATIVE[ia-example]="double negative"\n'
+            "SKILL_NEGATIVE[ia-example]=' single  negative '\n"
+            "SKILL_NEGATIVE[ia-example]='negative second'\n"
+            'SKILL_PATTERNS[ia-double-only]="double one"\n'
+            'SKILL_PATTERNS[ia-double-only]="double two"\n'
+            "SKILL_NEGATIVE[ia-never]='no positive'\n"
+            "SKILL_PATTERNS[ia-weird]]='bracket key'\n",
+            encoding="utf-8",
+        )
+
+        hashes = {
+            name: entry.get("pattern_hash")
+            for name, entry in MANIFEST.generate()["skills"].items()
+        }
+        expected = {
+            "ia-example": 'outer\nSKILL_PATTERNS[ia-overlap]="inside the multiline value"\ntail'
+                          "\x00! single  negative ",
+            "ia-overlap": "inside the multiline value",
+            "ia-double-only": "double one",
+            "ia-never": None,
+            "ia-weird]": "bracket key",
+        }
+        self.assertEqual(
+            hashes,
+            {name: hashlib.sha256(value.encode()).hexdigest() if value else None
+             for name, value in expected.items()},
+        )
+
     def test_bundle_hashes_preserve_git_inventory_and_refresh_between_calls(self):
         self.plugin.write_text('{"version": "1.0.0"}', encoding="utf-8")
         (self.root / ".gitignore").write_text("*.ignored\n", encoding="utf-8")
