@@ -24,11 +24,13 @@ export function convertClaudeToCodex(
   const commandSkills: CodexGeneratedSkill[] = []
   const invocableCommands = plugin.commands.filter((command) => !command.disableModelInvocation)
   const promptNameList = invocableCommands.map((command) => uniqueName(normalizeName(command.name), promptNames))
-  // A slash reference resolves to the first prompt of that command name. Any other slash word
-  // (a URL route such as `/users`, a command dropped above) has no prompt to point at.
+  // A slash reference resolves by the command's own name, not its normalized prompt name, so
+  // /foo:bar and /foo-bar each reach their own prompt (foo-bar and foo-bar-2 when foo:bar comes
+  // first) and a dropped foo:bar is left alone. Any other slash word (a URL route such as
+  // `/users`) has no prompt.
   const commandPrompts = new Map<string, string>()
   invocableCommands.forEach((command, index) => {
-    const commandName = normalizeName(command.name)
+    const commandName = command.name
     if (!commandPrompts.has(commandName)) commandPrompts.set(commandName, promptNameList[index])
   })
   const prompts = invocableCommands.map((command, index) => {
@@ -126,7 +128,7 @@ function transformContentForCodex(body: string, commandPrompts: Map<string, stri
   result = result.replace(slashCommandPattern, (match, commandName: string) => {
     if (commandName.includes('/')) return match
     if (['dev', 'tmp', 'etc', 'usr', 'var', 'bin', 'home'].includes(commandName)) return match
-    const promptName = commandPrompts.get(normalizeName(commandName))
+    const promptName = commandPrompts.get(commandName)
     return promptName === undefined ? match : `/prompts:${promptName}`
   })
 

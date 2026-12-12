@@ -110,3 +110,18 @@ test("Codex points a slash command at that command's own prompt when names colli
     expect(body).toContain("Run /prompts:a then /prompts:a-2-2.")
   }
 })
+
+test("Codex resolves a slash command by its own name when normalized names collide", () => {
+  for (const known of [commands("foo:bar", "foo-bar"), commands("foo-bar", "foo:bar")]) {
+    const plugin: ClaudePlugin = { root: "/unused", manifest: { name: "demo", version: "1.0.0" }, skills: [], agents: [], commands: known }
+    const byCommand = new Map(convertClaudeToCodex(plugin, options).prompts.map((prompt, i) => [known[i].name, prompt.name]))
+    expect([...byCommand.values()].sort()).toEqual(["foo-bar", "foo-bar-2"])
+    for (const body of convertedBodies("Run /foo:bar then /foo-bar.", known)) {
+      expect(body).toContain(`Run /prompts:${byCommand.get("foo:bar")} then /prompts:${byCommand.get("foo-bar")}.`)
+    }
+  }
+  const dropped = [{ name: "foo:bar", disableModelInvocation: true, body: "Stub.", sourcePath: "/unused/foo-bar.md" }, ...commands("foo-bar")]
+  for (const body of convertedBodies("Run /foo:bar then /foo-bar.", dropped)) {
+    expect(body).toContain("Run /foo:bar then /prompts:foo-bar.")
+  }
+})
