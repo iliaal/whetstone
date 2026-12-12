@@ -8,8 +8,9 @@ path on a trailing segment boundary (a report rooted below the working directory
 For records without a path, try qualified modules and then unique bounded names or
 stems. Colliding short names are reported separately.
 
-Exit status 2 means known incomplete input: an unreadable report, or a --test-files
-glob that matched no file. Output is still printed when a glob is unmatched.
+Exit status 2 means known incomplete input: an unreadable report, an XML report
+without a JUnit testsuite or testsuites root, or a --test-files glob that matched
+no file. Output is still printed when a glob is unmatched.
 """
 
 from __future__ import annotations
@@ -94,6 +95,15 @@ def collection_evidence(
         basenames[normalise(path.name)].add(name)
         stems[normalise(path.stem)].add(name)
 
+    # Every trailing run of segments of every path key, so a report path rooted
+    # below the working directory is one lookup instead of a scan of all keys.
+    tails: dict[str, set[str]] = defaultdict(set)
+    for key, names in paths.items():
+        index = key.find("/")
+        while index >= 0:
+            tails[key[index + 1:]].update(names)
+            index = key.find("/", index + 1)
+
     short_patterns = [
         [(bounded(key), matches) for key, matches in aliases.items()]
         for aliases in (basenames, stems)
@@ -106,8 +116,7 @@ def collection_evidence(
             matches = paths.get(explicit, set())
             rootdir_relative = "/" in explicit and not re.match(r"^(?:[A-Za-z]:)?/", explicit)
             if not matches and rootdir_relative:
-                tail = "/" + explicit
-                matches = {name for key, names in paths.items() if key.endswith(tail) for name in names}
+                matches = tails.get(explicit, set())
         else:
             short_labels = tuple(map(normalise, labels))
             matches = (
@@ -161,6 +170,13 @@ def main() -> int:
             root = ET.parse(report).getroot()
         except (OSError, ET.ParseError) as error:
             print(f"junit_census: cannot read {report}: {error}; audit input is incomplete", file=sys.stderr)
+            return 2
+        if root.tag not in {"testsuite", "testsuites"}:
+            print(
+                f"junit_census: {report}: expected a JUnit testsuite or testsuites root, "
+                f"got {root.tag!r}; audit input is incomplete",
+                file=sys.stderr,
+            )
             return 2
         for suite in root.iter("testsuite"):
             mentioned.add((suite.get("file", ""), (suite.get("name", ""),)))

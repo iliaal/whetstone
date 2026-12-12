@@ -1,6 +1,7 @@
 """Tests for distiller.py"""
 
 import json
+import stat
 import subprocess
 import sys
 import tempfile
@@ -518,6 +519,39 @@ class TestAnalyzeOutcomes:
         bad_outcome = [o for o in result["outcomes"] if o["project"] == "bad"][0]
         assert bad_outcome["delta"] == expected_delta
 
+    @pytest.mark.parametrize("legacy", [False, True])
+    def test_staleness_rules_are_scoped_to_each_skill(self, legacy):
+        manifest = {
+            "skills": {
+                "skill-a": {"content_changed": "2.0.0", "pattern_changed": "4.0.0"},
+                "skill-b": {"content_changed": "3.0.0"},
+            },
+        }
+        if legacy:
+            manifest["model_baseline_prefix"] = "model-next"
+        else:
+            manifest["model_baseline_prefixes"] = ["model-first", "model-next"]
+        distiller.MANIFEST_PATH.write_text(json.dumps(manifest))
+        rows = [
+            dict(_make_example("positive", "active", "2.5.0"), model_id="model-next-v2"),
+            dict(_make_example("negative", "active", "3.5.0"), model_id="retired-v1"),
+            _make_example("ambiguous", "active", "3.5.0"),
+        ]
+        for skill in ("skill-a", "skill-b", "unlisted"):
+            _write_session_examples(self.eval_dir, skill, rows)
+
+        default = distiller.analyze_outcomes(min_examples=1)
+        assert default["stale_filtered"] == 3
+        assert {row["skill"]: (row["positive"], row["negative"], row["ambiguous"])
+                for row in default["global_summary"]} == {
+            "skill-a": (1, 0, 1),
+            "skill-b": (0, 0, 1),
+            "unlisted": (1, 1, 1),
+        }
+        all_rows = distiller.analyze_outcomes(min_examples=1, include_stale=True)
+        assert all_rows["stale_filtered"] == 0
+        assert [row["total"] for row in all_rows["global_summary"]] == [3, 3, 3]
+
     def test_pre_rename_project_excluded_by_default(self):
         # Sessions on the pre-rename project path should be filtered out unless
         # include_stale=True is passed. Mirrors the harvest_sessions filter.
@@ -563,14 +597,14 @@ class TestPercentile:
         assert distiller._percentile([1, 2, 3, 4, 5], 95) == 4.8
 
 
-class TestComputeBudgetMetrics:
+class TestComputeBudgetStrata:
     def test_aggregates_turns_and_variety(self):
         sessions = [
             {"assistant_turns": 5, "tools_used": ["Read", "Edit", "Bash"]},
             {"assistant_turns": 7, "tools_used": ["Read", "Bash"]},
             {"assistant_turns": 3, "tools_used": ["Read"]},
         ]
-        m = distiller._compute_budget_metrics(sessions)
+        m = distiller._compute_budget_strata(iter(sessions))[""]
         assert m["sample_size"] == 3
         assert m["assistant_turns"]["mean"] == 5.0
         assert m["tool_variety"]["mean"] == 2.0
@@ -580,32 +614,32 @@ class TestComputeBudgetMetrics:
             {"assistant_turns": 4, "tools_used": "['Read', 'Edit']"},
             {"assistant_turns": 4, "tools_used": "['Read']"},
         ]
-        m = distiller._compute_budget_metrics(sessions)
+        m = distiller._compute_budget_strata(iter(sessions))[""]
         assert m["tool_variety"]["mean"] == 1.5
 
     def test_missing_tools_field_handled(self):
         sessions = [{"assistant_turns": 5}, {"assistant_turns": 7, "tools_used": ["Read"]}]
-        m = distiller._compute_budget_metrics(sessions)
+        m = distiller._compute_budget_strata(iter(sessions))[""]
         assert m is not None
         assert m["sample_size"] == 2
         assert m["tool_variety"]["mean"] == 1.0  # only the one that had tools
 
-    def test_empty_returns_none(self):
-        assert distiller._compute_budget_metrics([]) is None
+    def test_empty_has_no_strata(self):
+        assert distiller._compute_budget_strata(iter(())) == {}
 
     def test_invalid_turn_count_skipped(self):
         sessions = [
             {"assistant_turns": "not-a-number", "tools_used": ["Read"]},
             {"assistant_turns": 5, "tools_used": ["Read"]},
         ]
-        m = distiller._compute_budget_metrics(sessions)
+        m = distiller._compute_budget_strata(iter(sessions))[""]
         assert m["sample_size"] == 1
         assert m["assistant_turns"]["mean"] == 5.0
 
     def test_record_count_rows_not_approximated(self):
         # Rows harvested before assistant_turns existed only carry turn_count,
         # a transcript-record count; they must not stand in for the new metric.
-        assert distiller._compute_budget_metrics([{"turn_count": 40, "tools_used": ["Read"]}]) is None
+        assert distiller._compute_budget_strata(iter([{"turn_count": 40, "tools_used": ["Read"]}])) == {}
 
 
 class TestAssistantTurns:
@@ -638,7 +672,7 @@ class TestAssistantTurns:
 
     def test_records_sharing_a_message_id_count_once(self, tmp_path):
         p = self._subagent_file(tmp_path, self._records(), meta={"agentType": "opus-high", "description": "x"})
-        ex = distiller._build_eval_example(distiller._parse_session(p))
+        ex = distiller._build_eval_example(distiller._parse_session(p, is_subagent=True))
         assert ex["turn_count"] == 6
         assert ex["assistant_turns"] == 2
         assert ex["tool_call_count"] == 2
@@ -649,7 +683,7 @@ class TestAssistantTurns:
         p = self._subagent_file(tmp_path, self._records(second_id=None) + [
             self._block(None, {"type": "text", "text": "Also this."}),
         ])
-        ex = distiller._build_eval_example(distiller._parse_session(p))
+        ex = distiller._build_eval_example(distiller._parse_session(p, is_subagent=True))
         assert ex["assistant_turns"] == 3
         assert ex["agent_type"] is None  # no meta.json beside the transcript
 
@@ -744,6 +778,43 @@ class TestRecordCheckBudget:
         assert stratum["sample_size"] == 20
         assert stratum["assistant_turns"]["mean"] == 6.0
         assert distiller.check_budget("foo")["status"] == "ok"
+
+    def test_budget_reads_mixed_history_without_changing_strata(self, capsys):
+        rows = [
+            self._row(4, agent=None),
+            self._row(8, ("Read", "Edit"), agent=None),
+            dict(self._row("6", agent="quick"), tools_used="['Read', 'Bash']"),
+            dict(self._row(100), content_stale="TrUe"),
+            dict(self._row(101), pattern_stale=True),
+            dict(self._row(102), model_stale=True),
+            dict(self._row(103), skill_version="0.9.0"),
+            dict(self._row(104), model_id="old-model"),
+            {"turn_count": 999, "tools_used": ["Read"], "agent_type": "old"},
+            self._row(True, agent="old"),
+        ]
+        self._write_sessions("foo", rows)
+        with (self.eval_dir / "foo" / "sessions.jsonl").open("a") as stream:
+            stream.write("\nnot json\n")
+        assert distiller.record_budget("foo", min_samples=1) == 0
+        baseline = json.loads((self.eval_dir / "foo" / "budget.json").read_text())
+        assert baseline["strata"] == {
+            "": {"sample_size": 2, "assistant_turns": {"mean": 6.0, "p50": 6.0, "p95": 7.8},
+                 "tool_variety": {"mean": 1.5, "p50": 1.5, "p95": 1.95}},
+            "quick": self._stratum(6.0, variety=2.0, n=1),
+        }
+        capsys.readouterr()
+        assert distiller.check_budget_cli("foo", min_samples=1) == 0
+        (result,) = json.loads(capsys.readouterr().out)["skills"]
+        assert [(s["agent_type"], s["current_sample_size"], s["status"])
+                for s in result["strata"]] == [("", 2, "ok"), ("quick", 1, "ok")]
+
+    def test_record_distinguishes_missing_samples_from_no_fresh_rows(self, capsys):
+        self._write_sessions("foo", [{"turn_count": 9, "skill_version": "1.0.0"}])
+        assert distiller.record_budget("foo") == 1
+        assert "Could not compute metrics" in capsys.readouterr().err
+        self._write_sessions("foo", [dict(self._row(6), skill_version="0.9.0")])
+        assert distiller.record_budget("foo") == 1
+        assert "No fresh sessions" in capsys.readouterr().err
 
     def test_record_no_sessions_exits_nonzero(self):
         assert distiller.record_budget("nope") != 0
@@ -2025,7 +2096,7 @@ class TestInjectionVerdictParser:
     def test_invalid_verdict_value_rejected(self):
         assert distiller._parse_injection_verdict('{"verdict":"banana","confidence":5}') is None
 
-    def test_empty_returns_none(self):
+    def test_empty_has_no_strata(self):
         assert distiller._parse_injection_verdict("") is None
 
 
@@ -2095,6 +2166,42 @@ class TestMalformedSessionText:
         assert parsed["session_id"] == "valid-session"
         assert [turn["content_text"] for turn in parsed["turns"]] == ["There is a missing label"]
         assert [turn["typed_text"] for turn in parsed["turns"]] == ["There is a missing label"]
+
+
+def test_harvest_tool_calls_keep_diagnostics_without_input_previews(tmp_path, monkeypatch):
+    projects = tmp_path / "projects"
+    project = projects / "sample"
+    project.mkdir(parents=True)
+    path = project / "tools.jsonl"
+    source = "    item = inventory.lookup()\n" * 150
+    tool_input = {"file_path": "report.py", "content": source}
+    calls = [
+        {"type": "tool_use", "name": "Write", "input": tool_input},
+        {"type": "tool_use", "name": "Read", "input": {"file_path": "report.py"}},
+    ]
+    records = [
+        {"type": "user", "message": {"role": "user", "content": "Review inventory"}},
+        {"type": "assistant", "message": {"role": "assistant", "content": calls * 3}},
+        {"type": "user", "message": {"role": "user", "content": "The report looks good"}},
+    ]
+    path.write_text("".join(json.dumps(record) + "\n" for record in records))
+    monkeypatch.setattr(distiller, "CLAUDE_PROJECTS_DIR", projects)
+    monkeypatch.setattr(distiller, "EVAL_DATA_DIR", tmp_path / "output")
+    monkeypatch.setattr(distiller, "MANIFEST_PATH", tmp_path / "missing.json")
+    dumps = json.dumps
+
+    def without_preview(value, *args, **kwargs):
+        assert value != tool_input, "the full Write payload is not part of the harvest output"
+        return dumps(value, *args, **kwargs)
+
+    monkeypatch.setattr(json, "dumps", without_preview)
+    summary = distiller.harvest_sessions()
+    example = json.loads(Path(summary["skills"]["_unattributed"]["path"]).read_text())
+    assert example["tools_used"] == ["Read", "Write"]
+    assert example["tool_call_count"] == 6
+    read_group = next(group for group in example["repeated_calls"]["groups"] if group["tool"] == "Read")
+    assert (read_group["key"], read_group["count"]) == ("report.py", 3)
+    assert example["agent_output"] == ""
 
 
 class TestClassifySignal:
@@ -2401,6 +2508,46 @@ class TestAnalyzeMisfiresAttribution:
         co = {c["skill"]: c["count"] for c in x["top_co_injected"]}
         assert co == {"skill-y": 1, "skill-z": 1}
 
+    def test_reuses_only_short_prompts_across_owner_skills(self):
+        skills = distiller.PLUGIN_DIR / "skills"
+        for owner, description in (("skill-x", "Python database"), ("skill-y", "Browser layout")):
+            skill_dir = skills / owner
+            skill_dir.mkdir()
+            (skill_dir / "SKILL.md").write_text(f"---\ndescription: {description}\n---\n")
+        short = "Review the PYTHON database change"
+        long = "Browser layout " + ("ordinary text " * 45)
+        injected = _inj("skill-x", "skill-y")
+        rows = [
+            dict(_make_injected_example("positive", injected), task_input=short),
+            dict(_make_injected_example("negative", injected), task_input=long),
+        ]
+        for owner in ("skill-x", "skill-y"):
+            _write_session_examples(self.eval_dir, owner, rows)
+
+        with mock.patch.object(distiller, "_task_keywords", wraps=distiller._task_keywords) as tokenize:
+            report = distiller.analyze_misfires(min_examples=1, include_stale=True)
+            assert tokenize.call_args_list == [mock.call(short), mock.call(long), mock.call(long)]
+            assert distiller.analyze_misfires(min_examples=1, include_stale=True) == report
+            assert tokenize.call_args_list.count(mock.call(short)) == 2
+
+        by_skill = {row["skill"]: row for row in report["misfires"]}
+        assert by_skill["skill-x"]["relevant"] == by_skill["skill-y"]["relevant"] == 1
+        assert by_skill["skill-x"]["irrelevant_samples"] == [long[:150]]
+        assert by_skill["skill-y"]["irrelevant_samples"] == [short]
+
+    def test_does_not_cache_prompts_with_no_other_owner(self):
+        skill_dir = distiller.PLUGIN_DIR / "skills" / "skill-x"
+        skill_dir.mkdir()
+        (skill_dir / "SKILL.md").write_text("---\ndescription: Python database\n---\n")
+        task = "Compare Python database migrations"
+        row = dict(_make_injected_example("positive", _inj("skill-x")), task_input=task)
+        _write_session_examples(self.eval_dir, "skill-x", [row, row])
+
+        with mock.patch.object(distiller, "_task_keywords", wraps=distiller._task_keywords) as tokenize:
+            report = distiller.analyze_misfires(min_examples=1, include_stale=True)
+        assert tokenize.call_args_list == [mock.call(task), mock.call(task)]
+        assert report["misfires"][0]["relevant"] == 2
+
     def test_staleness_keyed_to_owner_directory(self):
         # CR-001 side effect: pattern-staleness is keyed to the directory skill.
         # A record filtered as stale in skill-x's dir must not leak a count to
@@ -2474,6 +2621,146 @@ class TestHarvestSessions:
         # Per-skill file landed where expected.
         assert Path(result["skills"]["skill-x"]["path"]).exists()
         assert (self.eval_dir / "skill-x" / "sessions.jsonl").exists()
+
+    def test_interrupted_harvest_preserves_existing_snapshot(self, monkeypatch):
+        for number in (1, 2):
+            _write_subagent_session(
+                self.projects, "project", f"session-{number}", f"agent-{number}", ["skill-x"],
+                task=f"render invoice {number}", model="claude-opus-4-8",
+            )
+        directory = self.eval_dir / "skill-x"
+        directory.mkdir(parents=True)
+        snapshot = directory / "sessions.jsonl"
+        previous = b'{"session_id":"previous","signal":"positive"}\n'
+        snapshot.write_bytes(previous)
+        original_dumps = json.dumps
+        seen = 0
+
+        def interrupt_after_first_row(row, *args, **kwargs):
+            nonlocal seen
+            if isinstance(row, dict) and "task_input" in row and "agent_output" in row:
+                seen += 1
+                if seen == 2:
+                    # Readers must still see the complete previous report here.
+                    assert snapshot.read_bytes() == previous
+                    raise KeyboardInterrupt
+            return original_dumps(row, *args, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(distiller.json, "dumps", interrupt_after_first_row)
+            with pytest.raises(KeyboardInterrupt):
+                distiller.harvest_sessions()
+        assert seen == 2
+        assert snapshot.read_bytes() == previous
+        assert list(directory.iterdir()) == [snapshot]
+
+        result = distiller.harvest_sessions()
+        rows = [json.loads(line) for line in snapshot.read_text().splitlines()]
+        assert result["skills"]["skill-x"]["count"] == len(rows) == 2
+        assert {row["task_input"] for row in rows} == {"render invoice 1", "render invoice 2"}
+        assert list(directory.iterdir()) == [snapshot]
+
+    def test_harvest_rename_failure_keeps_existing_snapshot(self, monkeypatch):
+        self._build_tree()
+        directory = self.eval_dir / "skill-x"
+        directory.mkdir(parents=True)
+        snapshot = directory / "sessions.jsonl"
+        previous = b'{"session_id":"previous"}\n'
+        snapshot.write_bytes(previous)
+        attempts = []
+
+        def cannot_replace(staging, destination):
+            assert destination == snapshot
+            attempts.append([json.loads(line) for line in staging.read_text().splitlines()])
+            raise PermissionError("simulated rename failure")
+
+        monkeypatch.setattr(Path, "replace", cannot_replace)
+        with pytest.raises(PermissionError, match="simulated rename failure"):
+            distiller.harvest_sessions()
+        assert len(attempts) == len(attempts[0]) == 1
+        assert attempts[0][0]["task_input"] == "build the widget feature"
+        assert snapshot.read_bytes() == previous
+        assert list(directory.iterdir()) == [snapshot]
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX symlink and mode fixture")
+    def test_harvest_keeps_snapshot_symlink_and_target_mode(self, tmp_path):
+        self._build_tree()
+        directory = self.eval_dir / "skill-x"
+        directory.mkdir(parents=True)
+        target = tmp_path / "saved" / "archive.jsonl"
+        target.parent.mkdir()
+        target.write_text("{}\n")
+        target.chmod(0o640)
+        snapshot = directory / "sessions.jsonl"
+        snapshot.symlink_to(target)
+
+        result = distiller.harvest_sessions()
+        assert result["skills"]["skill-x"]["path"] == str(snapshot)
+        assert snapshot.is_symlink() and snapshot.resolve() == target
+        assert stat.S_IMODE(target.stat().st_mode) == 0o640
+        rows = [json.loads(line) for line in target.read_text().splitlines()]
+        assert result["skills"]["skill-x"]["count"] == len(rows) == 1
+        assert rows[0]["task_input"] == "build the widget feature"
+        assert list(target.parent.iterdir()) == [target]
+
+    def test_harvest_builds_shared_evidence_once_and_keeps_skill_metadata(self, monkeypatch):
+        path = _write_subagent_session(
+            self.projects, "project", "multi", "agent-multi", ["skill-x", "skill-y"],
+            task="calculate the total", version="2.0.0",
+        )
+        path.write_text(path.read_text().replace(
+            "/2.0.0/skills/skill-y/", "/0.9.0/skills/skill-y/",
+        ))
+        _write_subagent_session(
+            self.projects, "project", "single", "agent-single", ["skill-y"],
+            task="render the invoice", version="3.0.0",
+        )
+        build = distiller._build_eval_example
+        calls = []
+
+        def counted(parsed):
+            calls.append(parsed["session_id"])
+            return build(parsed)
+
+        monkeypatch.setattr(distiller, "_build_eval_example", counted)
+        distiller.harvest_sessions(include_stale=True)
+        assert sorted(calls) == ["multi", "single"]
+        rows_x = [
+            json.loads(row) for row in
+            (self.eval_dir / "skill-x" / "sessions.jsonl").read_text().splitlines()
+        ]
+        rows_y = (self.eval_dir / "skill-y" / "sessions.jsonl").read_text().splitlines()
+        rows_y = {entry["session_id"]: entry for entry in map(json.loads, rows_y)}
+        assert len(rows_x) == 1
+        assert set(rows_y) == {"multi", "single"}
+        assert rows_x[0]["skill_version"] == "2.0.0"
+        assert rows_x[0]["content_stale"] is False
+        assert rows_y["multi"]["skill_version"] == "0.9.0"
+        assert rows_y["multi"]["content_stale"] is True
+        assert rows_y["multi"]["pattern_stale"] is True
+        assert rows_y["single"]["skill_version"] == "3.0.0"
+        assert rows_y["single"]["task_input"] == "render the invoice"
+
+    def test_harvest_classifies_by_transcript_location(self):
+        projects = ["-home-dev-main", "-home-dev-subagents-demo", "subagents"]
+        for project in projects:
+            # The same ordinary records can appear at either depth. Only a
+            # top-level transcript belongs in the unattributed dataset.
+            nested = _write_subagent_session(self.projects, project, "same-session",
+                                             "agent-unattributed", [])
+            (self.projects / project / "same-session.jsonl").write_text(nested.read_text())
+
+        nested = _write_subagent_session(self.projects, projects[1], "with-skill",
+                                         "agent-skilled", ["skill-x"])
+        nested.with_suffix(".meta.json").write_text(json.dumps({"agentType": "worker"}))
+
+        result = distiller.harvest_sessions()
+        assert result["stats"]["files_parsed"] == 7
+        root_examples = (self.eval_dir / "_unattributed" / "sessions.jsonl").read_text()
+        assert sorted(json.loads(row)["project"] for row in root_examples.splitlines()) == sorted(projects)
+        skill_examples = (self.eval_dir / "skill-x" / "sessions.jsonl").read_text().splitlines()
+        assert len(skill_examples) == 1
+        assert json.loads(skill_examples[0])["agent_type"] == "worker"
 
     def test_include_stale_keeps_model_stale_but_not_synthetic_or_maintenance(self):
         self._build_tree()
@@ -2666,6 +2953,22 @@ class TestParseSemver:
     def test_ordering(self):
         assert distiller._parse_semver("2.0.0") > distiller._parse_semver("1.9.9")
 
+    def test_reuses_short_versions_without_retaining_large_values(self):
+        parse = distiller._parse_semver
+        cache = distiller._parse_semver_string
+        cache.cache_clear()
+        try:
+            assert parse("2.50.0") == parse("2.50.0") == (2, 50, 0)
+            assert cache.cache_info().hits == 1
+            assert parse("2.50.0." + "0" * 100) == (2, 50, 0)
+            assert parse([]) == (0, 0, 0)
+            assert cache.cache_info().currsize == 1
+            for minor in range(256):
+                assert parse(f"2.{minor}.0") == (2, minor, 0)
+            assert cache.cache_info().currsize == 128
+        finally:
+            cache.cache_clear()
+
 
 class TestIsExampleStale:
     def _manifest(self, **skill_info):
@@ -2852,8 +3155,7 @@ class TestScrubText:
 
 def _call(tool, **tool_input):
     """A parsed tool_use block, keyed the way _parse_session keys it."""
-    return {"tool": tool, "input_preview": json.dumps(tool_input)[:200],
-            "key": distiller._tool_call_key(tool, tool_input)}
+    return {"tool": tool, "key": distiller._tool_call_key(tool, tool_input)}
 
 
 def _turn(role, text="", tool_calls=(), tool_results=(), typed=None):

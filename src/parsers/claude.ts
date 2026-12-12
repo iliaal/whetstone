@@ -295,7 +295,8 @@ function mergeHooks(hooksList: ClaudeHooks[]): ClaudeHooks {
   const merged: ClaudeHooks = { hooks: {} }
   for (const hooks of hooksList) {
     // An empty hooks array loaded as no events before this check, so it stays accepted.
-    if (typeof hooks?.hooks !== "object" || hooks.hooks === null) {
+    if (Array.isArray(hooks?.hooks) && hooks.hooks.length === 0) continue
+    if (typeof hooks?.hooks !== "object" || hooks.hooks === null || Array.isArray(hooks.hooks)) {
       throw new Error("Invalid hooks config: expected an object with a hooks object")
     }
     for (const [event, matchers] of Object.entries(hooks.hooks)) {

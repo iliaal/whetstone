@@ -9,12 +9,14 @@ import hashlib
 import json
 import math
 import os
+import stat
 import subprocess
 import sys
 import tempfile
 import urllib.parse
 from collections import Counter, defaultdict
 from datetime import date
+from itertools import chain
 from pathlib import Path
 
 from markdown_links import broken_local_links, link_targets
@@ -1744,6 +1746,15 @@ def _parse_semver(version_str):
     """Parse a semver string into a comparable tuple. Returns (0,0,0) for None."""
     if not version_str:
         return (0, 0, 0)
+    # Bound both the number and size of retained keys from harvested rows.
+    if type(version_str) is str and len(version_str) <= 64:
+        return _parse_semver_string(version_str)
+    return _parse_semver_string.__wrapped__(version_str)
+
+
+@functools.lru_cache(maxsize=128)
+def _parse_semver_string(version_str):
+    # Reports repeatedly compare the same harvested and manifest versions.
     parts = version_str.split(".")
     try:
         return tuple(int(p) for p in parts[:3])
@@ -1751,42 +1762,43 @@ def _parse_semver(version_str):
         return (0, 0, 0)
 
 
-def _is_example_stale(example, skill_name, manifest):
-    """Check if an eval example predates the current skill content, pattern, or runtime model.
-
-    Returns {"content_stale": bool, "pattern_stale": bool, "model_stale": bool}.
-    Null skill_version (local dev) is treated as stale.
-    Missing model_id passes through (unknown, can't determine) to stay backward-compatible
-    with eval data harvested before model tracking landed.
-    """
+def _staleness_rules(skill_name, manifest):
+    """Prepare the current content, pattern, and model rules for one skill."""
     if manifest is None:
-        return {"content_stale": False, "pattern_stale": False, "model_stale": False}
-
+        return None
     skill_info = manifest.get("skills", {}).get(skill_name, {})
     if not skill_info:
-        return {"content_stale": False, "pattern_stale": False, "model_stale": False}
-
-    ex_version = _parse_semver(example.get("skill_version"))
-
-    content_changed = _parse_semver(skill_info.get("content_changed"))
-    pattern_changed = _parse_semver(skill_info.get("pattern_changed"))
-
-    # Support both old single-prefix and new list-of-prefixes manifest formats
+        return None
     baselines = manifest.get("model_baseline_prefixes")
     if baselines is None:
         legacy = manifest.get("model_baseline_prefix")
         baselines = [legacy] if legacy else []
-    ex_model = example.get("model_id")
-    if not baselines or ex_model is None:
-        model_stale = False
-    else:
-        model_stale = not any(ex_model.startswith(p) for p in baselines)
+    return (
+        _parse_semver(skill_info.get("content_changed")),
+        _parse_semver(skill_info.get("pattern_changed")),
+        tuple(baselines),
+    )
 
-    return {
-        "content_stale": ex_version < content_changed,
-        "pattern_stale": ex_version < pattern_changed,
-        "model_stale": model_stale,
-    }
+
+def _example_staleness(example, rules):
+    if rules is None:
+        return False, False, False
+    content_changed, pattern_changed, baselines = rules
+    ex_version = _parse_semver(example.get("skill_version"))
+    ex_model = example.get("model_id")
+    model_stale = bool(baselines and ex_model is not None
+                       and not ex_model.startswith(baselines))
+    return ex_version < content_changed, ex_version < pattern_changed, model_stale
+
+
+def _is_example_stale(example, skill_name, manifest):
+    """Check whether an example predates skill content, pattern, or model.
+
+    Null skill_version (local dev) is treated as stale. Missing model_id
+    passes through for examples collected before model tracking.
+    """
+    content, pattern, model = _example_staleness(example, _staleness_rules(skill_name, manifest))
+    return {"content_stale": content, "pattern_stale": pattern, "model_stale": model}
 
 
 def _contains_secret(text):
@@ -2185,8 +2197,10 @@ def _join_session_text(blocks, separator):
     return separator.join(parts)
 
 
-def _parse_session(jsonl_path):
+def _parse_session(jsonl_path, *, is_subagent=False):
     """Parse a JSONL session file, skipping records with malformed text blocks.
+
+    The caller marks subagent traces based on how the file was discovered.
 
     Returns dict with:
       - session_id: str
@@ -2207,7 +2221,6 @@ def _parse_session(jsonl_path):
     claude_version = None
     models = []
     hook_injections = []
-    is_subagent = "subagents" in str(jsonl_path)
 
     with open(jsonl_path) as f:
         for line in f:
@@ -2261,7 +2274,6 @@ def _parse_session(jsonl_path):
                     elif block.get("type") == "tool_use":
                         tool_calls.append({
                             "tool": block.get("name", ""),
-                            "input_preview": json.dumps(block.get("input", {}))[:200],
                             "key": _tool_call_key(block.get("name", ""), block.get("input")),
                         })
                     elif block.get("type") == "tool_result":
@@ -2474,6 +2486,32 @@ def _build_eval_example(parsed_session):
     return example
 
 
+def _write_harvest_snapshot(path, examples):
+    """Publish one complete JSONL snapshot without truncating the previous one."""
+    # Keep writing through any existing symlink, as the direct writer did.
+    destination = path.resolve()
+    try:
+        mode = stat.S_IMODE(destination.stat().st_mode)
+    except FileNotFoundError:
+        mode = None
+
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=destination.parent,
+            prefix=".sessions-", suffix=".jsonl", delete=False,
+        ) as handle:
+            temporary = Path(handle.name)
+            for example in examples:
+                handle.write(json.dumps(example) + "\n")
+        if mode is not None:
+            temporary.chmod(mode)
+        temporary.replace(destination)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, include_stale=False):
     """Walk ~/.claude/projects/, extract per-skill eval datasets.
 
@@ -2483,7 +2521,8 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
         min_turns: minimum conversation turns to include (default 3)
         include_stale: include examples from before the skill was last changed (default False)
 
-    Returns summary dict. Writes per-skill JSONL to distillery/.eval-data/<skill>/sessions.jsonl.
+    Returns summary dict. Replaces each per-skill distillery/.eval-data/<skill>/sessions.jsonl
+    after all rows for that skill have been written.
     """
     if not CLAUDE_PROJECTS_DIR.exists():
         print(f"Error: {CLAUDE_PROJECTS_DIR} not found", file=sys.stderr)
@@ -2511,7 +2550,8 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
         for f in project_dir.glob("*/subagents/*.jsonl"):
             subagent_files.append(f)
 
-    all_files = session_files + subagent_files
+    all_files = chain(((path, False) for path in session_files),
+                      ((path, True) for path in subagent_files))
     print(f"Found {len(session_files)} sessions, {len(subagent_files)} subagent traces", file=sys.stderr)
 
     skill_examples = defaultdict(list)
@@ -2524,8 +2564,8 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
         "signals": {"positive": 0, "negative": 0, "ambiguous": 0},
     }
 
-    for filepath in all_files:
-        parsed = _parse_session(filepath)
+    for filepath, is_subagent in all_files:
+        parsed = _parse_session(filepath, is_subagent=is_subagent)
         if parsed is None:
             stats["files_skipped"] += 1
             continue
@@ -2552,11 +2592,16 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
         # For subagent traces with injected skills, create per-skill examples
         if parsed["injected_skills"]:
             stats["subagent_with_skills"] += 1
+            common_example = None
             for skill_info in parsed["injected_skills"]:
                 skill_name = skill_info["skill"]
                 if skill_filter and skill_name != skill_filter:
                     continue
-                example = _build_eval_example(parsed)
+                # Parsing the work product and tool evidence is independent of
+                # the destination skill. Keep the version and staleness per row.
+                if common_example is None:
+                    common_example = _build_eval_example(parsed)
+                example = common_example.copy()
                 example["skill_version"] = skill_info["version"]
                 staleness = _is_example_stale(example, skill_name, manifest)
                 example["content_stale"] = staleness["content_stale"]
@@ -2601,9 +2646,7 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
         skill_dir.mkdir(parents=True, exist_ok=True)
         out_path = skill_dir / "sessions.jsonl"
 
-        with open(out_path, "w") as f:
-            for ex in examples:
-                f.write(json.dumps(ex) + "\n")
+        _write_harvest_snapshot(out_path, examples)
 
         written[skill_name] = {
             "count": len(examples),
@@ -2684,12 +2727,12 @@ def _task_keywords(task_input):
     return set(_re.findall(r'[a-zA-Z]{3,}', task_input.lower()))
 
 
-def _check_skill_relevance(task_input, skill_keywords, threshold=2):
+def _check_skill_relevance(task_input, skill_keywords, threshold=2, *, tokenize=_task_keywords):
     """Check if a task is relevant to a skill based on keyword overlap.
 
     Returns (is_relevant, overlap_count).
     """
-    overlap = skill_keywords & _task_keywords(task_input)
+    overlap = skill_keywords & tokenize(task_input)
     return len(overlap) >= threshold, len(overlap)
 
 
@@ -2739,6 +2782,10 @@ def analyze_misfires(min_examples=30, include_stale=False):
         if skill_file.exists():
             skill_keywords_cache[skill_dir.name] = _extract_skill_keywords(skill_file.read_text())
 
+    # Harvest copies the same prompt to each injected skill's file. Reuse its
+    # tokens only for co-injections, and do not retain large prompts.
+    cached_task_keywords = functools.lru_cache(maxsize=2048)(_task_keywords)
+
     total_examples = 0
     stale_count = 0
     for owner_skill, ex in _iter_misfire_rows():
@@ -2769,7 +2816,8 @@ def analyze_misfires(min_examples=30, include_stale=False):
         # Check relevance against the owner skill's keywords
         keywords = skill_keywords_cache.get(owner_skill, set())
         if keywords:
-            is_rel, overlap = _check_skill_relevance(task_input, keywords)
+            tokenize = cached_task_keywords if len(injected) > 1 and len(task_input) <= 512 else _task_keywords
+            is_rel, _ = _check_skill_relevance(task_input, keywords, tokenize=tokenize)
             if is_rel:
                 stats["relevant"] += 1
             else:
@@ -2842,6 +2890,7 @@ def analyze_outcomes(min_examples=5, include_stale=False):
         if not sessions_file.exists():
             continue
         skill_name = skill_dir.name
+        rules = None if include_stale else _staleness_rules(skill_name, manifest)
         with open(sessions_file) as f:
             for line in f:
                 line = line.strip()
@@ -2849,8 +2898,8 @@ def analyze_outcomes(min_examples=5, include_stale=False):
                     continue
                 ex = json.loads(line)
                 if not include_stale:
-                    staleness = _is_example_stale(ex, skill_name, manifest)
-                    if staleness["content_stale"] or staleness["model_stale"]:
+                    content_stale, _, model_stale = _example_staleness(ex, rules)
+                    if content_stale or model_stale:
                         stale_count += 1
                         continue
                 signal = ex.get("signal", "ambiguous")
@@ -3014,45 +3063,25 @@ def _percentile(values, pct):
     return values[lo] + (values[hi] - values[lo]) * frac
 
 
-def _load_skill_sessions(skill_name, fresh_only=True):
-    """Load harvested sessions for a skill. fresh_only filters out stale rows."""
+def _iter_budget_sessions(skill_name, manifest):
+    """Yield rows fresh at harvest time and still fresh under the current manifest."""
     sessions_path = EVAL_DATA_DIR / skill_name / "sessions.jsonl"
     if not sessions_path.exists():
-        return []
-    rows = []
+        return
     with open(sessions_path) as f:
         for line in f:
-            line = line.strip()
-            if not line:
+            if not line.strip():
                 continue
             try:
-                rec = json.loads(line)
+                row = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if fresh_only:
-                stale_flags = (rec.get("content_stale"), rec.get("pattern_stale"), rec.get("model_stale"))
-                if any(str(f).lower() == "true" for f in stale_flags):
-                    continue
-            rows.append(rec)
-    return rows
-
-
-def _load_budget_sessions(skill_name, manifest):
-    """Fresh rows, re-checked against the current manifest.
-
-    Staleness flags are written at harvest time; a skill edited after the last
-    harvest leaves rows flagged fresh that predate the content a new baseline
-    would be fingerprinted with.
-    """
-    rows = _load_skill_sessions(skill_name, fresh_only=True)
-    if not manifest:
-        return rows
-    fresh = []
-    for row in rows:
-        stale = _is_example_stale(row, skill_name, manifest)
-        if not (stale["content_stale"] or stale["pattern_stale"] or stale["model_stale"]):
-            fresh.append(row)
-    return fresh
+            stale_flags = (row.get("content_stale"), row.get("pattern_stale"), row.get("model_stale"))
+            if any(str(flag).lower() == "true" for flag in stale_flags):
+                continue
+            if manifest and any(_is_example_stale(row, skill_name, manifest).values()):
+                continue
+            yield row
 
 
 def _budget_summary(values):
@@ -3064,23 +3093,21 @@ def _budget_summary(values):
     }
 
 
-def _compute_budget_metrics(sessions):
-    """Aggregate assistant_turns and tool variety across sessions. Returns dict or None.
-
-    Rows without assistant_turns predate the metric and are skipped rather than
-    approximated from turn_count, which counts transcript records.
-    """
-    turns = []
-    tool_variety = []
-    for s in sessions:
-        raw = s.get("assistant_turns")
+def _compute_budget_strata(sessions):
+    """Keep only the numeric samples needed for exact per-agent budget statistics."""
+    groups = defaultdict(lambda: ([], []))
+    for row in sessions:
+        # Older harvests lack assistant_turns; turn_count counts records, not turns.
+        raw = row.get("assistant_turns")
         if raw is None or isinstance(raw, bool):
             continue
         try:
-            turns.append(int(raw))
+            turns_sample = int(raw)
         except (ValueError, TypeError):
             continue
-        tools_field = s.get("tools_used")
+        turns, tool_variety = groups[row.get("agent_type") or ""]
+        turns.append(turns_sample)
+        tools_field = row.get("tools_used")
         if isinstance(tools_field, str):
             try:
                 tools_field = ast.literal_eval(tools_field)
@@ -3088,26 +3115,15 @@ def _compute_budget_metrics(sessions):
                 tools_field = []
         if isinstance(tools_field, (list, tuple)):
             tool_variety.append(len(tools_field))
-    if not turns:
-        return None
+
     return {
-        "sample_size": len(turns),
-        "assistant_turns": _budget_summary(turns),
-        "tool_variety": _budget_summary(tool_variety),
+        key: {
+            "sample_size": len(turns),
+            "assistant_turns": _budget_summary(turns),
+            "tool_variety": _budget_summary(tool_variety),
+        }
+        for key, (turns, tool_variety) in sorted(groups.items())
     }
-
-
-def _compute_budget_strata(sessions):
-    """Budget metrics per agent_type stratum; rows without an agent type share the "" key."""
-    groups = defaultdict(list)
-    for s in sessions:
-        groups[s.get("agent_type") or ""].append(s)
-    strata = {}
-    for key in sorted(groups):
-        metrics = _compute_budget_metrics(groups[key])
-        if metrics is not None:
-            strata[key] = metrics
-    return strata
 
 
 def _manifest_model_prefixes(manifest):
@@ -3162,11 +3178,12 @@ def record_budget(skill_name, min_samples=BUDGET_MIN_BASELINE_SAMPLES):
               "so the baseline could not be checked for staleness. Run scripts/generate-manifest.py.",
               file=sys.stderr)
         return 1
-    sessions = _load_budget_sessions(skill_name, fingerprint["manifest"])
-    if not sessions:
+    sessions = _iter_budget_sessions(skill_name, fingerprint["manifest"])
+    first = next(sessions, None)
+    if first is None:
         print(f"No fresh sessions for '{skill_name}'. Run harvest-sessions first.", file=sys.stderr)
         return 1
-    strata = _compute_budget_strata(sessions)
+    strata = _compute_budget_strata(chain((first,), sessions))
     if not strata:
         print(f"Could not compute metrics for '{skill_name}' (no rows carry assistant_turns; "
               "re-run harvest-sessions).", file=sys.stderr)
@@ -3280,7 +3297,7 @@ def check_budget(skill_name, ratio_cap=BUDGET_DEFAULT_RATIO_CAP,
         return {"status": "stale_baseline", "reasons": reasons,
                 "recorded_at": baseline.get("recorded_at")}
 
-    current_strata = _compute_budget_strata(_load_budget_sessions(skill_name, fingerprint["manifest"]))
+    current_strata = _compute_budget_strata(_iter_budget_sessions(skill_name, fingerprint["manifest"]))
     if not current_strata:
         return {"status": "no_data"}
 

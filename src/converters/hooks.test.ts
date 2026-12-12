@@ -135,3 +135,47 @@ test("OpenCode rejects malformed hook matchers and hooks with a config error", (
     warning.mockRestore()
   }
 })
+
+// Each level the OpenCode converter checks gets one row per JSON type: rejected naming that level, or converted.
+test("OpenCode hook levels reject every non-matching JSON type with a config error", () => {
+  const command = { type: "command", command: "echo level-marker" }
+  const noMatcher = "Invalid PreToolUse hook matcher: expected an object with a hooks array"
+  const noHook = "Invalid PreToolUse hook: expected an object"
+  const convert = (matcher: unknown) => convertClaudeToOpenCode(pluginWithHooks({ hooks: {
+    PreToolUse: [matcher as never],
+  } }), options)
+  for (const [label, matcher, expected] of [
+    // the matcher
+    ["matcher object", { hooks: [command] }, "level-marker"],
+    ["matcher array", [{ hooks: [command] }], noMatcher],
+    ["matcher empty array", [], noMatcher],
+    ["matcher string", "*", noMatcher],
+    ["matcher number", 1, noMatcher],
+    ["matcher boolean", true, noMatcher],
+    ["matcher null", null, noMatcher],
+    // the matcher's hooks list
+    ["hooks object", { hooks: { 0: command } }, noMatcher],
+    ["hooks array", { hooks: [command] }, "level-marker"],
+    ["hooks empty array", { hooks: [] }, null],
+    ["hooks string", { hooks: "echo" }, noMatcher],
+    ["hooks number", { hooks: 1 }, noMatcher],
+    ["hooks boolean", { hooks: true }, noMatcher],
+    ["hooks null", { hooks: null }, noMatcher],
+    // one hook
+    ["hook object", { hooks: [command] }, "level-marker"],
+    ["hook array", { hooks: [[command]] }, noHook],
+    ["hook empty array", { hooks: [[]] }, noHook],
+    ["hook string", { hooks: ["echo"] }, noHook],
+    ["hook number", { hooks: [1] }, noHook],
+    ["hook boolean", { hooks: [true] }, noHook],
+    ["hook null", { hooks: [null] }, noHook],
+  ] as const) {
+    if (expected === noMatcher || expected === noHook) {
+      expect(() => convert(matcher), label).toThrow(expected)
+    } else if (expected === null) {
+      expect(convert(matcher).plugins[0].content, label).toContain(JSON.stringify({ hooks: {} }))
+    } else {
+      expect(convert(matcher).plugins[0].content, label).toContain(expected)
+    }
+  }
+})

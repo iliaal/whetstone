@@ -55,3 +55,32 @@ test("Codex preserves long uninterrupted text beside agent references", () => {
     expect(body).toContain(`${text} $code-reviewer skill`)
   }
 }, 1000)
+
+test("Codex leaves URLs, paths and file names that contain a slash alone", () => {
+  const unchanged = [
+    "https://www.w3.org/WAI/WCAG22/", "http://localhost:5000/login", "https://figma.com/file/abc",
+    "${TMPDIR:-/tmp}/review.XXXXXXXX", "$OUT/report", "~/notes", "[capture-dir]/screenshots",
+    "x>/notes", "(group)/item", "./notes.md", "../notes.md", "**/CLAUDE.md",
+    "**/node_modules", "_/x", "`/README.md`", "(/docs.md)", "a-/b", "x:/y", "a/b",
+  ]
+  for (const text of unchanged) {
+    for (const body of convertedBodies(`See ${text} here.`)) expect(body).toContain(`See ${text} here.`)
+  }
+})
+
+test("Codex converts slash commands at the start of a word", () => {
+  for (const [source, expected] of [
+    ["/ia-review now", "/prompts:ia-review now"],
+    ["Run /ia-review.", "Run /prompts:ia-review."],
+    ["Run /ia-review, then", "Run /prompts:ia-review, then"],
+    ["(/ia-review)", "(/prompts:ia-review)"],
+    ["[/ia-review]", "[/prompts:ia-review]"],
+    ["`/ia-review`", "`/prompts:ia-review`"],
+    ['"/ia-review"', '"/prompts:ia-review"'],
+    ["'/ia-review'", "'/prompts:ia-review'"],
+    ["Use /ns:cmd here", "Use /prompts:ns-cmd here"],
+    ["line\n/ia-work", "line\n/prompts:ia-work"],
+  ]) {
+    for (const body of convertedBodies(source)) expect(body).toContain(expected)
+  }
+})
