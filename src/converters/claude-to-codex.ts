@@ -23,15 +23,22 @@ export function convertClaudeToCodex(
   const usedSkillNames = new Set<string>(skillDirs.map((skill) => normalizeName(skill.name)))
   const commandSkills: CodexGeneratedSkill[] = []
   const invocableCommands = plugin.commands.filter((command) => !command.disableModelInvocation)
-  const prompts = invocableCommands.map((command) => {
-    const promptName = uniqueName(normalizeName(command.name), promptNames)
-    const commandSkill = convertCommandSkill(command, usedSkillNames)
+  const promptNameList = invocableCommands.map((command) => uniqueName(normalizeName(command.name), promptNames))
+  // A slash reference resolves to the first prompt of that command name. Any other slash word
+  // (a URL route such as `/users`, a command dropped above) has no prompt to point at.
+  const commandPrompts = new Map<string, string>()
+  invocableCommands.forEach((command, index) => {
+    const commandName = normalizeName(command.name)
+    if (!commandPrompts.has(commandName)) commandPrompts.set(commandName, promptNameList[index])
+  })
+  const prompts = invocableCommands.map((command, index) => {
+    const commandSkill = convertCommandSkill(command, usedSkillNames, commandPrompts)
     commandSkills.push(commandSkill)
-    const content = renderPrompt(command, commandSkill.name)
-    return { name: promptName, content }
+    const content = renderPrompt(command, commandSkill.name, commandPrompts)
+    return { name: promptNameList[index], content }
   })
 
-  const agentSkills = plugin.agents.map((agent) => convertAgent(agent, usedSkillNames))
+  const agentSkills = plugin.agents.map((agent) => convertAgent(agent, usedSkillNames, commandPrompts))
   const generatedSkills = [...commandSkills, ...agentSkills]
 
   return {
@@ -43,14 +50,18 @@ export function convertClaudeToCodex(
   }
 }
 
-function convertAgent(agent: ClaudeAgent, usedNames: Set<string>): CodexGeneratedSkill {
+function convertAgent(
+  agent: ClaudeAgent,
+  usedNames: Set<string>,
+  commandPrompts: Map<string, string>,
+): CodexGeneratedSkill {
   const name = uniqueName(normalizeName(agent.name), usedNames)
   const description = sanitizeDescription(
     agent.description ?? `Converted from Claude agent ${agent.name}`,
   )
   const frontmatter: Record<string, unknown> = { name, description }
 
-  let body = transformContentForCodex(agent.body.trim())
+  let body = transformContentForCodex(agent.body.trim(), commandPrompts)
   if (agent.capabilities && agent.capabilities.length > 0) {
     const capabilities = agent.capabilities.map((capability) => `- ${capability}`).join("\n")
     body = `## Capabilities\n${capabilities}\n\n${body}`.trim()
@@ -63,7 +74,11 @@ function convertAgent(agent: ClaudeAgent, usedNames: Set<string>): CodexGenerate
   return { name, content }
 }
 
-function convertCommandSkill(command: ClaudeCommand, usedNames: Set<string>): CodexGeneratedSkill {
+function convertCommandSkill(
+  command: ClaudeCommand,
+  usedNames: Set<string>,
+  commandPrompts: Map<string, string>,
+): CodexGeneratedSkill {
   const name = uniqueName(normalizeName(command.name), usedNames)
   const frontmatter: Record<string, unknown> = {
     name,
@@ -78,7 +93,7 @@ function convertCommandSkill(command: ClaudeCommand, usedNames: Set<string>): Co
   if (command.allowedTools && command.allowedTools.length > 0) {
     sections.push(`## Allowed tools\n${command.allowedTools.map((tool) => `- ${tool}`).join("\n")}`)
   }
-  const transformedBody = transformTaskCalls(command.body.trim())
+  const transformedBody = transformTaskCalls(command.body.trim(), commandPrompts)
   sections.push(transformedBody)
   const body = sections.filter(Boolean).join("\n\n").trim()
   const content = formatFrontmatter(frontmatter, body.length > 0 ? body : command.body)
@@ -88,11 +103,11 @@ function convertCommandSkill(command: ClaudeCommand, usedNames: Set<string>): Co
 /**
  * Rewrite Claude Code invocation syntax for Codex:
  * 1. Task agent calls: Task agent-name(args) → Use the $agent-name skill to: args
- * 2. Slash commands: /command-name → /prompts:command-name
+ * 2. Slash commands: /command-name → /prompts:command-name, for commands converted to prompts
  * 3. .claude/ paths → .codex/
  * 4. Agent references: @agent-name → $agent-name skill
  */
-function transformContentForCodex(body: string): string {
+function transformContentForCodex(body: string, commandPrompts: Map<string, string>): string {
   let result = body
 
   // Matches "Task repo-research-analyst(args)" and "- Task best-practices-researcher(args)".
@@ -111,8 +126,8 @@ function transformContentForCodex(body: string): string {
   result = result.replace(slashCommandPattern, (match, commandName: string) => {
     if (commandName.includes('/')) return match
     if (['dev', 'tmp', 'etc', 'usr', 'var', 'bin', 'home'].includes(commandName)) return match
-    const normalizedName = normalizeName(commandName)
-    return `/prompts:${normalizedName}`
+    const promptName = commandPrompts.get(normalizeName(commandName))
+    return promptName === undefined ? match : `/prompts:${promptName}`
   })
 
   result = result
@@ -137,13 +152,13 @@ function transformContentForCodex(body: string): string {
 
 const transformTaskCalls = transformContentForCodex
 
-function renderPrompt(command: ClaudeCommand, skillName: string): string {
+function renderPrompt(command: ClaudeCommand, skillName: string, commandPrompts: Map<string, string>): string {
   const frontmatter: Record<string, unknown> = {
     description: command.description,
     "argument-hint": command.argumentHint,
   }
   const instructions = `Use the $${skillName} skill for this command and follow its instructions.`
-  const transformedBody = transformTaskCalls(command.body)
+  const transformedBody = transformTaskCalls(command.body, commandPrompts)
   const body = [instructions, "", transformedBody].join("\n").trim()
   return formatFrontmatter(frontmatter, body)
 }

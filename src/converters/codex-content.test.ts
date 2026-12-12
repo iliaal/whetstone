@@ -5,14 +5,16 @@ import { parseFrontmatter } from "../utils/frontmatter"
 
 const options = { agentMode: "subagent" as const, inferTemperature: false, permissions: "none" as const }
 
-function convertedBodies(body: string): string[] {
+function convertedBodies(body: string, extraCommands: ClaudePlugin["commands"] = []): string[] {
   const plugin: ClaudePlugin = {
     root: "/unused", manifest: { name: "demo", version: "1.0.0" }, skills: [],
     agents: [{ name: "helper", body, sourcePath: "/unused/helper.md" }],
-    commands: [{ name: "review", body, sourcePath: "/unused/review.md" }],
+    commands: [{ name: "review", body, sourcePath: "/unused/review.md" }, ...extraCommands],
   }
   const bundle = convertClaudeToCodex(plugin, options)
-  return [...bundle.generatedSkills, ...bundle.prompts].map((item) => parseFrontmatter(item.content).body)
+  return [...bundle.generatedSkills, ...bundle.prompts]
+    .filter((item) => item.name === "helper" || item.name === "review")
+    .map((item) => parseFrontmatter(item.content).body)
 }
 
 test("Codex preserves email addresses containing agent role names", () => {
@@ -68,7 +70,12 @@ test("Codex leaves URLs, paths and file names that contain a slash alone", () =>
   }
 })
 
+function commands(...names: string[]): ClaudePlugin["commands"] {
+  return names.map((name) => ({ name, body: "Stub.", sourcePath: `/unused/${name}.md` }))
+}
+
 test("Codex converts slash commands at the start of a word", () => {
+  const known = commands("ia-review", "ia-work", "ns:cmd")
   for (const [source, expected] of [
     ["/ia-review now", "/prompts:ia-review now"],
     ["Run /ia-review.", "Run /prompts:ia-review."],
@@ -81,6 +88,25 @@ test("Codex converts slash commands at the start of a word", () => {
     ["Use /ns:cmd here", "Use /prompts:ns-cmd here"],
     ["line\n/ia-work", "line\n/prompts:ia-work"],
   ]) {
-    for (const body of convertedBodies(source)) expect(body).toContain(expected)
+    for (const body of convertedBodies(source, known)) expect(body).toContain(expected)
+  }
+})
+
+test("Codex leaves slash words that name no converted command alone", () => {
+  const known = [...commands("ia-review"), { name: "ia-setup", disableModelInvocation: true, body: "Stub.", sourcePath: "/unused/ia-setup.md" }]
+  for (const text of ["`/users`", "`/metrics`", "| `/dashboard` |", "Open /checkout now", "Run /ia-setup.", "Run /ia-work."]) {
+    for (const body of convertedBodies(`See ${text} here.`, known)) expect(body).toContain(`See ${text} here.`)
+  }
+})
+
+test("Codex points a slash command at that command's own prompt when names collide", () => {
+  const known = commands("a", "a", "a-2")
+  const prompts = convertClaudeToCodex(
+    { root: "/unused", manifest: { name: "demo", version: "1.0.0" }, skills: [], agents: [], commands: known },
+    options,
+  ).prompts.map((prompt) => prompt.name)
+  expect(prompts).toEqual(["a", "a-2", "a-2-2"])
+  for (const body of convertedBodies("Run /a then /a-2.", known)) {
+    expect(body).toContain("Run /prompts:a then /prompts:a-2-2.")
   }
 })
