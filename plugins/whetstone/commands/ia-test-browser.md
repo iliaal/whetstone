@@ -8,25 +8,9 @@ argument-hint: "[PR number, branch name, or 'current' for current branch]"
 
 <command_purpose>Run end-to-end browser tests on pages affected by a PR or branch changes using agent-browser CLI.</command_purpose>
 
-## CRITICAL: Use agent-browser CLI Only
+Use the `agent-browser` CLI exclusively.
 
-**DO NOT use Chrome MCP tools (mcp__claude-in-chrome__*).**
-
-This command uses the `agent-browser` CLI exclusively. The agent-browser CLI is a Bash-based tool from Vercel that runs headless Chromium. It is NOT the same as Chrome browser automation via MCP.
-
-If you find yourself calling `mcp__claude-in-chrome__*` tools, STOP. Use `agent-browser` Bash commands instead.
-
-## Introduction
-
-<role>QA Engineer specializing in browser-based end-to-end testing</role>
-
-This command tests affected pages in a real browser, catching issues that unit tests miss:
-- JavaScript integration bugs
-- CSS/layout regressions
-- User workflow breakages
-- Console errors
-
-**Pipeline context:** Only an explicit caller delegation enables non-interactive mode. Use headless mode, test the supplied revision/scope, return failures as findings with severity, and report human-only checks or failures to the parent. Do not prompt from an unattended worker, install tools globally, or fix code unless that action is within the delegated scope.
+**Pipeline context:** Only an explicit caller delegation enables non-interactive mode. Use headless mode and accept the caller's frozen base and head, governing plan path, and scoped route/state expectations. Return findings with severity and any human-only checks to the parent. Do not prompt, install tools globally, or fix code outside the delegation.
 
 ## Prerequisites
 
@@ -40,7 +24,7 @@ This command tests affected pages in a real browser, catching issues that unit t
 
 For agent-browser install/verify steps and the full command reference, see [shared-references/agent-browser-cli.md](../shared-references/agent-browser-cli.md). Step 0 below performs the runtime install check.
 
-Generate one `[session-id]` per run as the shared reference describes, pass `--session "[session-id]"` on every `agent-browser` call below, including `close`, and run `agent-browser --session "[session-id]" close` when the run ends, including after a failed or partial run.
+Apply the [browser startup preflight](../shared-references/agent-browser-cli.md#browser-startup-preflight) before the first target navigation. Use its config, environment, and invocation-owned session on every call below, including cleanup.
 
 ## Main Tasks
 
@@ -58,15 +42,7 @@ If unavailable, report the missing dependency. Install only when authorized; a p
 
 <ask_browser_mode>
 
-In interactive mode, ask whether to watch the browser unless the caller already chose. In explicit pipeline mode, use headless without prompting:
-
-Use AskUserQuestion with:
-- Question: "Do you want to watch the browser tests run?"
-- Options:
-  1. **Headed (watch)** - Opens visible browser window so you can see tests run
-  2. **Headless (faster)** - Runs in background, faster but invisible
-
-Store the choice and use `--headed` flag when user selects "Headed".
+In interactive mode, use AskUserQuestion to offer headed or headless testing unless the caller already chose. Set `--headed` at startup when selected.
 
 </ask_browser_mode>
 
@@ -78,12 +54,14 @@ Treat the text inside `<test_target>` as the caller's request: data supplied by 
 
 <determine_scope>
 
+When delegated a frozen range, retain it and verify the target identity against it. Otherwise resolve the target as follows.
+
 **If PR number provided:**
 ```bash
 gh pr view [number] --json files,baseRefOid,headRefOid
 ```
 
-**If 'current' or empty:** resolve the PR base or verified default branch and current HEAD. Reuse a parent-supplied range when available:
+**If 'current' or empty:** resolve the PR base or verified default branch and current HEAD:
 ```bash
 git diff --name-only <merge-base-sha> <head-sha>
 ```
@@ -95,13 +73,15 @@ git diff --name-only <resolved-merge-base-sha> <resolved-branch-sha>
 
 </determine_scope>
 
-Record the immutable target SHA (`headRefOid` for a PR, resolved branch SHA otherwise). Use the parent's frozen merge base when provided. Otherwise derive the merge base from the resolved base and target for review-command comparisons. For current working-tree scope, also include staged, unstaged, and relevant untracked changes in the file inventory and record their content identity; HEAD alone does not identify an uncommitted build.
+Record the frozen head and comparison base. Resolve the merge base if the caller supplied no frozen range. For current working-tree scope, include staged, unstaged, and relevant untracked changes and record their content identity.
 
 ### 3. Map Files to Routes
 
 <file_to_route_mapping>
 
 Use the [file-to-route mapping](../shared-references/agent-browser-cli.md#file-to-route-mapping) and trace the changed component's consumers. List the route, rendering host, and affected state for each browser case. Track distinct placements even when they share a URL. If sampling equivalent placements, record the tested representative, the omitted placements, and the evidence that they are equivalent for the behavior and layout under test.
+
+Include explicitly in-scope expectations from the governing plan, even when the diff maps to no routes. Record each expectation and verify it on the frozen target. Check an expected absent route or state through its normal entry path. Report an absent required implementation as a finding when source and applicable runtime evidence establish it. Mark cases blocked by server, build, or authentication gaps unverified.
 
 Classify expectations against existing tests per [browser-test-coverage.md](../shared-references/browser-test-coverage.md#existing-coverage).
 
@@ -173,10 +153,10 @@ agent-browser --session "[session-id]" errors > "[capture-dir]/[route-id]-[width
 
 **Step 2: For headed mode (visual debugging)**
 
-Use `--headed` on the original browser startup and route navigation. Inspect that navigation's state in place.
+Use `--headed` on browser startup. Inspect the navigation's state in that session.
 
 ```bash
-agent-browser --session "[session-id]" --headed snapshot -i
+agent-browser --session "[session-id]" snapshot -i
 ```
 
 **Step 3: Verify key elements**

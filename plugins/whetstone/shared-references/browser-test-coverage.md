@@ -39,3 +39,5 @@ agent-browser --session "[session-id]" eval "document.getAnimations().filter(a =
 ```
 
 Both counts must be 0. When a check fails or cannot run, mark the capture unverified and record which check failed.
+
+For typography or layout signoff, wait within the check's deadline for [font loading to settle](https://developer.mozilla.org/en-US/docs/Web/API/FontFaceSet/ready). Verify the rendered face and weight when material, since settled loads can leave fallback fonts. Sample the required regions' bounds across successive reads and capture when they stabilize. Measure only geometry relevant to the claim, at a named state for intentional motion. A timeout or unavailable font or bounds check leaves the affected claim unverified.

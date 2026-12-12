@@ -156,6 +156,8 @@ Plain closure routes cache fine; group and middleware closures are fine; only se
 
 Use an early-return `Schema::hasTable()` guard only when the database commits the entire migration in one transaction and the table can only be created by that transaction. For independent commits or nontransactional DDL, split atomic DDL from nontransactional work where feasible. Otherwise make each step resumable. Inspect the exact definition and validity of each existing object, repair incomplete steps, and fail on a conflicting definition. Verify the whole intended schema before returning from `up()`. Exercise a retry from a partially applied state, including an invalid index after an interrupted `CREATE INDEX CONCURRENTLY` if that step applies.
 
+With read/write splitting, a separate post-deploy check must read committed schema state from an explicitly primary connection. In Laravel 13.x through v13.45.0, the `Schema::hasTable()` fast path (`compileTableExists()`) can read a lagging replica outside a transaction. The table-list fallback already uses the writer. v13.46.0 also pins the fast path to the writer. [Framework PR #62754](https://github.com/laravel/framework/pull/62754)
+
 ## Outbound HTTP
 
 ### Http::batch() can report success for Laravel request exceptions

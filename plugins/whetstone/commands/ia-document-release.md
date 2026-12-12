@@ -230,17 +230,7 @@ If this task made no documentation changes, output "All documentation is up to d
 
 Before committing, route any behavior-changing edits from Steps 3 through 8 through the normal code review for the exact proposed patch. Resolve blocking findings and review any subsequent behavioral changes before publishing. Rerun the Step 3 claim check on the final text. If review is unavailable, leave the affected edits pending and report the missing review.
 
-**Whole-file ownership path:** Use the following path only when every change in each selected file belongs to this task. Establish that condition from the Step 1 baseline and the current staged and unstaged patches. Inspect the complete prospective commit patch for the selected files. Recheck HEAD and selected file contents immediately before committing. If either changed since inspection, reconcile ownership first.
-
-```bash
-git add -- <owned-file1> <owned-file2>
-git diff --cached --binary --no-textconv --no-ext-diff -- <owned-file1> <owned-file2>
-git commit --only -m "docs: sync documentation" -- <owned-file1> <owned-file2>
-git show --format=fuller --binary --no-textconv --no-ext-diff HEAD
-git diff --cached --binary --no-textconv --no-ext-diff
-```
-
-Compare the exact committed patch with the inspected task patch, not just its filenames or stat. Confirm that unrelated staged entries and working-tree content still match the baseline. A plain commit without a pathspec can absorb pre-existing staged changes; a pathspec commit includes whole working-tree files, so it cannot select task-owned hunks inside a mixed file.
+**Whole-file ownership path.** Establish ownership from the Step 1 baseline and current staged and unstaged patches. Follow the [commit ownership procedure](../skills/ia-git-worktree/references/commit-ownership.md) for exact whole-file paths. Recheck HEAD and the selected file contents immediately before committing. If either changed since inspection, reconcile ownership first. Compare the exact committed patch with the inspected task patch and confirm unrelated staged entries and working-tree content still match the baseline.
 
 **Mixed ownership path:** If any selected file contains caller-owned or peer-owned hunks, use `ia-git-worktree`'s commit-ownership reference to create a clean, session-owned isolated checkout from the captured HEAD. Apply only the attributable documentation patch there. Stage only that owned patch. Inspect the exact staged diff. Commit in the isolated checkout. Inspect the exact committed diff. Leave the original checkout's HEAD, index, and working tree unchanged. Retain the isolated branch and commit SHA for authorized integration. If attribution is ambiguous or the owned patch cannot apply cleanly, stop without altering caller state. Report the conflict.
 

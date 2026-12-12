@@ -1,8 +1,10 @@
-"""Environment-file copying in the ia-git-worktree manager against hostile checkouts."""
+"""Environment-file copying and cleanup in the ia-git-worktree manager."""
 
 import os
 from pathlib import Path
+from select import select
 import subprocess
+from time import monotonic
 
 import pytest
 
@@ -43,9 +45,12 @@ def victim(tmp_path):
     return path
 
 
-def manager(repo, *args):
-    env = {**os.environ, "WORKTREE_SESSION_ID": "owner", "HOME": str(repo.parent / "home")}
-    return run(["bash", str(MANAGER), *args], repo, env=env, input="")
+def manager_env(repo):
+    return {**os.environ, "WORKTREE_SESSION_ID": "owner", "HOME": str(repo.parent / "home")}
+
+
+def manager(repo, *args, answer=""):
+    return run(["bash", str(MANAGER), *args], repo, env=manager_env(repo), input=answer)
 
 
 def commit_branch(repo, branch, setup, path=".env"):
@@ -279,3 +284,107 @@ def test_renamed_remote_default_is_learned_from_origin(origin_repo, tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert (repo / ".worktrees/review-main/payload").exists()
     assert not (repo / ".worktrees/review-main/.env").exists()
+
+
+@pytest.mark.parametrize(("answer", "exists"), [("n\n", True), ("y\n", False)])
+def test_cleanup_respects_confirmation(repo, answer, exists):
+    created = manager(repo, "create", "--no-env", "feature")
+    assert created.returncode == 0, created.stdout + created.stderr
+
+    result = manager(repo, "cleanup", "feature", answer=answer)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (repo / ".worktrees/feature").exists() is exists
+
+
+def approve_cleanup(repo, change_while_waiting):
+    with subprocess.Popen(
+        ["bash", str(MANAGER), "cleanup", "feature"], cwd=repo, env=manager_env(repo),
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    ) as cleanup:
+        prompt = bytearray()
+        deadline = monotonic() + 5
+        try:
+            while b"Remove? (y/n)" not in prompt:
+                remaining = deadline - monotonic()
+                if remaining <= 0 or not select([cleanup.stdout], [], [], remaining)[0]:
+                    pytest.fail("Cleanup did not request confirmation within 5 seconds")
+                chunk = cleanup.stdout.read1(4096)
+                if not chunk:
+                    pytest.fail("Cleanup exited before requesting confirmation")
+                prompt.extend(chunk)
+            change_while_waiting()
+            out, err = cleanup.communicate(b"y\n", timeout=5)
+        finally:
+            if cleanup.poll() is None:
+                cleanup.kill()
+    return cleanup.returncode, (prompt + out).decode(), err.decode()
+
+
+def test_cleanup_preserves_ignored_file_created_during_confirmation(repo):
+    created = manager(repo, "create", "--no-env", "feature")
+    assert created.returncode == 0, created.stdout + created.stderr
+    worktree = repo / ".worktrees/feature"
+    assert git(worktree, "status", "--porcelain", "--ignored=matching") == ""
+
+    def create_ignored_file():
+        (worktree / ".env").write_text(SECRET)
+        assert git(worktree, "status", "--porcelain", "--ignored=matching") == "!! .env"
+
+    status, out, err = approve_cleanup(repo, create_ignored_file)
+
+    assert status == 1, out + err
+    assert "Refusing worktree with tracked, untracked, or ignored changes" in err
+    assert (worktree / ".env").read_text() == SECRET
+
+
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_cleanup_preserves_tracked_files_hidden_by_index_flags(repo, flag):
+    created = manager(repo, "create", "--no-env", "feature")
+    assert created.returncode == 0, created.stdout + created.stderr
+    worktree = repo / ".worktrees/feature"
+    git(worktree, "update-index", flag, ".gitignore")
+    (worktree / ".gitignore").write_text(".worktrees\n.env\n# uncommitted change\n")
+    assert git(worktree, "status", "--porcelain", "--ignored=matching") == ""
+
+    result = manager(repo, "cleanup", "feature", answer="y\n")
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "Refusing worktree with assume-unchanged or skip-worktree index entries" in result.stderr
+    assert (worktree / ".gitignore").read_text().endswith("# uncommitted change\n")
+
+
+@pytest.mark.parametrize("change", ["new_head", "replacement"])
+def test_cleanup_rejects_changed_checkout_identity(repo, change):
+    created = manager(repo, "create", "--no-env", "feature")
+    assert created.returncode == 0, created.stdout + created.stderr
+    worktree = repo / ".worktrees/feature"
+    head = git(worktree, "rev-parse", "HEAD")
+
+    def change_checkout():
+        if change == "new_head":
+            git(worktree, "commit", "--allow-empty", "-m", "new HEAD")
+        else:
+            git(repo, "worktree", "remove", str(worktree))
+            git(repo, "branch", "-D", "feature")
+            recreated = manager(repo, "create", "--no-env", "feature")
+            assert recreated.returncode == 0, recreated.stdout + recreated.stderr
+        assert (git(worktree, "rev-parse", "HEAD") == head) is (change == "replacement")
+
+    status, out, err = approve_cleanup(repo, change_checkout)
+
+    assert status == 1, out + err
+    assert "Refusing worktree whose checkout or revision changed after confirmation" in err
+    assert worktree.is_dir()
+
+
+def test_cleanup_rejects_duplicate_paths_before_prompt(repo):
+    created = manager(repo, "create", "--no-env", "feature")
+    assert created.returncode == 0, created.stdout + created.stderr
+
+    result = manager(repo, "cleanup", "feature", "feature", answer="y\n")
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "Refusing duplicate cleanup path" in result.stderr
+    assert "Remove? (y/n)" not in result.stdout
+    assert (repo / ".worktrees/feature").is_dir()

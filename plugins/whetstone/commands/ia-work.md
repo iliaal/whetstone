@@ -62,7 +62,7 @@ This command executes a work document (plan or specification) to a shipped, comp
 3. **Create Task Tracking**
    - Record the initial working-tree and staged diffs before editing. Distinguish caller changes, peer changes, and the invocation's owned changes; keep the original index intact.
    - Inspect the available tools once. If TaskCreate, TaskUpdate, and TaskList are available, use them as the task tracker. Otherwise, use the input plan when it is a writable local file. For an issue, URL, or read-only input, create a local tracker under the repository's existing planning/scratch convention or the harness scratch directory, and record its path. Make that local tracker's first line its input identity: the issue URL or plan path plus the base commit. Before resuming from an existing tracker, confirm that line matches the current input; a mismatched tracker is another input's progress, so leave it untouched and start a fresh tracker rather than reusing it or creating a duplicate for the same input. Keep stable task IDs, status, dependencies, blockers, and verification evidence in the selected tracker. Do not enable tools or change session settings.
-   - Store the approved intake revision (or content identity), tasks, criteria, repository, and branch with the tracker. Use the existing scratch convention when the tracker is the editable plan. Keep the intake record and evidence of each later approval. A local tracker grants no authority to edit the source.
+   - Store the approved intake revision (or content identity), tasks, criteria, plan-wide checks, repository, and branch with the tracker. Use the existing scratch convention when the tracker is the editable plan. Keep the intake record and evidence of each later approval. A local tracker grants no authority to edit the source.
    - Before resuming tracked tasks, compare the current source with the approved record, ignoring progress marks. Reconcile added, changed, and removed tasks only against approved revisions. Keep IDs and status for unchanged tasks, and reuse verification only if the claims and dependencies still match. Treat suggested edits as proposals and pause affected tasks when the approved scope cannot be confirmed.
    - Break the plan into actionable tasks in the selected tracker
    - Include dependencies between tasks
@@ -110,7 +110,7 @@ This command executes a work document (plan or specification) to a shipped, comp
    | About to switch contexts (backend → frontend) | Purely scaffolding with no behavior |
    | About to attempt risky/uncertain changes | Would need a "WIP" commit message |
 
-   **Commit workflow:** Run the applicable tests and follow [commit ownership](../skills/ia-git-worktree/references/commit-ownership.md). For whole-file ownership, stage any owned new paths explicitly, inspect the complete prospective working-tree patch for the selected paths against HEAD, then use `git commit -m 'feat(scope): describe this unit' -- <owned paths>`. For mixed hunks, prepare and verify the task patch in a dedicated checkout before committing there. Confirm the exact committed patch and preserve unrelated index entries.
+   **Commit workflow.** Run the applicable tests and follow [commit ownership](../skills/ia-git-worktree/references/commit-ownership.md) for exact whole-file paths or mixed hunks. Confirm the committed patch and preserve unrelated index entries.
 
    **Note:** Incremental commits use clean conventional messages without attribution footers.
 
@@ -180,7 +180,8 @@ Invoke the `ia-verification-before-completion` skill via an explicit Skill tool 
    - Code follows existing patterns
    - Figma designs match (if applicable)
    - No console errors or warnings
-   - Compare each input's current criteria and done-when sections with the approved intake record. Ignore checkbox progress. Trace each original criterion to verification evidence or an approved change recorded in the tracker. Apply only approved revisions. Disclose changes as `Acceptance edits:` in the PR Testing section. Use Git or tracker history only to recover the exact approved intake revision when the record is missing. If approval evidence cannot identify it, report `baseline unavailable` and withhold final validation.
+   - Compare each input's current criteria, done-when sections, and plan-wide checks with the approved intake record. Ignore checkbox progress. Trace each original criterion to verification evidence or an approved change recorded in the tracker. Apply only approved revisions. Disclose changes as `Acceptance edits:` in the PR Testing section. Use Git or tracker history only to recover the exact approved intake revision when the record is missing. If approval evidence cannot identify it, report `baseline unavailable` and withhold final validation.
+   - After reconciling the intake, run the approved plan's applicable checks on the integrated candidate, including commands and manual checks outside individual tasks. Reuse inspectable evidence from this run only when it covers the same requirement on the exact current candidate with equivalent inputs and environment. Record the outcome. Withhold final validation when a required check fails or remains unverified.
    - Disclose each relaxed test, threshold, or suppression and its reason as `Gate edits:` in the same section, or `none`; for a security suppression write only `security suppression (details reported privately)` and give its file, line, and reason to the user in the Phase 4 summary. Disclosure does not authorize weakening a requirement to obtain a pass.
 
 4. **Prepare Operational Validation Plan** (REQUIRED)
@@ -205,15 +206,7 @@ Invoke the `ia-verification-before-completion` skill via an explicit Skill tool 
 
    **Step 2: Capture screenshots with agent-browser CLI**
 
-   Generate one `[session-id]` per run (for example `ab-$(date +%s)-$$`) and pass `--session "[session-id]"` on every `agent-browser` call below, including `close`. When the run ends, including after a failed or partial run, run `agent-browser --session "[session-id]" close`.
-   ```bash
-   agent-browser --session "[session-id]" open "[verified-base-url]/[route]"
-   agent-browser --session "[session-id]" snapshot -i
-   agent-browser --session "[session-id]" screenshot output.png
-   agent-browser --session "[session-id]" close
-   ```
-   Use the verified server URL for capture rather than inferring a development-server port.
-   Run `agent-browser --help` for full CLI usage.
+   Apply the [browser startup preflight](../shared-references/agent-browser-cli.md#browser-startup-preflight), then follow its screenshot recipe at `[verified-base-url]/[route]`. Use the verified configuration, environment, and invocation-owned session on every call, including cleanup after failure. Record a capture as unverified when the required context cannot be confirmed.
 
    **Step 3: Upload screenshots only when authorized**
    ```bash
@@ -239,7 +232,7 @@ Invoke the `ia-verification-before-completion` skill via an explicit Skill tool 
 
    **Before any push or PR open:** run the project-declared gates check from the `ia-verification-before-completion` skill. If any gate is unmet, stop here and name it; do not proceed to Present options below.
 
-   Follow an already authorized branch-finish choice; otherwise present **Merge locally** / **Push + PR** / **Keep as-is**. Never infer destructive or external authority. In pipeline mode, return local work and verification to the parent with **Keep as-is**; publication belongs to the parent's final stage unless explicitly delegated here.
+   Follow an already authorized branch-finish choice; otherwise present **Merge locally** / **Push + PR** / **Keep as-is**. Never infer destructive or external authority. In pipeline mode, return local work, verification, the approved intake identity, and the slice's applicable criteria and checks to the parent with **Keep as-is**. Publication belongs to the parent's final stage unless explicitly delegated here.
 
    For PRs, use this template:
    ```

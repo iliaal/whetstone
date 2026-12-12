@@ -56,10 +56,13 @@ Automated scans and source inspection establish only the checks they actually pe
 - All interactive elements reachable via keyboard
 - Skip links to main content
 - No focus traps (except intentional modals with Escape exit)
+- For a [modal dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/), verify that opening moves focus to a useful element inside. Exercise Tab and Shift+Tab to confirm focus stays inside while open. When the dialog closes, verify focus returns to the invoking control or moves to the logical next point if the control was removed or the workflow advances.
 - Visible focus indicators on every focusable element
+- For custom controls, repeat the keyboard check with [forced colors](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/forced-colors) active. Verify that focus indicators and necessary control boundaries remain visible. Forced colors can remove an indicator drawn with `box-shadow`. Use a system-colored outline or border where needed.
 - For WCAG 2.2 AA, verify focused controls remain at least partly visible beneath sticky headers, footers, and overlays ([2.4.11](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)). Apply the criterion's notes for user-repositioned and user-opened content before reporting a violation.
 - Custom keyboard shortcuts documented and non-conflicting
 - Composite widgets (`menu`, `menubar`, `tablist`, `listbox`, `tree`, `grid`) take one Tab stop, and arrow keys move between items through roving `tabindex` or `aria-activedescendant`, per the [WAI-ARIA APG pattern](https://www.w3.org/WAI/ARIA/apg/patterns/) for that role. Report a composite role whose items are separate Tab stops or ignore arrow keys; cite 2.1.1 or 4.1.2 only when keyboard operation breaks (APG is guidance, not a success criterion).
+- For an [editable combobox with a listbox popup](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/), verify that arrow navigation keeps DOM focus on the input and updates `aria-activedescendant` to an option currently in the DOM. Verify that Tab skips the popup controls and options. A dialog popup moves DOM focus into the dialog and follows its own focus pattern.
 - Scrollable regions (wide data tables, overflow containers) reachable by keyboard: `tabindex="0"` while the content actually overflows, `-1` otherwise so a non-overflowing viewport gets no dead tab stop; re-evaluated on resize and on any ancestor `<details>` toggle
 
 ## Screen Reader Compatibility

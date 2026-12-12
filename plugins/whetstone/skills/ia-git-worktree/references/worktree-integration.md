@@ -20,6 +20,8 @@ Adapt the workflow to the detected context rather than failing with a generic er
 
 Check whether the harness offers its own worktree capability, such as a session worktree tool or worktree isolation for subagents, and choose deliberately. A worktree created outside the harness is state the harness cannot see, place, or clean up. A harness-supplied tree may lack the manager's guarantees: the session-ownership ID that blocks cleanup of other sessions' trees, the untrusted-base mode that skips checkout hooks and environment copying, the fresh-base fetch into a private ref, and the effective-exclude check. When choosing the harness capability, name which of these guarantees the task gives up. A harness-supplied tree may be cut from the primary checkout or the default branch, so compare `git rev-parse HEAD` in it with the intended base SHA before editing.
 
+When a worker inherits context from another checkout, include the parent and worker repository roots in the handoff. Verify the worker's root with `git rev-parse --show-toplevel` and pin the intended starting SHA there. Translate a parent-checkout file path to a repository-relative path, resolve it from the worker root, and reread the worker's file before relying on inherited content or line numbers. Check containment after resolving symlinks and stop on an escaping path or a missing required file in the worker. Keep paths to explicitly authorized external artifacts pointing to those artifacts.
+
 
 ## Integration with Workflows
 
@@ -44,6 +46,8 @@ When work in a worktree is done, verify tests pass, then present exactly 3 optio
 2. **Push + PR**: push branch, create PR with `gh pr create`, keep worktree until merged
 3. **Keep as-is**: leave branch and worktree for later
 Discarding is never offered as an option. Delete the branch and worktree only when the user asks for it explicitly, and require typing "discard" to confirm first. No silent discards.
+
+For cleanup, keep lifecycle ownership exclusive from inspection through removal. Stop other processes that could use or write the tree. Bind each approved name to its registered path, checkout and administrative identity, and HEAD. After confirmation, re-resolve each name and verify the same identity, current-checkout exclusion, and ownership. Refuse assume-unchanged or skip-worktree index entries without clearing their flags. Recheck tracked, untracked, and ignored status with fsmonitor disabled immediately before plain `git worktree remove`. Stop if any check fails and preserve files that appeared after inspection.
 
 ### Local merge and recovery
 

@@ -137,10 +137,16 @@ local review. The set:
 - a file named exactly `credentials` (the AWS and gcloud CLI convention)
 - Claude Code's exact basenames `.credentials.json` and `.claude.json` at any
   path depth; these can contain sign-in tokens, saved API keys, or MCP server secrets
+- paths known to be encrypted in Git and materialized as plaintext in the
+  workspace, such as files decrypted by Git checkout filters
 
-Decide on the path alone; never read the file's content to make the call. For a
-rename or copy, test the old path as well as the new one: a file moved away from
-a secret-shaped name still carries the secret.
+Decide from path and trusted metadata without opening the workspace file. For
+checkout decryption, inspect the effective attributes for the captured path
+without running filters. Consider the commit or index attributes, approved
+attribute overrides, and operator-approved filter configuration. Withhold
+suspected decrypting paths when that provenance cannot be verified. For a
+rename or copy, apply the checks to both the old and new paths. Preserve local
+coverage for every withheld path.
 Report each excluded path in the packet description so the operator knows it
 was withheld.
 

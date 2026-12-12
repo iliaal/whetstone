@@ -47,16 +47,17 @@ fi
 WORKTREE_DIR="$GIT_ROOT/.worktrees"
 
 resolve_worktree() {
-  local name="$1" candidate registered
+  local name="$1" candidate registered registry
   git check-ref-format --branch "$name" >/dev/null 2>&1 || return 1
   candidate=$(realpath -e -- "$WORKTREE_DIR/$name") || return 1
   [[ "$candidate" == "$WORKTREE_DIR/"* ]] || return 1
+  registry=$(git worktree list --porcelain) || return 1
   while IFS= read -r registered; do
     if [[ "$registered" == "worktree $candidate" ]]; then
       printf '%s\n' "$candidate"
       return 0
     fi
-  done < <(git worktree list --porcelain)
+  done <<< "$registry"
   return 1
 }
 
@@ -356,33 +357,76 @@ copy_env_to_worktree() {
   echo ""
 }
 
+check_clean_owned_worktree() {
+  local worktree_path="$1" current_root="$CURRENT_ROOT" owner_file status
+  if [[ "$CURRENT_BARE" == false ]]; then
+    current_root=$(git rev-parse --show-toplevel) || return 1
+  fi
+  owner_file=$(git -C "$worktree_path" rev-parse --git-path whetstone-owner) || return 1
+  if [[ "$current_root" == "$worktree_path" || ! -f "$owner_file" || "$(cat "$owner_file")" != "$WORKTREE_SESSION_ID" ]]; then
+    echo "Refusing current or unowned worktree: $worktree_path" >&2
+    return 1
+  fi
+  if git -C "$worktree_path" ls-files -v -z | LC_ALL=C grep -z '^[a-zS] ' >/dev/null; then
+    echo "Refusing worktree with assume-unchanged or skip-worktree index entries: $worktree_path" >&2
+    return 1
+  else
+    local scan_status=("${PIPESTATUS[@]}")
+    [[ "${scan_status[0]}" == 0 && "${scan_status[1]}" == 1 ]] || return 1
+  fi
+  status=$(git -C "$worktree_path" -c core.fsmonitor=false -c core.ignoreStat=false \
+    status --porcelain --untracked-files=all --ignored=matching) || return 1
+  if [[ -n "$status" ]]; then
+    echo "Refusing worktree with tracked, untracked, or ignored changes: $worktree_path" >&2
+    return 1
+  fi
+}
+
+worktree_cleanup_identity() {
+  local worktree_path="$1" git_dir head
+  git_dir=$(git -C "$worktree_path" rev-parse --absolute-git-dir) || return 1
+  head=$(git -C "$worktree_path" rev-parse --verify HEAD) || return 1
+  stat -c '%d:%i' -- "$worktree_path" "$git_dir" || return 1
+  stat -c '%d:%i:%w:%z' -- "$git_dir/whetstone-owner" || return 1
+  printf '%s\n' "$head"
+}
+
 cleanup_worktrees() {
   if [[ $# -eq 0 || -z "${WORKTREE_SESSION_ID:-}" ]]; then
     echo "Usage: set WORKTREE_SESSION_ID before create; cleanup <owned-name> [owned-name...]" >&2
     return 1
   fi
-  local name worktree_path owner_file status response
-  local to_remove=()
-  for name in "$@"; do
+  local name index worktree_path approved_path current_identity response
+  local names=("$@") to_remove=() identities=()
+  for name in "${names[@]}"; do
     worktree_path=$(resolve_worktree "$name") || return 1
-    owner_file=$(git -C "$worktree_path" rev-parse --git-path whetstone-owner)
-    if [[ "$CURRENT_ROOT" == "$worktree_path" || ! -f "$owner_file" || "$(cat "$owner_file")" != "$WORKTREE_SESSION_ID" ]]; then
-      echo "Refusing current or unowned worktree: $worktree_path" >&2
-      return 1
-    fi
-    status=$(git -C "$worktree_path" status --porcelain --untracked-files=all --ignored=matching) || return 1
-    if [[ -n "$status" ]]; then
-      echo "Refusing worktree with tracked, untracked, or ignored changes: $worktree_path" >&2
-      return 1
-    fi
+    for approved_path in "${to_remove[@]}"; do
+      if [[ "$approved_path" == "$worktree_path" ]]; then
+        echo "Refusing duplicate cleanup path: $worktree_path" >&2
+        return 1
+      fi
+    done
+    check_clean_owned_worktree "$worktree_path" || return 1
+    current_identity=$(worktree_cleanup_identity "$worktree_path") || return 1
     to_remove+=("$worktree_path")
+    identities+=("$current_identity")
   done
   printf 'Remove these session-owned clean worktrees?\n'
   printf '  %s\n' "${to_remove[@]}"
   echo "Confirm no process is using them. Remove? (y/n)"
   read -r response || response=""
   [[ "$response" == y ]] || return 0
-  for worktree_path in "${to_remove[@]}"; do
+  for index in "${!to_remove[@]}"; do
+    name=${names[index]}
+    if ! worktree_path=$(resolve_worktree "$name") || [[ "$worktree_path" != "${to_remove[index]}" ]]; then
+      echo "Refusing worktree whose registered path changed after confirmation: $name" >&2
+      return 1
+    fi
+    if ! current_identity=$(worktree_cleanup_identity "$worktree_path") || [[ "$current_identity" != "${identities[index]}" ]]; then
+      echo "Refusing worktree whose checkout or revision changed after confirmation: $worktree_path" >&2
+      return 1
+    fi
+    check_clean_owned_worktree "$worktree_path" || return 1
     git worktree remove "$worktree_path" || return 1
     printf 'Removed: %s\n' "$worktree_path"
   done

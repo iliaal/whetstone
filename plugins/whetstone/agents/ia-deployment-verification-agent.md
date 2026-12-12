@@ -92,6 +92,8 @@ For each destructive step:
 
 If a Laravel `MigrationEnded` event feeds a deployment gate, require a successful migration command exit and verify the expected committed change or migration ledger entry through a separate connection to the intended database. Laravel can emit the event before the transaction commits and before recording the migration.
 
+If the database uses read/write splitting, run the committed schema check through a separate connection explicitly pinned to the primary. Record the database and schema used by the check. A lagging replica can still report the prior schema after a successful migration.
+
 ```sql
 -- Verify migration completed
 SELECT COUNT(*) FROM records WHERE new_column IS NULL AND old_column IS NOT NULL;
