@@ -20,59 +20,79 @@ RENDERED = json.loads((FIXTURES / "gfm-rendered.json").read_text())
 SAMPLES = json.loads((FIXTURES / "bodyhtml-samples.json").read_text())
 
 
-@pytest.mark.parametrize("exit_code", [0, 1])
-@pytest.mark.parametrize("document", [
+@pytest.mark.parametrize("caller", [
+    "commands/ia-resolve-pr.md",
     "agents/ia-pr-comment-resolver.md",
-    "skills/ia-receiving-code-review/references/fix-and-handoff.md",
+    "skills/ia-receiving-code-review/SKILL.md",
 ])
-def test_review_reply_example_preserves_thread_body_and_exit_status(tmp_path, exit_code, document):
-    source = HELPER.parents[2] / document
-    section = source.read_text().split("Draft", 1)[1]
-    example = re.search(r"```bash\n(.*?)```", section, re.S)
-    assert example, "Review-thread reply must provide an executable example"
-    body = 'Fixed `path` with "quotes".\n$(touch unexpected) ${HOME} \\n\n'
+@pytest.mark.parametrize("channel,mutation,field,selector", [
+    ("Inline review thread", "addPullRequestReviewThreadReply", "thread", "pullRequestReviewThreadId"),
+    ("PR conversation", "addComment", "pr", "subjectId"),
+])
+@pytest.mark.parametrize("exit_code,missing_draft", [(0, False), (17, False), (1, True)],
+                         ids=["success", "failed-send", "missing-draft"])
+def test_review_reply_example_preserves_destination_body_and_exit_status(
+        tmp_path, caller, channel, mutation, field, selector, exit_code, missing_draft):
+    source = HELPER.parents[2] / caller
+    links = re.findall(r"\]\(([^)#]+)#github-pr-reviews\)", source.read_text())
+    assert len(links) == 1, f"{caller} must link the canonical reply procedure"
+    procedure = (source.parent / links[0]).resolve()
+    assert procedure == HELPER.parents[2] / "skills/ia-receiving-code-review/references/fix-and-handoff.md"
+    section = procedure.read_text().split("\n## GitHub PR reviews\n", 1)[1]
+    section = section.split(f"\n### {channel}\n", 1)[1].split("\n### ", 1)[0]
+    examples = re.findall(r"^```bash\n(.*?)^```$", section, re.M | re.S)
+    sends = [example for example in examples if f"{mutation}(input:" in example]
+    assert len(sends) == 1, f"{channel} must provide one executable mutation example"
+
+    body = 'Fixed `path` with "quotes" and café.\r\n$(touch unexpected) ${HOME} \\n\n'.encode()
     reply = tmp_path / "approved reply.md"
-    reply.write_text(body)
+    if not missing_draft:
+        reply.write_bytes(body)
     capture = tmp_path / "request.json"
     mock = tmp_path / "gh"
     mock.write_text("""#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
 args = sys.argv[1:]
-assert args[0] == 'api', args
-fields = {}
-for flag, field in zip(args[2::2], args[3::2]):
-    key, value = field.split('=', 1)
-    if flag == '-F' and value.startswith('@'):
-        value = Path(value[1:]).read_text()
-    else:
-        assert flag == '-f', flag
-    fields[key] = value
-Path(os.environ['CAPTURE']).write_text(json.dumps({'endpoint': args[1], 'fields': fields}))
+body_arg = next((arg for flag, arg in zip(args, args[1:])
+                 if flag == '-F' and arg.startswith('body=@')), None)
+assert body_arg is not None, args
+try:
+    body = Path(body_arg.removeprefix('body=@')).read_bytes()
+except FileNotFoundError:
+    sys.exit('gh: approved reply file missing')
+Path(os.environ['CAPTURE']).write_text(json.dumps({'args': args, 'body_hex': body.hex()}))
 sys.exit(int(os.environ['EXIT_CODE']))
 """)
     mock.chmod(0o755)
+    host = "approved.example.invalid"
+    thread_id = "PRRT_opaque-thread-id"
+    pr_id = "PR_opaque-pull-request-id"
     result = subprocess.run(
-        ["bash", "-c", example.group(1)], cwd=tmp_path, text=True, capture_output=True,
+        ["bash", "-c", sends[0]], cwd=tmp_path, text=True, capture_output=True,
         env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}",
-             "THREAD_ID": "PRRT_opaque-thread-id", "REPLY_FILE": str(reply),
-             "PR_NUMBER": "123", "COMMENT_ID": "456",
+             "GH_HOST": "ambient.example.invalid", "GH_REPO": "other-owner/other-repo",
+             "PR_HOST": host, "THREAD_ID": thread_id, "PR_ID": pr_id,
+             "REPLY_FILE": str(reply), "PR_NUMBER": "123", "COMMENT_ID": "456",
              "CAPTURE": str(capture), "EXIT_CODE": str(exit_code)},
     )
     assert result.returncode == exit_code, result.stderr
-    request = json.loads(capture.read_text())
-    fields = request["fields"]
-    assert fields["body"] == body
-    if document.startswith("agents/"):
-        assert request["endpoint"] == "graphql"
-        assert fields["thread"] == "PRRT_opaque-thread-id"
-        assert "pullRequestReviewThreadId: $thread" in fields["query"]
-        assert "body: $body" in fields["query"]
-        assert "addPullRequestReviewThreadReply" in fields["query"]
-    else:
-        assert request["endpoint"] == "repos/{owner}/{repo}/pulls/123/comments/456/replies"
-        assert set(fields) == {"body"}
     assert not (tmp_path / "unexpected").exists()
+    if missing_draft:
+        assert "approved reply file missing" in result.stderr
+        assert not capture.exists()
+        assert not reply.exists()
+        return
+
+    request = json.loads(capture.read_text())
+    args = request["args"]
+    dest_id = thread_id if field == "thread" else pr_id
+    assert args[:5] == ["api", "graphql", "--hostname", host, "-f"]
+    assert f"{selector}: ${field}" in args[5]
+    assert "body: $body" in args[5]
+    assert args[6:] == ["-f", f"{field}={dest_id}", "-F", f"body=@{reply}"]
+    assert bytes.fromhex(request["body_hex"]) == body
+    assert reply.read_bytes() == body
 
 
 def run_mock(tmp_path, responses, args=("123", "owner/repo"), permissions=None, hostname=""):
