@@ -5,7 +5,7 @@ argument-hint: "[feature description, bug report, or improvement idea]"
 
 # Create a plan for a new feature or bug fix
 
-Follow the `ia-planning` skill for methodology (file persistence in `.plan/`, phase sizing, context management rules). This command adds structured research, issue templates, and `docs/plans/` output on top of that methodology.
+Follow the `ia-planning` skill for phase sizing, context management, and continuity on the selected artifact. This command adds structured research, issue templates, and `docs/plans/` output.
 
 **Interaction mode:** Only explicit caller-provided non-interactive context enables pipeline mode. In that mode, replace routine questions with conservative in-scope defaults, preserve material unresolved choices in the plan, and return its exact path to the parent. `disable-model-invocation` metadata does not imply approval or headless execution.
 
@@ -155,7 +155,7 @@ Before finalizing, re-read the brainstorm document and verify:
 mkdir -p docs/plans/
 ```
 
-Use the Write tool to save the complete plan to `docs/plans/YYYY-MM-DD-<type>-<descriptive-name>-plan.md`. This step is mandatory and cannot be skipped, even when running as part of LFG or other automated pipelines.
+Save the complete plan to `docs/plans/YYYY-MM-DD-<type>-<descriptive-name>-plan.md`. If the path exists, verify that it is a regular file inside the repository, read it, and confirm that it belongs to the same work before revising it. Preserve its decisions and progress unless an authorized revision changes them. If the plan belongs to different work or its identity is uncertain, choose a distinct path (for example, append `-2` before `-plan.md`). Create new files without overwriting existing entries. If another writer claims the path before creation, select a new suffix.
 
 Confirm: "Plan written to docs/plans/[filename]"
 
@@ -182,7 +182,7 @@ Examples:
 
 After writing the plan file in interactive mode, use the **AskUserQuestion tool** with at most four options per question. Load it with ToolSearch `select:AskUserQuestion` if needed. In pipeline mode, return to the parent instead:
 
-**Question:** "Plan ready at `docs/plans/YYYY-MM-DD-<type>-<name>-plan.md`. What would you like to do next?"
+**Question:** "Plan ready at `<exact-plan-path>`. What would you like to do next?"
 
 **Options:**
 1. **Read or review** - Choose editor, independent review, or self-review
@@ -227,6 +227,6 @@ Include any additional caller constraints in the task before launching. Report t
 
 ## Issue Creation
 
-Follow the issue creation procedure in [workflow-issue-formatting.md](../shared-references/workflow-issue-formatting.md#issue-creation) (tracker detection, GitHub/Linear commands).
+Follow the [issue creation procedure](../shared-references/workflow-issue-formatting.md#issue-creation) to verify the tracker target and audience. Prepare a separate sanitized draft with the exact title and scoped body for that audience. Bind the action to the approved destination and draft by digest or exact readback. Obtain any missing authority for the exact text and posting action before disclosure. Return unresolved approval to the parent in pipeline mode.
 
 NEVER CODE! Just research and write the plan.

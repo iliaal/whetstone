@@ -83,10 +83,15 @@ ensure_mydaemon /run/mydaemon.sock /var/lock/mydaemon.lock
 ```
 Use the daemon's functional probe on the expected endpoint. Checking that the socket file exists accepts stale paths. Bound each attempt and return a failure when the readiness budget expires. In `pgrep … || mydaemon … &`, `&` backgrounds the whole list and the subshell can keep fd 9 open until the daemon exits.
 
-**Idempotent operations**: safe to rerun:
+**Idempotent operations.** Compare existing link text byte for byte. The sentinel preserves trailing newlines through command substitution. `ln -sT` treats an existing directory as a conflict.
 ```bash
 ensure_dir()  { [[ -d "$1" ]] || mkdir -p -- "$1"; }
-ensure_link() { [[ -L "$2" ]] || ln -s -- "$1" "$2"; }
+ensure_link() {
+    local existing
+    [[ -L "$2" ]] || { ln -sT -- "$1" "$2"; return; }
+    existing=$(readlink -n -- "$2" && printf .) || return
+    [[ "${existing%.}" == "$1" ]]
+}
 ```
 
 A linear script with irreversible steps (commit, push, tag, publish) must be re-runnable from any failure point, not just idempotent per primitive: make each step check-and-skip (`release_exists "$tag" || create_release "$tag"`) so a failure at step 4 is repaired by one re-invocation instead of a hand-reconstruction of steps 4-6.

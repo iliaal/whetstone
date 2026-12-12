@@ -1,16 +1,18 @@
 # Operational Patterns
 
+Resume from the approved plan and its selected progress tracker. If one artifact serves both roles, keep state there. If the approval source is separate or read-only, read its approved revision and record progress in the tracker. Use `.plan/task_plan.md` only when the work selected the scratch format.
+
 ## Context Management Rules
 
 | Situation | Action |
 |-----------|--------|
-| Starting new phase | Read .plan/task_plan.md (refresh goals in attention window) |
-| Discovery changes the plan | Record it under the affected phase or decision in .plan/task_plan.md |
-| After completing phase | Update status, verification result, and `## Next Step` in .plan/task_plan.md |
+| Starting new phase | Read the approved plan and selected tracker |
+| Discovery changes the plan | Record it under the affected phase or decision in the selected artifact, subject to approval |
+| After completing phase | Update status, verification result, and next step in the tracker |
 | Image/PDF evidence must survive the turn | Record only the deciding observation under the affected phase |
-| Resuming after gap | Read .plan/task_plan.md, run `git diff --stat`, and reconcile actual vs planned state |
+| Resuming after gap | Read the approved plan and tracker, run `git diff --stat`, and reconcile actual vs planned state |
 | Just wrote a file | Don't re-read it (still in context) |
-| Error occurred | Log the error class and location to .plan/task_plan.md, redacting secrets, tokens, and credentials even when they appear verbatim in the output read; then read relevant files for state |
+| Error occurred | Record the error class and location in the tracker, redact secrets, tokens, and credentials, then read relevant files for state |
 
 **Cut first vs protect.**
 
@@ -44,17 +46,17 @@ If you can answer these, your planning is solid:
 
 | Question | Source |
 |----------|--------|
-| Where am I? | `## Next Step` in .plan/task_plan.md, confirmed against per-phase `Status:` |
+| Where am I? | The tracker's next step, confirmed against per-phase status |
 | Where am I going? | Remaining phases |
 | What's the goal? | Approach section |
-| What have I learned? | Decisions and affected phase notes in .plan/task_plan.md |
-| What have I done? | Phase status and verification results in .plan/task_plan.md |
+| What have I learned? | Decisions in the approved plan and affected phase notes in the tracker |
+| What have I done? | Phase status and verification results in the tracker |
 
 ## Session Continuity & Traceability
 
-**Intermediate outputs for long sessions.** Add a numbered file under `.plan/` only when a phase produces recovery state that does not fit clearly in `task_plan.md` or the working-tree diff. Read durable state, not conversation memory, when resuming after compaction or across sessions.
+**Intermediate outputs for long sessions.** Add a recovery artifact only when the selected tracker and working-tree diff cannot hold the needed state. For a scratch plan, use a numbered file under `.plan/`. Read the durable state when resuming after compaction or across sessions.
 
-**Session continuity.** At session start or after compaction: read `## Next Step` at the head of `.plan/task_plan.md`, confirm it against the per-phase `Status:` fields and the working-tree diff, then resume there. Refresh `Next Step` whenever a phase `Status` changes. Before an interruption, record the stopping point, completed verification, and any blocker that changes the next action.
+**Session continuity.** At session start or after compaction, resolve the recorded artifact identity before following its next step. Confirm the step against phase status and the working-tree diff. Refresh the next step whenever phase status changes. Before an interruption, record the stopping point, completed verification, and blockers that change the next action.
 
 **SHA recording.** When an external tracker, review boundary, or multi-session handoff needs commit traceability, note the commit SHA inline: `- [x] Task 1.1 \`abc1234\``. Skip it when version control already makes the relationship obvious.
 

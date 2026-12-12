@@ -29,7 +29,7 @@ Resolve one verification scope before classifying or scanning changes:
 1. In `pre-pr` mode, resolve the PR base (`gh pr view --json baseRefName -q .baseRefName`) or the repository's verified default branch. Freeze the current HEAD and resolve the merge-base against the available base ref. If resolution fails, report NOT READY and name the missing input.
    - By default, verify the committed HEAD. Use a matching clean checkout ([index flags](../skills/ia-code-review/references/scope-resolution.md#hidden-index-flags-defeat-the-clean-checkout-gate) can hide edits) or materialize HEAD in an isolated checkout if the caller's checkout is dirty. Record the frozen HEAD as the candidate.
    - When the caller explicitly includes local changes, materialize the complete intended source in an isolated checkout at HEAD, with the selected working-tree changes and explicitly selected untracked files. Preserve the original checkout and index. Stage the selected content only in the isolated checkout and use `git write-tree` there to freeze it. Record the resulting tree ID as the candidate and label the result with its local scope.
-   - Run project gates, build, type checks, lint, and tests from the checkout of that candidate. Classify files and run all diff-based checks against `git diff --no-textconv --no-ext-diff <merge-base-sha> <candidate>` and its `--name-only` form. Read source context from that same candidate. Establish the source identity of reused build artifacts and ignored inputs that affect the result. Recheck the candidate's source identity after applicable gates and phases. If any command changes the selected source or the execution cannot be bound to the candidate, stop and report NOT READY.
+   - Run gates, build, type checks, lint, and tests in the candidate checkout. Classify files and run endpoint checks against `git diff --no-textconv --no-ext-diff <merge-base-sha> <candidate>` and its `--name-only` form. Read source context from the candidate. Establish the source identity of reused build artifacts and relevant ignored inputs. Recheck source identity after gates and phases. Report NOT READY if selected source changed or execution cannot be bound to the candidate.
 2. In `pre-commit` mode, freeze the complete index tree and its staged diff (`git diff --no-textconv --no-ext-diff --cached`). Run every applicable phase in an isolated checkout of that complete index tree, including unchanged tracked inputs. Preserve the caller's index and unstaged work when preparing verification. Do not copy unstaged source, configuration, or fixtures into the isolated checkout. Report NOT READY if the staged tree cannot be verified in isolation. Before issuing READY, confirm the caller's index still matches the tested snapshot; otherwise repeat verification or report NOT READY. In `quick`/`full` mode, use the caller's selected scope, defaulting to tracked staged and unstaged changes (`git diff --no-textconv --no-ext-diff HEAD`) plus explicitly enumerated untracked files. Record the selected scope and tested tree in the report. An empty selected diff is not evidence that a feature branch is unchanged.
 3. Classify the selected files:
    - **frontend**: files under `src/components/`, `src/pages/`, `app/`, `*.tsx`, `*.jsx`, `*.vue`, `*.svelte`, `*.css`, `*.scss`, templates
@@ -39,7 +39,7 @@ Resolve one verification scope before classifying or scanning changes:
 
 4. Apply phase filters (pre-pr mode only):
    - **Performance**: skip for docs-only changes
-   - **Accessibility**: skip for backend-only or docs-only changes
+   - **Accessibility**: skip when the change cannot affect an accessible interface or interaction
    - **Infrastructure**: skip for pure frontend changes (no migrations, no env changes, no CI changes)
    - **Documentation**: always run when user-facing files changed; skip for internal refactors with no API/behavior change
 
@@ -122,7 +122,9 @@ Flag critical/high vulnerabilities as blockers. Moderate/low are warnings.
 - `.env` files staged for commit
 - `dangerouslySetInnerHTML`, `eval()`, raw SQL string concatenation
 
-Print only file names or `file:line` from the secret scan, never the matched line: a match echoed to the terminal puts the live value into tool output and the session transcript. Scan the selected scope, not always the index. For a staged scan, use `git diff --no-textconv --no-ext-diff --cached -i -G'<pattern>' --name-only`, or `git grep --cached -n -I -i -E '<pattern>' -- <files> | cut -d: -f1,2`. In `pre-pr` mode, use `git diff --no-textconv --no-ext-diff -i -G'<pattern>' --name-only <merge-base-sha> <candidate>`, or `git grep -n -I -i -E '<pattern>' <candidate> -- <files> | cut -d: -f2,3` (a revision grep prefixes each hit with `<candidate>:`). Treat each hit as "inspect this location", not as text to quote.
+Print file names or `file:line` only. Keep matched lines out of tool output and transcripts. For staged scope, use `git diff --no-textconv --no-ext-diff --cached -i -G'<pattern>' --name-only` or `git grep --cached -n -I -i -E '<pattern>' -- <files> | cut -d: -f1,2`. For a pre-PR endpoint, use `git diff --no-textconv --no-ext-diff -i -G'<pattern>' --name-only <merge-base-sha> <candidate>` or `git grep -n -I -i -E '<pattern>' <candidate> -- <files> | cut -d: -f2,3`.
+
+Apply the [security sentinel's history scan](../agents/ia-security-sentinel.md#phase-2-core-security-scanning-protocol) to [exposed commits](../skills/ia-code-review/references/scope-resolution.md#history-secret-scan-for-publication). Unverified history is Security `ERROR`. For local-only scope, report endpoint coverage.
 
 Classify each changed file by its content (magic bytes or control bytes), not its extension. List files the text scan cannot inspect, including archives, office documents, databases, PDFs, and binary key stores, as `unscanned, open manually`; do not exempt minified text bundles. Report the unscanned count as at least a warning when nonzero. If enumeration or reading fails, report the count as unknown and the scan as `ERROR`, never zero or `CLEAN`.
 
@@ -144,18 +146,17 @@ Scan the diff for common performance regressions:
 
 Report: file:line for each concern. These are warnings, not blockers, unless an unbounded query hits a table known to be large.
 
-### 8. Accessibility (pre-pr only, skip for backend-only and docs-only changes)
+### 8. Accessibility (pre-pr only, when applicable)
 
-If the diff touches frontend markup, templates, or components, dispatch the `ia-accessibility-tester` agent for a full WCAG pass (keyboard navigation, screen reader, contrast, ARIA, forms, cognitive) and fold its findings into this phase's report row.
+Scope coverage to affected behavior, including CSS-only changes. For broad changes, dispatch `whetstone:ia-accessibility-tester` for a full WCAG pass over the affected interface. For narrow changes or an unavailable agent, run the relevant inline checks:
 
-Fall back to the inline checks below only for a tiny diff where a full agent dispatch isn't warranted, or when the agent is unavailable:
+- **Keyboard**: verify focus and operation. Flag `onClick` on non-interactive elements without `role`, `tabIndex`, and keyboard handling.
+- **ARIA**: check custom controls for roles, accessible names, and state (`aria-expanded`, `aria-selected`).
+- **Contrast**: check changed colors at 4.5:1 for text or 3:1 for large text.
+- **Focus and motion**: test changed focus styles by keyboard and changed animations under reduced motion.
+- **Images**: require meaningful `alt`, or `alt=""` for decorative images with `aria-hidden`.
 
-- **Keyboard navigation**: interactive elements (`button`, `a`, custom clickable divs) must be focusable and operable via keyboard. Flag `onClick` on non-interactive elements without `role`, `tabIndex`, and `onKeyDown`.
-- **ARIA attributes**: custom interactive elements (dropdowns, modals, tabs, accordions) need appropriate `role`, `aria-label`/`aria-labelledby`, and state attributes (`aria-expanded`, `aria-selected`).
-- **Contrast**: if color values changed in the diff (CSS/Tailwind custom colors), flag for contrast ratio verification (4.5:1 text, 3:1 large text).
-- **Image alt text**: new `<img>` tags or `Image` components must have non-empty `alt` (or explicit `alt=""` for decorative images with `aria-hidden`).
-
-Report: file:line for each finding. These are warnings. Skip this phase entirely if no frontend markup was changed.
+Report the scope checked and `file:line` for each warning.
 
 ### 9. Infrastructure (pre-pr only, skip for pure frontend changes)
 
@@ -220,7 +221,7 @@ Produce a structured report:
 - [list non-blocking concerns]
 ```
 
-If NOT READY, list exactly what needs fixing before the PR can proceed. A READY result before a push must cover the exact tree intended to be pushed.
+If NOT READY, list exactly what needs fixing before the PR can proceed. A pre-PR READY result for publication must cover both the exact tree and the commits that will be exposed.
 
 ## Integration
 

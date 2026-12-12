@@ -1,8 +1,8 @@
 # plan format
 
-## Planning Files
+## Scratch planning files
 
-Create the `.plan/` directory and write `.plan/task_plan.md` from the [plan template](#plan-template). Before writing, check for an existing `task_plan.md` with unchecked tasks and apply the never-overwrite gate below. Add `.plan/` to `.gitignore` if it is not already ignored.
+When the selected artifact is a scratch plan, check for an existing `task_plan.md` with unchecked tasks and apply the never-overwrite gate below. In a Git checkout, use its native index and confirm with `git ls-files -- .plan/` that the directory contains no tracked files. If needed, add `.plan/` to `.gitignore`, then check `git check-ignore -- .plan .plan/task_plan.md` reports both paths. Use a different approved artifact if the scratch paths cannot be kept untracked and ignored. Create `.plan/` and write `task_plan.md` from the [plan template](#plan-template).
 
 `.plan/` files are ephemeral working state; do not commit them. Old files are overwritten when starting a new feature. Before overwriting, check the existing `task_plan.md` for unchecked tasks: same work continuing means update in place, different work over an incomplete plan means stop and ask which plan wins. Never bulk-close or silently discard another plan's open items (the same rule applies to items mirrored into an external tracker). Within a multi-phase feature, use numbered intermediate files (`01-setup.md`, `02-phase1-complete.md`) to preserve state across phases. `docs/plans/` is the separate, committed home for a formal plan document; `.plan/` supports the work session.
 
@@ -10,7 +10,7 @@ Create the `.plan/` directory and write `.plan/task_plan.md` from the [plan temp
 |------|---------|-------------|
 | `.plan/task_plan.md` | Goal, decisions, next step, phases, discoveries that affect the plan, and errors that affect recovery | When a decision, phase state, or recovery point changes |
 
-Do not create secondary findings or progress logs solely to prove activity. Add another planning artifact only when it carries state that `task_plan.md` cannot express clearly or when the user requested it as a deliverable.
+Add a recovery artifact only when the selected tracker and working-tree diff cannot hold the needed state, or when the user requested the artifact.
 
 ## Test Discovery (Existing Projects)
 

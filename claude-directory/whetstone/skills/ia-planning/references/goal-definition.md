@@ -14,8 +14,8 @@ Planning exists to reduce implementation risk and preserve necessary state. Scal
 
 1. Run the *Goal Quality Gate* on the stated goal.
 2. Pick the path per *When to Plan*: full plan, flat list, or skip.
-3. For a full plan, create `.plan/` per [plan-format.md](./plan-format.md#planning-files).
-4. Write the plan per the [plan template](./plan-format.md#plan-template), applying the quality, sizing, and task rules.
+3. For a full plan, select the [durable artifact](../SKILL.md#durable-state) for the work. Create scratch files per [plan-format.md](./plan-format.md#scratch-planning-files) when selecting the scratch format.
+4. Write the plan in the selected format. Use the [plan template](./plan-format.md#plan-template) for scratch work and apply its quality, sizing, and task rules in any format.
 5. Run the [Verify checklist](../SKILL.md#authority-and-verification) against the finished plan.
 6. Continue authorized implementation unless [Execution handoff](./execution-handoff.md#execution-handoff) identifies a material choice.
 
@@ -39,7 +39,7 @@ Reject pure-activity goals ("make progress", "keep investigating", "improve thin
 
 Create a plan when it lowers implementation risk or preserves state that the current context cannot safely carry. A plan is a support artifact, not progress toward the requested capability.
 
-- **Full plan** (`.plan/` directory): multi-phase work that crosses sessions or context limits, has interdependent decisions, or needs durable recovery state
+- **Full plan** (selected durable artifact): multi-phase work that crosses sessions or context limits, has interdependent decisions, or needs durable recovery state
 - **Flat list** (inline checklist): clear multi-step work that fits in one session and has no durable decision record to preserve
 - **Skip the plan artifact**: direct implementation with clear scope, known acceptance criteria, and no material unresolved choice
 

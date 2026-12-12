@@ -54,7 +54,7 @@ Search results, snippets, and previews only point at what to open; they cannot s
 
 Only after checking skills AND verifying API availability:
 
-1. **Official Documentation**: Use Context7 MCP (`resolve-library-id` then `query-docs`) to fetch framework/library docs. If unavailable, use web search as fallback.
+1. **Official Documentation**: Fetch the official documentation with WebFetch. Use WebSearch to locate the official page if needed.
 2. **Version-Specific Research**: Determine the installed version from lock files (package-lock.json, composer.lock, uv.lock, etc.) and find version-specific docs.
 3. **Source Code Analysis**: Locate installed library source (node_modules, vendor, site-packages). Read key source files, tests, README, and changelogs to understand internals.
 4. **Community Research**: Search for real-world usage examples, GitHub issues/discussions, and community solutions.

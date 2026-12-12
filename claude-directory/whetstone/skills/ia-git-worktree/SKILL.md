@@ -43,11 +43,11 @@ For a PR review, fetch the head into a review ref (`git fetch --no-tags origin "
 |---------|---------|
 | List | `git worktree list` |
 | Path of a tree | `git worktree list --porcelain`, then the `worktree` line for the branch; the caller applies it as workdir |
-| Clean up | For each named tree this session created: require `git -C <tree> status --porcelain --untracked-files=all --ignored=matching` to print nothing, confirm with the user, then `git worktree remove <tree>` from the main checkout |
+| Clean up | For each named tree this session created, record its registered path, checkout and Git administration directory identities, and HEAD. Check cleanliness and obtain confirmation. After confirmation recheck the recorded identities and cleanliness immediately before plain `git worktree remove <tree>` from the main checkout. Stop if anything differs. |
 
 Run commands with `env -C "$target" <command>` or the harness workdir argument. Run cleanup from the main checkout; inside a linked tree, `git rev-parse --show-toplevel` returns that linked tree.
 
-Cleanup refuses the current checkout, another session's tree, and any tree with tracked, untracked, or ignored files. Copied `.env` files and installed dependencies therefore need explicit user-managed disposition first. Confirm no process uses the named trees. Keep Git's removal safeguards, including locked-tree refusal: never pass `--force` or suppress failures to finish cleanup. Before `git worktree prune` after a tree ran agent or third-party code, list `$(git rev-parse --git-common-dir)/worktrees` with `ls -la` and `unlink` any symlink there: prune follows planted symlinks and deletes their targets' contents.
+Keep lifecycle ownership exclusive through removal and stop any process using the tree. Reject the current checkout, an unowned tree, and a target listed twice. Require a successful `git -C <tree> -c core.fsmonitor=false -c core.ignoreStat=false status --porcelain --untracked-files=all --ignored=matching` with empty output and a successful `git -C <tree> ls-files -v -z` with no lowercase or `S` entry tags. Check both before and after confirmation. Preserve trees with changes or hidden index flags and leave locked trees to Git's ordinary refusal. Before `git worktree prune` after a tree ran agent or third-party code, list `$(git rev-parse --git-common-dir)/worktrees` with `ls -la` and `unlink` any symlink there: prune follows planted symlinks and deletes their targets' contents.
 
 A worktree under `.worktrees/` is a second checkout inside the repository. Tests that walk the tree with `rglob` or `find` see it even though Git excludes hide it; for parallel suites, create the worktrees outside the repository.
 

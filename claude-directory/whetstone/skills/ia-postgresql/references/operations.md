@@ -90,7 +90,9 @@ SELECT slot_name,
 FROM pg_replication_slots;
 ```
 
-Synchronous commit levels: `off` (lose ~600ms on crash) to `remote_apply` (read-your-writes guarantee). Provision N+1 standbys for N required confirmations.
+With `synchronous_commit = off`, a crash can lose recently acknowledged commits. With `remote_apply`, a commit waits for WAL replay on the synchronous standbys that acknowledge it. If `synchronous_standby_names` is empty, it waits only for local durability. For read-your-writes, route the follow-up read to the primary or verify that the selected replica on the correct timeline has replayed the required WAL position before starting the read. [PostgreSQL WAL settings](https://www.postgresql.org/docs/18/runtime-config-wal.html#GUC-SYNCHRONOUS-COMMIT)
+
+Provision at least N+1 eligible standbys to retain N confirmations after losing one standby.
 
 For manual failover, fence the old primary from all writes before promotion, including after a restart or network recovery. Use the standby's `SELECT pg_promote()` (PG12+) and verify promotion completed and only the promoted node can accept writes before sending traffic there. Keep the old primary fenced until it rejoins as a standby. Use `pg_rewind` if its prerequisites are met, or rebuild it from a new base backup. Verify equivalent fencing in managed failover. See [PostgreSQL failover](https://www.postgresql.org/docs/18/warm-standby-failover.html).
 

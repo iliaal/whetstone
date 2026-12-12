@@ -514,11 +514,14 @@ This example specifies a service contract: `GET types` returns capability object
 </principle>
 
 <principle name="crud-completeness">
+
 ## CRUD Completeness
 
-Every data type the agent can create, it should be able to read, update, and delete. Incomplete CRUD = broken action parity.
+For each entity, audit the create, read, update, and delete operations supported by its lifecycle and intended for the agent under the caller's policy. Preserve the same resource grants and approval requirements. Count every applicable operation and flag missing agent paths as parity gaps. Keep deliberately excluded operations visible with the governing lifecycle or policy and the reason. Mark unclear applicability as unresolved until the evidence establishes the rule.
 
-**Anti-pattern: Create-only tools**
+For example, a read-only catalog may have read as its sole applicable operation. An append-only activity log can support authorized reads and appends while disallowing updates and deletes. A journal entry that users can delete within the agent's authorized remit has a parity gap when the agent cannot delete it.
+
+**Anti-pattern: Create-only tools for mutable entities**
 ```typescript
 // ❌ Can create but not modify or delete
 tool("create_experiment", { hypothesis, variable, metric })
@@ -526,7 +529,7 @@ tool("write_journal_entry", { content, author, tags })
 // User: "Delete that experiment" → Agent: "I can't do that"
 ```
 
-**Correct: Full CRUD for each entity**
+**Full CRUD for mutable entities that support all four operations**
 ```typescript
 // ✅ Complete CRUD
 tool("create_experiment", { hypothesis, variable, metric })
@@ -540,14 +543,7 @@ tool("update_journal_entry", { id, content, tags? })
 tool("delete_journal_entry", { id })
 ```
 
-**The CRUD Audit:**
-For each entity type in your app, verify:
-- [ ] Create: Agent can create new instances
-- [ ] Read: Agent can query/search/list instances
-- [ ] Update: Agent can modify existing instances
-- [ ] Delete: Agent can remove instances
-
-If any operation is missing, users will eventually ask for it and the agent will fail.
+Verify support through existing tool contracts and applicable outcomes. For example, an archive operation satisfies the lifecycle when archive is the intended end state.
 </principle>
 
 <principle name="tool-annotations">
@@ -649,6 +645,8 @@ For structured pages, fit fewer whole records to the final UTF-8 response budget
 ## Live Actions Need an Opt-In Beyond Credentials
 
 Credential presence is necessary but not sufficient authorization for a tool that spends money, sends a message, submits, uploads, or otherwise acts on an external system. Gate the live path behind a separate explicit opt-in (an environment variable such as `ALLOW_LIVE=1` or a `--live` flag) that the operator sets only for the authorized run, so a configured environment does not make every invocation a real transaction. Ship a credential-free dry-run that exercises the full pipeline (validation, request construction, response handling) and returns placeholder output labelled as such, not a no-op that skips the code the live path depends on.
+
+When destination state controls the effect, bind authorization to that effect at execution. Adding someone to an inactive campaign can store an enrollment, while the same call on an active campaign can send a message. For an approved enrollment without sending, use a provider operation that guarantees no send or apply the write with an atomic condition on the inspected state or revision. A separate read can go stale. If the provider cannot guarantee the approved effect, hold the write. Test the destination changing between preview and execution.
 </principle>
 
 <principle name="transport-selection">
@@ -735,7 +733,7 @@ The eval is the single best proxy for "does a real agent successfully use this s
 - [ ] Only use static tool mapping if intentionally limiting agent scope
 
 **CRUD Completeness:**
-- [ ] Every entity has create, read, update, delete operations
-- [ ] Every UI action has a corresponding agent tool
-- [ ] Test: "Can the agent undo what it just did?"
+- [ ] Applicable operations and explained exclusions follow [CRUD completeness](#crud-completeness)
+- [ ] Applicable UI actions satisfy [action parity](./action-parity-discipline.md)
+- [ ] Supported reversal works through the agent under the same policy
 </checklist>

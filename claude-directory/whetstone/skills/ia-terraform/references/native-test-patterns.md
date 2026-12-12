@@ -5,7 +5,7 @@
 | Situation | Approach |
 |-----------|----------|
 | Quick validation | `terraform fmt -check && terraform validate` |
-| Pre-commit | + `tflint` + `trivy config .` / `checkov -d .` |
+| Pre-commit | [Project verification](../SKILL.md#verify) with configured Trivy or Checkov gate |
 | Logic validation (1.6+) | Native `terraform test` with `command = plan` |
 | Provider-free unit tests (1.7+) | Native plan or apply tests with mocked providers and no external effects |
 | Real infra validation | Native tests with `command = apply`, or Terratest (Go) |

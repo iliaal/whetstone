@@ -52,7 +52,9 @@
 
 **Server → client boundary:** pass only the fields a client component actually uses, not whole ORM rows or fetch objects. Every prop crossing the `'use client'` boundary is serialized into the payload, so a 50-field `user` object read for one field still ships all 50.
 
-**Client-only state that drives first paint** (theme, locale, feature flag, auth hint): reading `localStorage` during render breaks SSR, and reading it in `useEffect` paints the default first, so the correct value arrives one frame later as a visible flash. Set the value on the document with a small synchronous inline script that runs before hydration, typically writing a `class` or `data-` attribute on `<html>` that CSS already keys on. The script is developer-authored and must never interpolate user, request, or database data; it is the one place `dangerouslySetInnerHTML` is warranted, and only for a literal string.
+**Client-only state that drives first paint** (theme, locale, feature flag, auth hint): reading `localStorage` during render breaks SSR, and reading it in `useEffect` paints the default first, so the correct value arrives one frame later as a visible flash. Set the value on the document with a small synchronous inline script that runs before hydration, typically writing a `class` or `data-` attribute on `<html>` that CSS already keys on. If using `dangerouslySetInnerHTML` for this executable script, use a developer-authored literal with no user, request, or database interpolation.
+
+Render JSON-LD in a native `<script type="application/ld+json">` in the server page or layout. When using `dangerouslySetInnerHTML`, pass only script-safe serialized JSON. Reuse the project's script-safe serializer or escape each `<` as `\u003c` in the serialized payload so HTML parsing preserves the data block. Parse the complete server response in verification, check the expected nodes appear once, and compare their facts with visible content. See the [Next.js JSON-LD guide](https://nextjs.org/docs/app/guides/json-ld).
 
 **Routing patterns:**
 - Route groups `(name)`: organize without affecting URL

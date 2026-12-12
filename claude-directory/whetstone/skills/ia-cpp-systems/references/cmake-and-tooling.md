@@ -93,6 +93,7 @@ Add `-Werror` in CI only. Making it the local default turns every new compiler v
       "name": "asan",
       "configurePreset": "asan",
       "environment": { "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1" },
+      "execution": { "noTestsAction": "error" },
       "output": { "outputOnFailure": true }
     }
   ]
@@ -103,7 +104,7 @@ Add `-Werror` in CI only. Making it the local default turns every new compiler v
 
 Two things that bite here. `cmake --build --preset` and `ctest --preset` read `buildPresets` and `testPresets`; a file carrying only `configurePresets` fails with "no such preset" on both. And the schema `version` sets a CMake floor of its own (2 needs 3.20, 3 needs 3.21, 6 needs 3.25) which must not exceed the project's `cmake_minimum_required`.
 
-ASan, TSan, and MSan are mutually exclusive, so each needs its own build directory. UBSan composes with any one of them (`address,undefined`, `thread,undefined`, and `memory,undefined` all link). The test preset makes UBSan diagnostics fail the test. Set `UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1` when running the instrumented tests outside the preset.
+ASan, TSan, and MSan are mutually exclusive, so each needs its own build directory. UBSan composes with any one of them (`address,undefined`, `thread,undefined`, and `memory,undefined` all link). The test preset fails on UBSan diagnostics or zero registered tests. Outside the preset, use `UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1` for instrumented tests and `ctest --no-tests=error` for expected suites. Report intentionally empty configurations as having no test coverage.
 
 ## Dependencies
 
@@ -180,6 +181,6 @@ Run the widest warning set on the platform that is *not* used for daily developm
 - Configure and build clean from an empty build directory
 - No directory-scoped `include_directories`/`add_definitions`/`CMAKE_CXX_FLAGS` appends in new CMake
 - Every dependency consumed through a namespaced imported target
-- `ctest --output-on-failure` passes, and individual cases are selectable by name
+- `ctest --output-on-failure --no-tests=error` passes in the configured build directory, and individual cases are selectable by name
 - ASan/UBSan preset builds and passes
 - `clang-format --dry-run --Werror` produces no diff

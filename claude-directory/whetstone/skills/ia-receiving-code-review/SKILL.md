@@ -9,7 +9,7 @@ Evaluate feedback against this codebase before accepting or rejecting it. Review
 
 ## Procedure
 
-1. On a re-review, inspect prior findings against the current diff before considering new ones. Surface ignored and partial fixes first.
+1. For broad PR feedback, [load the PR's feedback channels](./references/feedback-triage.md#load-github-pr-feedback). On a re-review, inspect prior findings against the current diff and surface ignored and partial fixes before new ones.
 2. Read every finding, verify its premise, and evaluate whether it improves correctness or merely expresses preference. Reproduce the exact method, input, and path named; trace callers and current framework contracts.
 3. Triage all items before editing. Classify each as correct, incorrect, or unclear, and separately classify its scope: in-scope blocker, follow-up, or stop-and-escalate.
 4. Resolve material ambiguity before implementing affected items. Clarify related unclear findings together; use specific alternatives. Ask first, then continue clear work only where no plausible reading of an unclear item touches the same code path, invariant, or file. Use the active question-tool schema and limits, or numbered chat questions; never infer missing approval.
@@ -31,9 +31,9 @@ Accept missed bugs, valid edge cases, readability improvements, and better domai
 
 ## Conditional guidance
 
-- For ambiguous feedback, re-review ordering, or differences between owner, automated, and external feedback, read [feedback-triage.md](./references/feedback-triage.md).
+- For GitHub PR feedback loading, re-reviews, ambiguous feedback, or differences between feedback sources, read [feedback-triage.md](./references/feedback-triage.md).
 - For evidence, false-positive tags, response examples, and self-review traps, read [evidence-and-disagreement.md](./references/evidence-and-disagreement.md).
-- When implementing accepted feedback or preparing an authorized inline reply, read [fix-and-handoff.md](./references/fix-and-handoff.md).
+- When implementing accepted feedback or preparing an authorized PR reply, read [fix-and-handoff.md](./references/fix-and-handoff.md).
 - When invoked programmatically without a present user, read [headless-mode.md](./references/headless-mode.md). Suppress interactive prompts and return structured triage; missing authority remains an escalation.
 - When deciding between interactive review, headless triage, and a single-comment resolver, read [review-modes.md](./references/review-modes.md).
 
@@ -45,4 +45,4 @@ After two review-triggered patch cycles that fail to converge, pause and reclass
 
 For each touched shape, probe a concrete bad or missed case: shared-helper defaults violating another invariant, loosened guards accepting bad input, and tightened matchers rejecting good input. Report inability to verify directly rather than implementing blind.
 
-Draft external replies for the required approval. Once authorized, reply in the inline thread and resolve only after verified fixes; a larger discussion may warrant a separately authorized issue. Use `ia-code-review` for outbound review and `ia-verification-before-completion` for fresh proof. A pre-triaged comment resolver still escalates newly discovered judgment or authority gaps.
+Draft external replies for the required approval. Once authorized, reply in the verified source channel and check the stored reply. Resolve an inline thread under the separate authority and verification rules in [GitHub PR reviews](./references/fix-and-handoff.md#github-pr-reviews). Use `ia-code-review` for outbound review and `ia-verification-before-completion` for fresh proof. A pre-triaged comment resolver still escalates newly discovered judgment or authority gaps.

@@ -144,15 +144,23 @@ For a file-backed `memmap2` mapping, establish how the mapped file stays free of
 
 ## 7. An FFI export must stop panics at the boundary
 
-For every `#[no_mangle]` / `#[unsafe(no_mangle)]` `extern "C" fn`, check that the body runs inside `std::panic::catch_unwind` and maps a caught panic to the function's documented error return. Since Rust 1.81 a panic that reaches an `extern "C"` boundary aborts the process (whether destructors up to the boundary run is unspecified), so an uncaught panic in a library export kills the host program. Declare `extern "C-unwind"` only when the foreign caller is built to propagate or catch unwinding. Under `panic = "abort"`, `catch_unwind` catches nothing and every panic aborts; return errors instead of panicking on input-dependent paths.
+For every `#[no_mangle]` / `#[unsafe(no_mangle)]` `extern "C" fn`, contain operations that can unwind inside `std::panic::catch_unwind` and map a caught panic to the function's documented error return. Since Rust 1.81 a panic that reaches an `extern "C"` boundary aborts the process (whether destructors up to the boundary run is unspecified), so an uncaught panic in a library export kills the host program. Declare `extern "C-unwind"` only when the foreign caller is built to propagate or catch unwinding. Under `panic = "abort"`, `catch_unwind` catches nothing and every panic aborts; return errors instead of panicking on input-dependent paths.
+
+When an export relies on callers to supply a valid pointer or honor allocation ownership, make it an `unsafe extern "C" fn`. State the obligations in its Rust `# Safety` documentation and in the corresponding C header.
 
 Memory handed to the caller with `into_raw` (`CString::into_raw`, `Box::into_raw`) must come back through the crate's own exported free function that calls the matching `from_raw`; reject documentation or callers that release it with C `free()`, since Rust's allocator need not be the C allocator.
 
 Accept:
 
 ```rust
+/// Render a C string. Returns null on failure.
+///
+/// # Safety
+/// A non-null `input` must point to a readable NUL-terminated string in one live
+/// allocation, with its terminator within `isize::MAX` bytes. Keep the string
+/// valid and unchanged for the duration of the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn mylib_render(input: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn mylib_render(input: *const c_char) -> *mut c_char {
     std::panic::catch_unwind(|| {
         if input.is_null() {
             return std::ptr::null_mut();
@@ -164,8 +172,14 @@ pub extern "C" fn mylib_render(input: *const c_char) -> *mut c_char {
     .unwrap_or(std::ptr::null_mut())
 }
 
+/// Release a string returned by `mylib_render`. A null pointer is a no-op.
+///
+/// # Safety
+/// A non-null `p` must be the original live pointer returned by `mylib_render`.
+/// Its string length must be unchanged. Transfer ownership back exactly once
+/// and stop accessing the allocation before calling this function.
 #[unsafe(no_mangle)]
-pub extern "C" fn mylib_free_string(p: *mut c_char) {
+pub unsafe extern "C" fn mylib_free_string(p: *mut c_char) {
     if !p.is_null() {
         // SAFETY: p came from mylib_render's CString::into_raw and is freed once.
         drop(unsafe { CString::from_raw(p) });

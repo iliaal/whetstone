@@ -27,7 +27,7 @@ In `chunkById + json_decode + mutate + json_encode + update`, the window between
 
 ## `$withinTransaction` savepoint mechanics (Postgres)
 
-Migrations default to `public $withinTransaction = true`: on Postgres/SQLite all of `up()` runs in one outer transaction. A per-row `DB::transaction()` loop inside a data backfill therefore creates nested savepoints, not independent commits: each inner "commit" merely releases a savepoint, nothing is durable until `up()` returns, and row locks accumulate for the whole run. One mid-loop failure rolls back every prior row. MySQL auto-commits DDL, so the flag is a no-op there.
+Migrations default to `public $withinTransaction = true`. Laravel wraps `up()` in an outer transaction only when the configured schema grammar reports `supportsSchemaTransactions()`. The bundled PostgreSQL grammar opts in. A per-row `DB::transaction()` loop then uses savepoints, and row locks accumulate until the outer commit. A failure that escapes `up()` rolls back every prior row. The bundled SQLite grammar does not opt in, although SQLite supports transactional DDL. Make the transaction explicit where atomicity is required and the grammar omits the wrapper.
 
 ## Database cache locks inside PostgreSQL transactions
 
@@ -60,6 +60,10 @@ It survives review because the intent is idempotency, the match key is correct, 
 ### latest()/orderByDesc() on an ordered relation appends
 
 `latest($column)` and `orderByDesc($column)` are `orderBy()` calls, and `orderBy()` pushes onto the builder's `$orders` array rather than replacing it. A relation defined as `hasMany(Version::class)->orderBy('created_at')` therefore compiles `->latest('created_at')->first()` to `ORDER BY created_at asc, created_at desc`. The first key decides, so the call reads as "newest" and returns the OLDEST row. `reorder('created_at', 'desc')` clears the accumulated orders before adding its own and is the direct fix; a dedicated `latestVersion(): HasOne` is better where "the newest one" is a first-class concept. A fixture with one child per parent cannot fail either way, so the defect survives both review and the suite. On review, open the relation definition for every `->latest()` / `->oldest()` / `->orderBy*()` chained onto a relation before `first()`.
+
+### Pass an explicit operator to relation and pivot predicates
+
+On Laravel 13.x through v13.45.0, short forms of helpers such as `whereRelation()` and `wherePivot()` can interpret the supplied value as an operator. Pass the operator explicitly and pass the value as a separate bound argument, for example `wherePivot('status', '=', $status)`. v13.46.0 preserves the value in these short forms. Exercise the actual relation and assert the exact rows selected. If the predicate scopes a pivot write, assert which rows changed and which were preserved. [Framework PR #62805](https://github.com/laravel/framework/pull/62805)
 
 ### save() drops an assignment equal to the stale original
 

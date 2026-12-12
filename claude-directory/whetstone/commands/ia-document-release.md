@@ -229,23 +229,15 @@ If this task made no documentation changes, output "All documentation is up to d
 
 Before committing, route any behavior-changing edits from Steps 3 through 8 through the normal code review for the exact proposed patch. Resolve blocking findings and review any subsequent behavioral changes before publishing. Rerun the Step 3 claim check on the final text. If review is unavailable, leave the affected edits pending and report the missing review.
 
-**Whole-file ownership path:** Use the following path only when every change in each selected file belongs to this task. Establish that condition from the Step 1 baseline and the current staged and unstaged patches. Inspect the complete prospective commit patch for the selected files. Recheck HEAD and selected file contents immediately before committing. If either changed since inspection, reconcile ownership first.
-
-```bash
-git add -- <owned-file1> <owned-file2>
-git diff --cached --binary --no-textconv --no-ext-diff -- <owned-file1> <owned-file2>
-git commit --only -m "docs: sync documentation" -- <owned-file1> <owned-file2>
-git show --format=fuller --binary --no-textconv --no-ext-diff HEAD
-git diff --cached --binary --no-textconv --no-ext-diff
-```
-
-Compare the exact committed patch with the inspected task patch, not just its filenames or stat. Confirm that unrelated staged entries and working-tree content still match the baseline. A plain commit without a pathspec can absorb pre-existing staged changes; a pathspec commit includes whole working-tree files, so it cannot select task-owned hunks inside a mixed file.
+**Whole-file ownership path.** Establish ownership from the Step 1 baseline and current staged and unstaged patches. Follow the [commit ownership procedure](../skills/ia-git-worktree/references/commit-ownership.md) for exact whole-file paths. Recheck HEAD and the selected file contents immediately before committing. If either changed since inspection, reconcile ownership first. Compare the exact committed patch with the inspected task patch and confirm unrelated staged entries and working-tree content still match the baseline.
 
 **Mixed ownership path:** If any selected file contains caller-owned or peer-owned hunks, use `ia-git-worktree`'s commit-ownership reference to create a clean, session-owned isolated checkout from the captured HEAD. Apply only the attributable documentation patch there. Stage only that owned patch. Inspect the exact staged diff. Commit in the isolated checkout. Inspect the exact committed diff. Leave the original checkout's HEAD, index, and working tree unchanged. Retain the isolated branch and commit SHA for authorized integration. If attribution is ambiguous or the owned patch cannot apply cleanly, stop without altering caller state. Report the conflict.
 
 If an isolated commit is awaiting integration, report its SHA and the remaining integration step instead of pushing the original branch or updating the PR body. Once the commit is integrated through an authorized path, inspect the integrated patch. Recheck preservation of caller changes before continuing.
 
 **Branch publication.** Resolve the destination independently of the base-fetch remote. For an existing PR, record its canonical URL and use its head repository and branch, including the fork when applicable. Otherwise use the destination the caller selected. Require one verified effective push URL for the selected remote (`git remote get-url --push --all`) and a full destination branch ref. Require caller authorization for that destination and the exact verified commit before running the push. If publication is outside scope or the destination is unresolved, retain the commit locally, report its SHA and status, and skip the PR body update.
+
+Before pushing, run the applicable project-declared gates on the exact commit to publish, in their required order. Follow the [verification procedure](../skills/ia-verification-before-completion/SKILL.md#procedure) for gate discovery, authorized execution, and target preflight. If a required gate fails or cannot run, retain the commit locally and report the unmet gate.
 
 ```bash
 git push --no-follow-tags --recurse-submodules=no -- "${PUSH_REMOTE:?}" "${COMMITTED_SHA:?}:${PUSH_REF:?}"
@@ -255,27 +247,29 @@ Set `PUSH_REMOTE` to the verified remote, `COMMITTED_SHA` to the verified commit
 
 If the push fails, stop and report the error verbatim. Skip the PR body update and print every updated row of the health summary as `Committed, not pushed -- <error>`, never as `Updated`. Never force-push or rebase to make it succeed.
 
-**PR body update:**
+**PR documentation update:**
 
-Use the recorded canonical PR URL for the original read, preflight read, and edit. If no PR was recorded before the push, resolve its canonical URL and verify that its head repository and branch match the published destination before proceeding. Create a private temporary directory once and record the printed path for subsequent calls.
+Resolve the canonical PR URL if it was not recorded before the push. Use it for every read and edit. Verify the head repository, branch, and SHA against the published destination and commit. Record the private directory's printed path.
 
 ```bash
 body_dir=$(mktemp -d "${TMPDIR:-/tmp}/doc-release.XXXXXXXX") && printf '%s\n' "$body_dir"
 ```
 
 ```bash
-gh pr view '<pr-url>' --json body --jq .body > '<printed-directory>/original.md'
+gh pr view '<pr-url>' --json url,title,body,headRefName,headRefOid,headRepository,headRepositoryOwner > '<printed-directory>/original.json'
 ```
 
-After the original read succeeds, compose `proposed.md` from `original.md`, changing only the `## Documentation` section. With publication authority, refetch the pinned PR body immediately before writing:
+From the verified original body, compose `proposed.md`, changing only the `## Documentation` section. Keep the original title unless the user requested a title edit. Show the pinned PR, the proposed edit action, and the exact resulting title and body. Obtain explicit approval for that edit separately from the push. No response or an idle continuation leaves the edit pending.
+
+Verify that `proposed.md` still holds the exact approved body. Immediately before editing, refetch and compare the pinned identity, head, title, and body. The body-only command is:
 
 ```bash
-gh pr view '<pr-url>' --json body --jq .body > '<printed-directory>/current.md' &&
-  cmp -s '<printed-directory>/original.md' '<printed-directory>/current.md' &&
+gh pr view '<pr-url>' --json url,title,body,headRefName,headRefOid,headRepository,headRepositoryOwner > '<printed-directory>/current.json' &&
+  cmp -s '<printed-directory>/original.json' '<printed-directory>/current.json' &&
   gh pr edit '<pr-url>' --body-file '<printed-directory>/proposed.md'
 ```
 
-If the body changed, review the drift and recompose from the current body, then repeat the comparison, or leave it unchanged and report the conflict. If the PR is absent, report "No PR found; documentation changes are in the commit." Report lookup, comparison, or edit errors. The comparison narrows the window for overlapping edits, since GitHub handles the read and write as separate requests. Remove the invocation's temporary files when finished.
+For an approved title change, pass `--title` with the exact title as one quoted argument. If title or body drifted, recompose and get fresh approval. If PR identity or head drifted, stop and report it. Re-read the same fields after editing. Report success only if identity, head, title, and body match the approved result. Reconcile stored state before retrying an unverified update. The preflight and edit are separate GitHub requests. If no PR exists, report the documentation commit's SHA. Remove the invocation's temporary files when finished.
 
 **Documentation health summary (final output):**
 

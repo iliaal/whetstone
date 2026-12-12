@@ -51,8 +51,8 @@ use thiserror::Error;
 pub enum AppError {
     #[error("not found")]
     NotFound,
-    #[error("invalid input: {0}")]
-    Validation(String),
+    #[error("invalid input")]
+    Validation,
     #[error("unauthorized")]
     Unauthorized,
     #[error(transparent)]
@@ -63,19 +63,18 @@ pub enum AppError {
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
-        let (status, code) = match &self {
-            AppError::NotFound => (StatusCode::NOT_FOUND, "not_found"),
-            AppError::Validation(_) => (StatusCode::BAD_REQUEST, "validation"),
-            AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
-            AppError::Sqlx(_) | AppError::Other(_) => {
-                tracing::error!(error = ?self, "internal error");
-                (StatusCode::INTERNAL_SERVER_ERROR, "internal")
+        let (status, code, message) = match &self {
+            AppError::NotFound => (StatusCode::NOT_FOUND, "not_found", "Not found"),
+            AppError::Validation => (StatusCode::BAD_REQUEST, "validation", "Invalid input"),
+            AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized", "Unauthorized"),
+            AppError::Sqlx(_) => {
+                tracing::error!(error_kind = "database", "internal request error");
+                (StatusCode::INTERNAL_SERVER_ERROR, "internal", "Internal server error")
             }
-        };
-        let message = if status == StatusCode::INTERNAL_SERVER_ERROR {
-            "internal server error".to_owned()
-        } else {
-            self.to_string()
+            AppError::Other(_) => {
+                tracing::error!(error_kind = "application", "internal request error");
+                (StatusCode::INTERNAL_SERVER_ERROR, "internal", "Internal server error")
+            }
         };
         let body = Json(json!({
             "error": { "code": code, "message": message }
@@ -86,7 +85,7 @@ impl IntoResponse for AppError {
 ```
 
 - One error envelope shape across every handler. Callers parse `.error.code` once.
-- Log the full error with `?self` for `INTERNAL_SERVER_ERROR` paths; never leak internal messages to the client.
+- Use client-safe codes and messages selected at the HTTP boundary. For shared telemetry, record approved fields such as the operation, error category, and request correlation ID. Send any required internal detail only through a restricted diagnostic channel after redaction.
 - Use `?` in handlers freely; `From` impls convert `sqlx::Error`, `anyhow::Error` into `AppError`.
 
 ## Handlers
@@ -124,13 +123,13 @@ pub async fn create_user(
     State(state): State<AppState>,
     Json(body): Json<CreateUser>,
 ) -> Result<(StatusCode, Json<UserResponse>), AppError> {
-    body.validate().map_err(|e| AppError::Validation(e.to_string()))?;
+    body.validate().map_err(|_| AppError::Validation)?;
     let user = state.users.create(body.into()).await?;
     Ok((StatusCode::CREATED, Json(user.into())))
 }
 ```
 
-Or centralize via a `ValidatedJson<T>` extractor so every handler calls `.validate()` without repetition.
+Or centralize via a `ValidatedJson<T>` extractor. When clients need field-level feedback, project approved field names and rule codes into a response type. `validator` can retain submitted values in error parameters, so omit parameters and raw `Display` or `Debug` output from client responses and shared telemetry.
 
 ## Middleware
 

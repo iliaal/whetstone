@@ -2,7 +2,7 @@
 
 ## Operational Patterns
 
-Context management rules, error protocol (3-attempt escalation), iterative plan refinement, the 5-question context check, and session-continuity/traceability conventions (numbered outputs, resume protocol, SHA and deviation notes) are in [operational-patterns.md](./operational-patterns.md). Read when starting a multi-phase plan or resuming after a gap.
+Apply [operational patterns](./operational-patterns.md) to the selected plan and tracker when starting a multi-phase plan or resuming after a gap.
 
 ## Execution Posture Signals
 
@@ -18,7 +18,7 @@ When the user requested a plan only, stop after delivering the plan. When the re
 
 ## Verify
 
-- Plan file exists at `.plan/task_plan.md` (or `docs/plans/` for formal plans)
+- The selected plan and progress tracker resolve to the recorded artifacts
 - All tasks are verb-first and independently verifiable
 - File structure and ownership are explicit where they affect integration
 - Phase boundaries follow runnable capability and context safety rather than file or task counts

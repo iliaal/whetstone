@@ -22,9 +22,9 @@ The rule is asymmetric by span kind, and the common mistake is marking every 4xx
 - Omit the status description when `http.response.status_code` already says why; put the status code number (as a string) in `error.type`.
 - A request the caller cancelled on purpose (`AbortSignal`) is not an error: leave status UNSET and do not set `error.type`.
 
-## Sample in the Collector, not in the SDK
+## Outcome-based sampling in the Collector
 
-Leave the application SDK on `AlwaysOn` (the default is `ParentBased(root=AlwaysOn)`) and make every sampling decision in the OpenTelemetry Collector (tail sampling). An SDK-side ratio sampler (`OTEL_TRACES_SAMPLER=traceidratio`) decides at span start, before latency or outcome is known, so it drops slow and failed traces at the same rate as healthy ones; the Collector sees the finished trace and can keep every error and every slow trace while downsampling the rest. If SDK sampling is unavoidable, keep a `parentbased_*` sampler so a trace is never half-sampled across services.
+For decisions based on latency or errors, export the spans needed by the tail-sampling policy. Head sampling decides before the outcome is known. `ParentBased(root=AlwaysOn)` still follows upstream sampling decisions and can omit spans before the Collector receives them. Route all spans for a trace ID to the same tail-sampling Collector instance. Set the decision window for expected trace duration and export delays, and size the buffer for peak trace volume. The decision can miss late or dropped spans. Exercise a slow or failing request spanning multiple services and check that the backend receives the retained trace with every expected span. [Collector scaling](https://opentelemetry.io/docs/collector/scaling/#scaling-stateful-collectors) and [Tail sampling processor](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/tailsamplingprocessor)
 
 ## Metric cardinality budget
 

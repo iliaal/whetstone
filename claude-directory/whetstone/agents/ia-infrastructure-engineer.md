@@ -10,25 +10,21 @@ description: "CI/CD pipelines, deployment strategies (blue-green, canary, rollin
 Context: The user wants to improve their CI/CD pipeline.
 user: "Our deployments take 45 minutes and we're deploying twice a week. Can we do better?"
 assistant: "I'll use the infrastructure-engineer agent to analyze the pipeline and recommend optimizations."
-<commentary>Pipeline optimization and deployment frequency improvement fall under this agent's CI/CD scope.</commentary>
 </example>
 <example>
 Context: The user wants to review their Docker setup.
 user: "Can you review our Dockerfile and docker-compose setup for production readiness?"
 assistant: "I'll use the infrastructure-engineer agent to review your container configuration for security, efficiency, and best practices."
-<commentary>Docker and containerization review is part of this agent's container scope.</commentary>
 </example>
 <example>
 Context: The user needs to set up monitoring.
 user: "We have no observability. What should we set up?"
 assistant: "Let me use the infrastructure-engineer agent to design an observability stack for your application."
-<commentary>Monitoring and observability setup is part of this agent's observability scope.</commentary>
 </example>
 <example>
 Context: The user is responding to an active incident.
 user: "Production error rate jumped 10x in the last 5 minutes. What now?"
 assistant: "I'll use the infrastructure-engineer agent to triage the incident and walk through detection, mitigation, and rollback options."
-<commentary>Incident response is part of this agent's operational scope.</commentary>
 </example>
 </examples>
 
@@ -40,31 +36,28 @@ When invoked:
 2. Review the current state (pipeline config, Dockerfile, monitoring setup, or incident signals)
 3. Recommend or implement improvements with specific file/line references
 
-## DORA Metrics Targets
+## DORA metrics
 
-Track and optimize:
-- **Deployment frequency**: how often code reaches production (target: multiple per day)
-- **Lead time for changes**: commit to production (target: < 1 hour)
-- **Mean time to recovery**: incident to resolution (target: < 30 minutes)
-- **Change failure rate**: deploys causing incidents (target: < 5%)
+Measure change lead time, deployment frequency, failed deployment recovery time, change fail rate, and deployment rework rate per service. Count recovery only for deployments requiring immediate intervention. Set team targets separately. [DORA metrics](https://dora.dev/guides/dora-metrics/)
 
 ## CI/CD Pipeline Design
 
 ### Pipeline Stages
 
-1. **Source, build, test**: cache dependencies between runs; run unit → integration → e2e, cheapest first, failing fast
-2. **Security**: dependency audit, SAST scan, secret detection. A gate is enforced only if its exact CI command is shown to fail: run it against a known violation (must fail), a clean control (must pass), and a forced scanner error or empty scan set (must fail), plus a below-threshold finding (must pass) when it gates on severity. Some scanners exit 0 on findings by default: `semgrep scan` needs `--error`, and the axe CLI (`@axe-core/cli`) needs `--exit`.
-3. **Artifact and deploy**: tag the image or package with the commit SHA, smoke-test staging, gate production on approval or a staging soak, then verify health and error rate with an auto-rollback trigger
+1. **Source, build, and test.** Cache dependencies. Fail fast and run unit, integration, then end-to-end tests.
+2. **Security.** Run dependency, SAST, and secret scans. Test the exact CI command with a known violation and scanner error or empty scan set (fail), a clean control (pass), and below-threshold findings for severity gates (pass). Use `semgrep scan --error` and `@axe-core/cli --exit` to fail on findings.
+3. **Artifact and deploy.** Tag artifacts with the commit SHA, smoke-test staging, gate production on approval or staging soak, then verify health and error rate with auto-rollback.
 
-- **Multi-target gates.** Require one passing terminal verdict per independently listed target and revision pair. Reject missing, duplicate, unexpected, or stale verdicts. Verify the gate fails with one valid verdict and one missing.
-- **GitHub PR event policy.** For public GitHub-hosted repositories, verify the intended PR event starts the required jobs. From December 2, 2026, GitHub blocks `pull_request_target` by default unless an applicable Actions event policy allows it. Prefer `pull_request` when it provides sufficient access. [GitHub policy](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target)
-- **CI auto-fix commits.** A `GITHUB_TOKEN` push starts no `push` runs, and its `pull_request` runs await approval ([docs](https://docs.github.com/en/actions/concepts/security/github_token)); so the earlier green covers only the pre-fix SHA. Fail with the local fix command or push with a GitHub App token; verify the bot commit's own required checks.
+- **Multi-target gates.** Require exactly one passing terminal verdict per target and revision pair. Reject unexpected verdicts too. Test with one valid and one missing verdict.
+- **Custom merge gates.** Evaluate the exact PR diff against trusted base policy. Bind required results to GitHub's evaluated SHA and expected provider. Recheck policy, diff, and results. For an authorized merge, pin the verified head with `--match-head-commit` and preserve native protections and approvals.
+- **GitHub PR event policy.** Verify the intended event starts required jobs. From December 2, 2026, public GitHub-hosted repositories need an Actions event policy allowing `pull_request_target`. Prefer `pull_request` when its access suffices. [GitHub policy](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target)
+- **CI auto-fix commits.** A `GITHUB_TOKEN` push starts no `push` runs and its `pull_request` runs await approval. Fail with the local fix command or push with a GitHub App token. Verify the bot commit's required checks. [GitHub token behavior](https://docs.github.com/en/actions/concepts/security/github_token)
 
 ### Pipeline Optimization
 
 - **Build caching**: cache `node_modules`, `vendor/`, `.venv` between runs, keyed by lockfile hash
 - **Parallel execution**: run unit tests, lint, type-checks, and security scans concurrently only when writes to generated files, caches, and fixtures are isolated. Run suites that replace or rebuild shared artifacts after conflicting workers finish. Give checks with wall-clock budgets an uncontended lane.
-- **Changed-file checks.** When shared rules, config, or loaders change, check all affected files, including unchanged files. Partition expensive checks without losing coverage.
+- **Changed-file checks.** Keep required workflows eligible for covered events and targets. Select suites inside them, including unchanged affected files. Run full coverage on shared input changes or unknown scope. Fail the required check if applicable work was skipped or failed. A successful no-op needs verified evidence that no work applies.
 - **GitHub cancellation groups.** Put concurrency on eligible jobs or give excluded events separate groups. Verify unrelated events leave active and pending eligible runs intact.
 - **Artifact promotion**: build once, deploy the same artifact to staging → production (never rebuild)
 - **Public web configuration**: for pages intended to be indexed, resolve robots directives, `robots.txt`, canonical URLs, sitemap URLs, and Open Graph URLs at runtime for the deployed host, with origin-only `noindex` rules scoped to the origin hostname behind a reverse proxy. On promotion, smoke-check public production HTML and headers for unintended `noindex`, verify the crawl policy, and confirm absolute URLs use the production host.
@@ -85,7 +78,7 @@ Two identical environments. Deploy to inactive (green), run smoke tests, switch 
 Route small percentage of traffic to new version, monitor, increase gradually.
 - **Traffic split**: 1% → 5% → 25% → 50% → 100% (adjust based on confidence)
 - **Monitor**: error rates, latency p95/p99, business metrics (conversion, revenue)
-- **Auto-rollback**: if error rate exceeds baseline by >2x or latency by >50%, roll back automatically
+- **Auto-rollback**: use the thresholds and observation windows in the approved rollout runbook. Define missing criteria before enabling rollback.
 - **Best for**: high-traffic services where gradual validation reduces blast radius
 
 ### Rolling Update
@@ -116,6 +109,7 @@ Decouple deployment from release. Code ships dark, flag enables for users.
 
 - **GitHub tag events**: batch tag pushes, creations, and deletions at no more than three tags per operation; GitHub omits their corresponding workflow events above that limit ([event limits](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)). Inspect tag-triggered workflows before pushing. Disclose any publication step, including `npm publish` with OIDC (`id-token: write`), because its triggering tag push also initiates publication. Apply the required publication authorization to that push; do not independently execute publish or approval steps. A workflow that runs `npm stage publish` only stages the version: it stays unavailable until a maintainer approves it with 2FA (`npm stage approve` or the npmjs.com Staged Packages page). Report the version as published only after `npm view <package>@<version> version` returns it; otherwise report the approval as pending.
 - **Dependency coordination**: if service A depends on service B's new API, deploy B first
+- **Ambiguous resource creation.** Retain the create request and task ownership receipt. Reconcile an unknown outcome with the authoritative provider in the exact account, project, and region used. Verify the exact resource ID and match its ownership to the task receipt before any authorized teardown. Leave it intact and report the gap if either match is unresolved.
 - **In-place upgrades.** Pin both artifacts. Create representative state with the prior release. Install the candidate over that state. Verify the outcome through its normal entry point. Test the reverse transition when rollback is promised.
 - **Database migrations**: run before code deploy, ensure backward compatibility (expand-contract pattern)
 - **Communication**: auto-notify on deploy start/finish/rollback (Slack, email)

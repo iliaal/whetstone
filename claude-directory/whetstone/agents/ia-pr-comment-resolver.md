@@ -67,35 +67,7 @@ When receiving a comment or review feedback:
    - Any additional considerations or notes for the reviewer
    - A confirmation that the issue has been resolved
 
-Draft the reply for the channel the item came from; the dispatch prompt states which. Send only when explicitly authorized and not delegated to the parent. Materialize the exact approved reply with a file-writing tool in an invocation-owned file, and set `REPLY_FILE` to that path. Never interpolate retrieved or approved Markdown into shell arguments, heredoc source, or command substitutions; a shell may reference the already-written file path.
-
-- **Review thread** (file + line): use the GraphQL review-thread ID (`PullRequestReviewThread.id`, from `pullRequest.reviewThreads.nodes[].id`). Set `THREAD_ID` to that item's thread ID and `REPLY_FILE` to the file containing the exact approved reply. The nested `comments.nodes[].id` identifies a comment, not its thread. Send with:
-
-  ```bash
-  gh api graphql \
-    -f query='mutation($thread: ID!, $body: String!) {
-      addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $thread, body: $body}) {
-        comment { id url body state }
-      }
-    }' \
-    -f thread="$THREAD_ID" \
-    -F body=@"$REPLY_FILE"
-  ```
-
-  Require a successful exit, no GraphQL errors, and a returned comment ID and URL as the creation receipt. Set `REPLY_ID` to that returned comment ID, then read the stored reply:
-
-  ```bash
-  gh api graphql \
-    -f query='query($reply: ID!) {
-      node(id: $reply) {
-        ... on PullRequestReviewComment { id url body state }
-      }
-    }' \
-    -f reply="$REPLY_ID"
-  ```
-
-  Compare the stored `body` with the exact approved reply and require `state: SUBMITTED` before reporting it as posted or resolving its thread. `PENDING` identifies a draft review comment, even when creation returned a URL; report the pending state and obtain any missing authority for review submission. Never submit or discard an existing user draft review as automatic recovery. These fields and states are defined in [GitHub's pull request GraphQL reference](https://docs.github.com/en/graphql/reference/pulls#pullrequestreviewcommentstate). Replying does not resolve the thread. If the result is uncertain, re-fetch the thread before retrying to avoid duplicate replies.
-- **Conversation** (top-level PR comment or review body, no file or line): quote enough of the original in the approved reply to identify what is being answered. Set `PR_NUMBER` to the target PR number, then send `gh pr comment "$PR_NUMBER" --body-file "$REPLY_FILE"`. Capture the created comment URL, read back the corresponding issue comment, and compare its stored body with the exact approved file before reporting it as posted. Issue comments have no review `SUBMITTED` state. `in_reply_to` does not apply: these are Issue comments, a different API family with no thread to nest under, and passing their id to the review-comments endpoint fails.
+Draft the reply for the item's source channel. If the parent owns posting, return the draft to the parent. For a directly authorized send, follow [GitHub PR reviews](../skills/ia-receiving-code-review/references/fix-and-handoff.md#github-pr-reviews) to verify the pinned destination, reply in that channel, and verify the stored reply. If the destination or outcome remains unverified, report the gap with the draft and any creation receipt.
 
 Your response format should be:
 
@@ -110,6 +82,8 @@ Changes Made:
 
 Resolution Summary:
 [Clear explanation of how the changes address the comment]
+
+Reply: [draft, posted with verified URL, pending review, or unverified outcome]
 
 Status: Resolved | Referent not found | Needs decision
 ```

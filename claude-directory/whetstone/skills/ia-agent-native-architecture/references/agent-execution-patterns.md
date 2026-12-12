@@ -254,8 +254,9 @@ Use the preceding `AgentTask` type and the `Message` union in Unified Agent Orch
    - Restore task states
    - Continue agent loop from where it left off
 4. On dismiss:
-   - Delete checkpoint
-   - Start fresh if user tries again
+   - Close the resume prompt. Preserve the checkpoint, its attempt references, and the corresponding receipts for reconciliation.
+   - Allow the user to request a fresh run. Reconcile earlier attempts before repeating their effects.
+   - Reclaim checkpoint evidence only after outstanding attempts are reconciled and the approved retention policy permits removal.
 </partial_completion>
 
 <model_tier_selection>

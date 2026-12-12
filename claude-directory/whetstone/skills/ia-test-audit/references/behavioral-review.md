@@ -78,6 +78,13 @@ Retain these when the real subject makes the asserted decision:
 - Source, snapshot, or configuration assertions that independently pin required bytes,
   schema, packaging, or release contracts. Exactness alone is not evidence of junk.
 
+When a test claims to handle actual dependency behavior, check each simulated result,
+exception, or write relevant to the assertion against the resolved dependency version
+and configuration. Use version-matched documentation, source, or a contract test.
+A deliberate fault injection can exercise the caller's handling of a hypothetical
+failure. Limit that evidence to the caller's response unless the real dependency can
+produce that failure at the tested boundary.
+
 Do not classify tests by mock volume, class-name matching, incident IDs, assertion
 counts, or whether they use a database. An incident reference explains intent; the
 assertion still needs to distinguish the regression.

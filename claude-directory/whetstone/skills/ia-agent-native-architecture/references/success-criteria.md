@@ -15,7 +15,7 @@ You've built an agent-native application when:
 - [ ] Agent tools are documented in system prompt with user vocabulary
 - [ ] Agent and user work in the same data space (shared workspace)
 - [ ] Agent actions are immediately reflected in the UI
-- [ ] Every entity has full CRUD (Create, Read, Update, Delete)
+- [ ] Applicable operations and exclusions satisfy [CRUD completeness](./mcp-tool-design.md#crud-completeness)
 - [ ] Agents explicitly signal completion (no heuristic detection)
 - [ ] context.md or equivalent for accumulated knowledge
 

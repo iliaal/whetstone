@@ -69,11 +69,11 @@ Organize files around entities, not actors or file types:
 
 ### Ephemeral vs. Durable Separation
 
-Separate agent working files from user's permanent data:
+Separate agent working files from the user's permanent data. Follow the [retention rules](./agent-execution-patterns.md) before reclaiming checkpoints.
 
 ```
 Documents/
-├── AgentCheckpoints/     # Ephemeral (can delete)
+├── AgentCheckpoints/     # Durable until eligible for reclamation
 │   └── {sessionId}.checkpoint
 ├── AgentLogs/            # Ephemeral (debugging)
 │   └── {type}/{sessionId}.md
