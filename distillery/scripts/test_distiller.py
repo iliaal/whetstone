@@ -507,6 +507,39 @@ class TestAnalyzeOutcomes:
         bad_outcome = [o for o in result["outcomes"] if o["project"] == "bad"][0]
         assert bad_outcome["delta"] == expected_delta
 
+    @pytest.mark.parametrize("legacy", [False, True])
+    def test_staleness_rules_are_scoped_to_each_skill(self, legacy):
+        manifest = {
+            "skills": {
+                "skill-a": {"content_changed": "2.0.0", "pattern_changed": "4.0.0"},
+                "skill-b": {"content_changed": "3.0.0"},
+            },
+        }
+        if legacy:
+            manifest["model_baseline_prefix"] = "model-next"
+        else:
+            manifest["model_baseline_prefixes"] = ["model-first", "model-next"]
+        distiller.MANIFEST_PATH.write_text(json.dumps(manifest))
+        rows = [
+            dict(_make_example("positive", "active", "2.5.0"), model_id="model-next-v2"),
+            dict(_make_example("negative", "active", "3.5.0"), model_id="retired-v1"),
+            _make_example("ambiguous", "active", "3.5.0"),
+        ]
+        for skill in ("skill-a", "skill-b", "unlisted"):
+            _write_session_examples(self.eval_dir, skill, rows)
+
+        default = distiller.analyze_outcomes(min_examples=1)
+        assert default["stale_filtered"] == 3
+        assert {row["skill"]: (row["positive"], row["negative"], row["ambiguous"])
+                for row in default["global_summary"]} == {
+            "skill-a": (1, 0, 1),
+            "skill-b": (0, 0, 1),
+            "unlisted": (1, 1, 1),
+        }
+        all_rows = distiller.analyze_outcomes(min_examples=1, include_stale=True)
+        assert all_rows["stale_filtered"] == 0
+        assert [row["total"] for row in all_rows["global_summary"]] == [3, 3, 3]
+
     def test_pre_rename_project_excluded_by_default(self):
         # Sessions on the pre-rename project path should be filtered out unless
         # include_stale=True is passed. Mirrors the harvest_sessions filter.

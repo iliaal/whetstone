@@ -1689,42 +1689,43 @@ def _parse_semver_string(version_str):
         return (0, 0, 0)
 
 
-def _is_example_stale(example, skill_name, manifest):
-    """Check if an eval example predates the current skill content, pattern, or runtime model.
-
-    Returns {"content_stale": bool, "pattern_stale": bool, "model_stale": bool}.
-    Null skill_version (local dev) is treated as stale.
-    Missing model_id passes through (unknown, can't determine) to stay backward-compatible
-    with eval data harvested before model tracking landed.
-    """
+def _staleness_rules(skill_name, manifest):
+    """Prepare the current content, pattern, and model rules for one skill."""
     if manifest is None:
-        return {"content_stale": False, "pattern_stale": False, "model_stale": False}
-
+        return None
     skill_info = manifest.get("skills", {}).get(skill_name, {})
     if not skill_info:
-        return {"content_stale": False, "pattern_stale": False, "model_stale": False}
-
-    ex_version = _parse_semver(example.get("skill_version"))
-
-    content_changed = _parse_semver(skill_info.get("content_changed"))
-    pattern_changed = _parse_semver(skill_info.get("pattern_changed"))
-
-    # Support both old single-prefix and new list-of-prefixes manifest formats
+        return None
     baselines = manifest.get("model_baseline_prefixes")
     if baselines is None:
         legacy = manifest.get("model_baseline_prefix")
         baselines = [legacy] if legacy else []
-    ex_model = example.get("model_id")
-    if not baselines or ex_model is None:
-        model_stale = False
-    else:
-        model_stale = not any(ex_model.startswith(p) for p in baselines)
+    return (
+        _parse_semver(skill_info.get("content_changed")),
+        _parse_semver(skill_info.get("pattern_changed")),
+        tuple(baselines),
+    )
 
-    return {
-        "content_stale": ex_version < content_changed,
-        "pattern_stale": ex_version < pattern_changed,
-        "model_stale": model_stale,
-    }
+
+def _example_staleness(example, rules):
+    if rules is None:
+        return False, False, False
+    content_changed, pattern_changed, baselines = rules
+    ex_version = _parse_semver(example.get("skill_version"))
+    ex_model = example.get("model_id")
+    model_stale = bool(baselines and ex_model is not None
+                       and not ex_model.startswith(baselines))
+    return ex_version < content_changed, ex_version < pattern_changed, model_stale
+
+
+def _is_example_stale(example, skill_name, manifest):
+    """Check whether an example predates skill content, pattern, or model.
+
+    Null skill_version (local dev) is treated as stale. Missing model_id
+    passes through for examples collected before model tracking.
+    """
+    content, pattern, model = _example_staleness(example, _staleness_rules(skill_name, manifest))
+    return {"content_stale": content, "pattern_stale": pattern, "model_stale": model}
 
 
 def _contains_secret(text):
@@ -2816,6 +2817,7 @@ def analyze_outcomes(min_examples=5, include_stale=False):
         if not sessions_file.exists():
             continue
         skill_name = skill_dir.name
+        rules = None if include_stale else _staleness_rules(skill_name, manifest)
         with open(sessions_file) as f:
             for line in f:
                 line = line.strip()
@@ -2823,8 +2825,8 @@ def analyze_outcomes(min_examples=5, include_stale=False):
                     continue
                 ex = json.loads(line)
                 if not include_stale:
-                    staleness = _is_example_stale(ex, skill_name, manifest)
-                    if staleness["content_stale"] or staleness["model_stale"]:
+                    content_stale, _, model_stale = _example_staleness(ex, rules)
+                    if content_stale or model_stale:
                         stale_count += 1
                         continue
                 signal = ex.get("signal", "ambiguous")
