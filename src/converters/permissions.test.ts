@@ -43,8 +43,8 @@ test("unknown and empty tool specifications do not create permissions", () => {
 })
 
 test("Bash normalization and write/edit pattern union remain intact", () => {
-  const config = permissions(["Bash(git:status)", "Bash", "Write(src/*)", "Edit(tests/*)", "Edit(src/*)"])
-  expect(config.permission?.bash).toEqual({ "*": "deny", "git status": "allow" })
+  const config = permissions(["Bash(git status:*)", "Bash", "Write(src/*)", "Edit(tests/*)", "Edit(src/*)"])
+  expect(config.permission?.bash).toEqual({ "*": "deny", "git status *": "allow" })
   const combined = { "*": "deny", "src/*": "allow", "tests/*": "allow" }
   expect(config.permission?.write).toEqual(combined)
   expect(config.permission?.edit).toEqual(combined)
@@ -72,4 +72,22 @@ test("none and broad modes do not use command allowlists", () => {
   const broad = permissions(allowedTools, "broad")
   expect(broad.permission).toEqual(Object.fromEntries(tools.map((name) => [name, "allow"])))
   expect(broad.tools).toEqual(Object.fromEntries(tools.map((name) => [name, true])))
+})
+
+test("only a trailing :* in a Bash pattern becomes a wildcard; other colons stay literal", () => {
+  const config = permissions([
+    "Bash(npm run test:*)", "Bash(npm run test:unit)", "Bash(git:* push)",
+    "Bash(curl http://127.0.0.1:8080/health)", "Bash(git:status)", "Bash(make lint:)",
+  ])
+  expect(config.permission?.bash).toEqual({
+    "*": "deny",
+    "npm run test *": "allow",
+    "npm run test:unit": "allow",
+    "git:* push": "allow",
+    "curl http://127.0.0.1:8080/health": "allow",
+    "git:status": "allow",
+    "make lint:": "allow",
+  })
+  expect(permissions(["Bash(:*)"]).permission?.bash).toEqual({ "*": "allow" })
+  expect(permissions(["Read(src/a:*)"]).permission?.read).toEqual({ "*": "deny", "src/a:*": "allow" })
 })
