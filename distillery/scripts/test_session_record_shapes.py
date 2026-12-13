@@ -57,5 +57,47 @@ class SessionRecordShapes(unittest.TestCase):
                         self.assertEqual(distiller.harvest_sessions(), clean_harvest)
                         self.assertEqual(dataset.read_bytes(), clean_bytes)
 
+    def test_harvest_caps_displayed_groups_without_capping_flagged_count(self):
+        reads = [
+            {"type": "tool_use", "name": "Read",
+             "input": {"file_path": f"/home/fixture/inventory/row-{i:02}.py"}}
+            for i in range(22)
+        ]
+        routine = {"type": "tool_use", "name": "Bash",
+                   "input": {"command": "git status --short"}}
+        unique = {"type": "tool_use", "name": "Read",
+                  "input": {"file_path": "/srv/inventory/one-read.py"}}
+        # Append tied groups in observation order. The routine command is a
+        # hidden group but must still be excluded from the flagged total.
+        rows = [
+            record("user", "Compare the weekly inventory reports."),
+            record("assistant", reads + [routine, unique]),
+            record("assistant", reads + [routine]),
+            record("assistant", reads + [routine]),
+            record("user", "Thanks, include the per-region totals."),
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            project = root / "projects" / "demo-project"
+            project.mkdir(parents=True)
+            write_records(project / "trace.jsonl", rows)
+            with (
+                patch.multiple(
+                    distiller, CLAUDE_PROJECTS_DIR=project.parent,
+                    EVAL_DATA_DIR=root / ".eval-data", MANIFEST_PATH=root / "manifest.json",
+                ),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                report = distiller.harvest_sessions()
+            dataset = Path(report["skills"]["_unattributed"]["path"])
+            repeated = json.loads(dataset.read_text())["repeated_calls"]
+            self.assertEqual(repeated["over_threshold"], 22)
+            self.assertEqual(repeated["groups"], [
+                {"category": "read", "tool": "Read", "key": f"~/inventory/row-{i:02}.py",
+                 "count": 3, "routine": False, "flagged": True}
+                for i in range(20)
+            ])
+
+
 if __name__ == "__main__":
     unittest.main()

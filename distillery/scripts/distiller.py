@@ -2041,9 +2041,9 @@ def _tool_call_key(tool, tool_input):
 def _repeated_call_groups(turns):
     """Count assistant tool calls grouped by (category, tool, key).
 
-    Returns {"thresholds", "groups", "over_threshold"}. `groups` keeps every
-    group called at least twice with its raw count so a consumer can re-apply
-    its own threshold; `over_threshold` counts the groups that reach the
+    Returns {"thresholds", "groups", "over_threshold"}. `groups` shows up to
+    20 groups called at least twice, with the most frequent first and ties
+    in observation order. `over_threshold` counts all groups that reach the
     category threshold, excluding re-run status/test commands.
     """
     counts = Counter()
@@ -2057,15 +2057,22 @@ def _repeated_call_groups(turns):
                 counts[(category, tc["tool"], key)] += 1
 
     groups = []
+    over_threshold = 0
     for (category, tool, key), count in counts.most_common():
         if count < 2:
+            break
+        visible = len(groups) < 20
+        at_threshold = count >= _REPEAT_THRESHOLDS[category]
+        if not visible and not at_threshold:
             continue
         routine = category == "shell" and _is_routine_shell(key)
-        groups.append({"category": category, "tool": tool, "key": _scrub_text(key)[:200],
-                       "count": count, "routine": routine,
-                       "flagged": count >= _REPEAT_THRESHOLDS[category] and not routine})
-    return {"thresholds": dict(_REPEAT_THRESHOLDS), "groups": groups[:20],
-            "over_threshold": sum(1 for g in groups if g["flagged"])}
+        flagged = at_threshold and not routine
+        over_threshold += flagged
+        if visible:
+            groups.append({"category": category, "tool": tool, "key": _scrub_text(key)[:200],
+                           "count": count, "routine": routine, "flagged": flagged})
+    return {"thresholds": dict(_REPEAT_THRESHOLDS), "groups": groups,
+            "over_threshold": over_threshold}
 
 
 # Assistant phrases asserting the work is finished or verified. Deliberately
