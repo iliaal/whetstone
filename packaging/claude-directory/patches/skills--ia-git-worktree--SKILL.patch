@@ -1,6 +1,6 @@
 --- a/skills/ia-git-worktree/SKILL.md
 +++ b/skills/ia-git-worktree/SKILL.md
-@@ -17,44 +17,47 @@
+@@ -17,45 +17,47 @@
  - Verify dependencies resolve first-party code from the intended worktree.
  - Keep merge, push, and cleanup within user authorization; report the exact exercised checkout and resulting commit.
  
@@ -14,7 +14,8 @@
 -1. Copies `.env`, `.env.local`, `.env.test`, etc. from the main checkout, only when the base is the default branch or a local branch that already contains the fetched commit (a branch that exists only on `origin` gets none); it never overwrites or follows an existing file or symlink in the new tree
 -2. Uses effective ignore rules for the worktree path and adds a local Git exclude when needed
 -3. Creates consistent directory structure
--4. After creation, install dependencies if detected: `package.json` → `npm install`, `composer.json` → `composer install`, `pyproject.toml` → `pip install -e .`, `go.mod` → `go mod download`
+-
+-The manager does not install dependencies. For trusted worktrees, run the repository’s documented dependency setup separately in the new checkout when needed.
 +1. **Choose the path.** Use `.worktrees/<name>` under the main checkout. Confirm it is ignored: `git check-ignore -q -- .worktrees/<name>`. If it is not, append `.worktrees/` to `$(git rev-parse --git-path info/exclude)` (never the tracked `.gitignore`) and re-check. If a project rule still keeps it visible, stop and report the conflict. See [hooks-and-excludes.md](./references/hooks-and-excludes.md).
 +2. **Resolve the base to a commit without touching the caller's checkout.** Fetch into a private ref, pin its SHA, then remove the ref:
  
@@ -72,7 +73,7 @@
  Before any baseline suite or migration, apply `ia-verification-before-completion`'s effective-target preflight. Resolve worktree environment/configuration overlays; verify disposable database and service targets, never the dev database. Copied `.env` files do not prove isolation. Without verified disposable targets, stop before tests. Then run the suite or its fastest relevant subset to establish a clean baseline before implementation.
  
  
-@@ -82,11 +85,8 @@
+@@ -83,11 +85,8 @@
  
  ## References
  
