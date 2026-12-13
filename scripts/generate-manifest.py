@@ -99,6 +99,34 @@ def _extract_pattern_block(skill_name: str, patterns_content: str) -> str | None
     return f"{pattern}\x00!{n.group(1)}" if n else pattern
 
 
+# Find every line start independently, including inside a multiline value.
+_PATTERN_ASSIGNMENTS = re.compile(
+    r"""(?=^[ 	]*SKILL_(PATTERNS|NEGATIVE)\[([^\]
+]+)\]=(?:'([^']+)'|"([^"]+)"))""",
+    re.MULTILINE,
+)
+
+
+def _index_pattern_blocks(content: str) -> dict[str, str]:
+    """Index ordinary skill keys, preserving first single-quote precedence."""
+    single = {}
+    double = {}
+    for match in _PATTERN_ASSIGNMENTS.finditer(content):
+        kind, name, single_value, double_value = match.groups()
+        if single_value is not None:
+            single.setdefault((kind, name), single_value)
+        else:
+            double.setdefault((kind, name), double_value)
+    entries = double | single
+    result = {}
+    for (kind, name), pattern in entries.items():
+        if kind != "PATTERNS":
+            continue
+        negative = entries.get(("NEGATIVE", name))
+        result[name] = f"{pattern}\x00!{negative}" if negative else pattern
+    return result
+
+
 def _read_current_version() -> str:
     """Read current plugin version from plugin.json."""
     with open(PLUGIN_JSON) as f:
@@ -122,6 +150,7 @@ def generate() -> dict:
     if PATTERNS_FILE.exists():
         patterns_content = PATTERNS_FILE.read_text()
 
+    pattern_blocks = _index_pattern_blocks(patterns_content)
     skills = {}
     bundle_files: dict[str, list[str]] | None = None
     for skill_dir in sorted(SKILLS_DIR.iterdir()):
@@ -145,7 +174,10 @@ def generate() -> dict:
         content_hash = _sha256_file(skill_file)
         bundle_hash = _sha256_bundle(skill_dir, bundle_files.get(skill_name, []))
 
-        pattern_text = _extract_pattern_block(skill_name, patterns_content)
+        if "]" in skill_name or "\n" in skill_name:
+            pattern_text = _extract_pattern_block(skill_name, patterns_content)
+        else:
+            pattern_text = pattern_blocks.get(skill_name)
         pattern_hash = _sha256_string(pattern_text) if pattern_text else None
 
         prev = prior.get(skill_name, {})
