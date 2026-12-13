@@ -342,9 +342,10 @@ function parseToolSpec(raw: string): { tool: string | null; pattern?: string } {
   return { tool, pattern: normalizedPattern }
 }
 
+// Claude reads `:*` as a wildcard only at the end of a Bash rule; any other colon is literal.
 function normalizePattern(tool: string, pattern: string): string {
-  if (tool === "bash") {
-    return pattern.replace(/:/g, " ").trim()
+  if (tool === "bash" && pattern.endsWith(":*")) {
+    return `${pattern.slice(0, -2)} *`.trim()
   }
   return pattern
 }
