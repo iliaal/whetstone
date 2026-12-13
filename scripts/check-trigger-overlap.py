@@ -78,13 +78,6 @@ def parse_patterns(path: Path) -> tuple[dict[str, set[str]], dict[str, int]]:
     return tokens, tiers
 
 
-def jaccard(a: set[str], b: set[str]) -> float:
-    if not a or not b:
-        return 0.0
-    union = a | b
-    return len(a & b) / len(union)
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -118,11 +111,14 @@ def main() -> int:
 
     pairs = []
     for a, b in combinations(sorted(tokens), 2):
-        score = jaccard(tokens[a], tokens[b])
+        left, right = tokens[a], tokens[b]
+        shared = left & right
+        # Inclusion-exclusion gives the union size without allocating it.
+        common = len(shared)
+        score = common / (len(left) + len(right) - common) if common else 0.0
         if score >= args.threshold:
             same_tier = tiers.get(a) is not None and tiers.get(a) == tiers.get(b)
-            shared = sorted(tokens[a] & tokens[b])
-            pairs.append((score, a, b, same_tier, shared))
+            pairs.append((score, a, b, same_tier, sorted(shared)))
 
     pairs.sort(reverse=True, key=lambda p: p[0])
 
