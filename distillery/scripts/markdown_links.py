@@ -39,7 +39,9 @@ def link_targets(text):
 
 
 def _without_frontmatter(text):
-    return re.sub(r"\A---\r?\n.*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)", "", text, count=1, flags=re.S)
+    # The closing fence can be the very next line in an empty header.
+    return re.sub(r"\A---\r?\n.*?^(?:---|\.\.\.)[ \t]*(?:\r?\n|\Z)",
+                  "", text, count=1, flags=re.S | re.M)
 
 
 def _heading_slug(text):
