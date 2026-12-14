@@ -403,3 +403,44 @@ def test_same_document_anchor_cache_is_lazy_and_per_call(tmp_path, monkeypatch):
     assert broken_local_links(second, tmp_path, cache) == [("#first", "missing fragment")]
     assert calls == [first, second]
     assert cache == {}
+
+
+@pytest.mark.parametrize(("closing", "newline"), [
+    ("---", "\n"),
+    ("... \t", "\r\n"),
+])
+def test_empty_frontmatter_preserves_links_and_headings(tmp_path, closing, newline):
+    text = newline.join([
+        "---", closing, "", "# First section", "",
+        "[valid](#first-section) [missing](./missing.md)", "", "---", "",
+        "# Last section",
+    ])
+    assert markdown_anchors(text) == {"first-section", "last-section"}
+    assert broken_local_links(text, tmp_path) == [("./missing.md", "missing file")]
+
+
+def test_validation_commands_report_links_after_empty_frontmatter(validation_repo):
+    root, _, refs = validation_repo
+    (refs / "target.md").write_text(
+        "---\n---\n\n# Real\n\n[bad](./missing.md)\n\n---\n\n# Later\n",
+        encoding="utf-8",
+    )
+    report = json.loads(_validate_cli(root).stdout)
+    assert [f["message"] for f in report["findings"] if f["check"] == "BROKEN_REFERENCE_LINK"] == [
+        "references/target.md links to missing file: ./missing.md",
+    ]
+    gate = subprocess.run(
+        ["bash", str(root / "scripts/validate-cross-refs.sh")],
+        capture_output=True, text=True, timeout=20,
+    )
+    assert gate.returncode == 1
+    assert "links to missing file: ./missing.md" in gate.stdout + gate.stderr
+
+
+def test_frontmatter_fence_must_begin_a_line(tmp_path):
+    text = (
+        '---\nname: example---\ndescription: "[metadata](./ignored.md)"\n---\n'
+        '# Body\n[broken](./missing.md)\n'
+    )
+    assert markdown_anchors(text) == {"body"}
+    assert broken_local_links(text, tmp_path) == [("./missing.md", "missing file")]
