@@ -66,6 +66,42 @@ class TriggerOverlapTests(unittest.TestCase):
                 self.assertEqual(result.returncode, expected_status, result.stdout + result.stderr)
                 self.assertIn(f"{expected_count} cross-tier pair(s) at/above threshold", result.stdout)
 
+    def test_scores_use_distinct_words_and_keep_input_independent_ties(self):
+        patterns = """SKILL_PATTERNS[gamma]='shared widget'
+SKILL_PATTERNS[empty]='the and for'
+SKILL_PATTERNS[delta]='unrelated outcome'
+SKILL_PATTERNS[beta]='shared review review'
+SKILL_PATTERNS[alpha]='shared review widget'
+SKILL_TIERS[alpha]=1
+SKILL_TIERS[beta]=1
+SKILL_TIERS[gamma]=2
+"""
+        result = self.run_report("--strict", "--threshold", "0.6666666666666666",
+                                 patterns=patterns)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.stderr, "")
+        rows = [line.strip() for line in result.stdout.splitlines() if " <-> " in line]
+        self.assertEqual(rows, [
+            "0.67 [same-tier]  alpha <-> beta",
+            "0.67 [CROSS-TIER]  alpha <-> gamma",
+        ])
+        self.assertIn("shared: review, shared", result.stdout)
+        self.assertIn("shared: shared, widget", result.stdout)
+        self.assertIn("1 cross-tier pair(s) at/above threshold out of 2 total.", result.stdout)
+
+        above = self.run_report("--strict", "--threshold", "0.6666666666666667",
+                                patterns=patterns)
+        self.assertEqual(above.returncode, 0, above.stdout + above.stderr)
+        self.assertIn("No skill pairs", above.stdout)
+
+        for threshold in ("0", "-0.1"):
+            with self.subTest(threshold=threshold):
+                zero = self.run_report("--strict", "--threshold", threshold, patterns=patterns)
+                self.assertEqual(zero.returncode, 1, zero.stdout + zero.stderr)
+                self.assertIn("0.00 [CROSS-TIER]  delta <-> empty", zero.stdout)
+                self.assertIn("9 cross-tier pair(s) at/above threshold out of 10 total.",
+                              zero.stdout)
+
     def test_nonfinite_thresholds_are_argument_errors(self):
         for strict in (False, True):
             for threshold in ("nan", "NaN", "+nan", "-nan", "inf", "+inf", "-inf",
