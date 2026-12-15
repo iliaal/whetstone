@@ -909,6 +909,28 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                 self.assertEqual(self.run_cli("--catalog", parent).stdout,
                                  f"[A] {marker}/flat (4 lines)\n    Review changes.\n")
 
+    def test_direct_checkout_with_multiple_bundled_repositories(self):
+        for marker in ("directory", "file"):
+            with self.subTest(marker=marker):
+                repo = self.root / marker
+                self.write(repo, "agents/reviewer.md")
+                self.write(repo, "skills/verify/SKILL.md")
+                for child in ("example-one", "example-two"):
+                    self.write(repo / child, "skills/sample/SKILL.md")
+                    (repo / child / ".git").mkdir()
+                if marker == "directory":
+                    (repo / ".git").mkdir()
+                else:
+                    self.write(repo, ".git", "gitdir: ../main/.git/worktrees/parent\n")
+
+                for mode in ((repo,), ("--report-only",)):
+                    result = self.run_cli("--catalog", *mode)
+                    self.assertEqual(
+                        result.stdout,
+                        f"[A] {marker}/reviewer (4 lines)\n    Review changes.\n"
+                        f"[S] {marker}/verify (4 lines)\n    Review changes.\n",
+                    )
+
     def test_parent_non_agent_layout_keeps_direct_repository_interpretation(self):
         for layout, path, expected in (
             ("skills", "skills/build/SKILL.md", {("archive", "skill", "build")}),
