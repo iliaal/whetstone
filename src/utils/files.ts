@@ -114,18 +114,23 @@ export async function ensureDirWithin(root: string, dirPath: string): Promise<vo
   await fs.mkdir(current, { recursive: true })
   for (const part of parts) {
     current = path.join(current, part)
-    try {
-      await fs.mkdir(current)
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err
-    }
-    const info = await fs.lstat(current)
-    if (info.isSymbolicLink()) {
-      throw new Error(`Refusing to write through symlink ${current}`)
-    }
-    if (!info.isDirectory()) {
-      throw new Error(`Refusing to write into ${current}: not a directory`)
-    }
+    await ensureChildDir(current)
+  }
+}
+
+// Creates one directory under a parent the caller already made, and requires a real directory there.
+async function ensureChildDir(dirPath: string): Promise<void> {
+  try {
+    await fs.mkdir(dirPath)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err
+  }
+  const info = await fs.lstat(dirPath)
+  if (info.isSymbolicLink()) {
+    throw new Error(`Refusing to write through symlink ${dirPath}`)
+  }
+  if (!info.isDirectory()) {
+    throw new Error(`Refusing to write into ${dirPath}: not a directory`)
   }
 }
 
@@ -217,12 +222,19 @@ export async function walkFiles(root: string): Promise<string[]> {
 export async function copyDir(sourceDir: string, targetDir: string, options: { root?: string } = {}): Promise<void> {
   const root = options.root ?? targetDir
   await ensureDirWithin(root, targetDir)
+  await copyIntoVerifiedDir(sourceDir, targetDir)
+}
+
+// ensureDirWithin checked targetDir below the root, so each subdirectory checks only its own entry,
+// as each copied file already does.
+async function copyIntoVerifiedDir(sourceDir: string, targetDir: string): Promise<void> {
   const entries = await fs.readdir(sourceDir, { withFileTypes: true })
   for (const entry of entries) {
     const sourcePath = path.join(sourceDir, entry.name)
     const targetPath = path.join(targetDir, entry.name)
     if (entry.isDirectory()) {
-      await copyDir(sourcePath, targetPath, { root })
+      await ensureChildDir(targetPath)
+      await copyIntoVerifiedDir(sourcePath, targetPath)
     } else if (entry.isFile()) {
       // copyFile carries the source mode, so executable bundled scripts stay executable.
       await replaceInVerifiedDir(targetPath, async (tempPath) => {

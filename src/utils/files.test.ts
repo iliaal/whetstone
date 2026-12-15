@@ -1,8 +1,8 @@
 import { afterEach, expect, spyOn, test } from "bun:test"
-import { mkdtemp, readFile, rm, stat, writeFile } from "fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "fs/promises"
 import os from "os"
 import path from "path"
-import { backupFile } from "./files"
+import { backupFile, copyDir } from "./files"
 
 const roots: string[] = []
 const timestamp = "2026-10-12T14:00:00.000Z"
@@ -52,4 +52,48 @@ test("backupFile exclusively creates distinct concurrent backups at a fixed time
   } finally {
     clock.mockRestore()
   }
+})
+
+async function nestedSource(): Promise<{ root: string; source: string }> {
+  const root = await mkdtemp(path.join(os.tmpdir(), "whetstone-copy-"))
+  roots.push(root)
+  const source = path.join(root, "source")
+  await mkdir(path.join(source, "a", "b", "c"), { recursive: true })
+  await writeFile(path.join(source, "top.md"), "top\n")
+  await writeFile(path.join(source, "a", "b", "c", "deep.md"), "deep\n")
+  return { root, source }
+}
+
+test("copyDir creates and refills nested directories", async () => {
+  const { root, source } = await nestedSource()
+  const target = path.join(root, "out", "skills", "demo")
+  await copyDir(source, target, { root: path.join(root, "out") })
+  await writeFile(path.join(target, "a", "b", "c", "deep.md"), "stale\n")
+  await copyDir(source, target, { root: path.join(root, "out") })
+  expect(await readFile(path.join(target, "top.md"), "utf8")).toBe("top\n")
+  expect(await readFile(path.join(target, "a", "b", "c", "deep.md"), "utf8")).toBe("deep\n")
+})
+
+for (const [label, depth] of [["first", ["a"]], ["innermost", ["a", "b", "c"]]] as const) {
+  test(`copyDir refuses a symlinked ${label} nested directory in the destination`, async () => {
+    const { root, source } = await nestedSource()
+    const outside = path.join(root, "outside")
+    await mkdir(outside)
+    const target = path.join(root, "out", "demo")
+    await mkdir(path.join(target, ...depth.slice(0, -1)), { recursive: true })
+    await symlink(outside, path.join(target, ...depth))
+    await expect(copyDir(source, target, { root: path.join(root, "out") }))
+      .rejects.toThrow("Refusing to write through symlink")
+    expect(await readdir(outside)).toEqual([])
+  })
+}
+
+test("copyDir refuses a nested destination entry that is not a directory", async () => {
+  const { root, source } = await nestedSource()
+  const target = path.join(root, "out", "demo")
+  await mkdir(path.join(target, "a"), { recursive: true })
+  await writeFile(path.join(target, "a", "b"), "file\n")
+  await expect(copyDir(source, target, { root: path.join(root, "out") }))
+    .rejects.toThrow(`Refusing to write into ${path.join(target, "a", "b")}: not a directory`)
+  expect(await readFile(path.join(target, "a", "b"), "utf8")).toBe("file\n")
 })
