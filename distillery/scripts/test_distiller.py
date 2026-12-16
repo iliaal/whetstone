@@ -2741,6 +2741,46 @@ class TestHarvestSessions:
         assert rows_y["single"]["skill_version"] == "3.0.0"
         assert rows_y["single"]["task_input"] == "render the invoice"
 
+    def test_skill_harvest_preserves_other_snapshots(self, monkeypatch, capsys):
+        nested = _write_subagent_session(
+            self.projects, "project", "unattributed", "agent-root", [],
+            task="build an independent root task",
+        )
+        (self.projects / "project" / "unattributed.jsonl").write_bytes(nested.read_bytes())
+        _write_subagent_session(self.projects, "project", "multi", "agent-multi",
+                                ["skill-x", "skill-y"], task="calculate totals")
+
+        def run_cli(*args):
+            monkeypatch.setattr(sys, "argv", ["distiller.py", "harvest-sessions", *args])
+            distiller.main()
+            return json.loads(capsys.readouterr().out)
+
+        unfiltered = run_cli()
+        assert set(unfiltered["skills"]) == {"skill-x", "skill-y", "_unattributed"}
+        root_snapshot = self.eval_dir / "_unattributed" / "sessions.jsonl"
+        sibling_snapshot = self.eval_dir / "skill-y" / "sessions.jsonl"
+        root_before = root_snapshot.read_bytes()
+        sibling_before = sibling_snapshot.read_bytes()
+        nested.unlink()
+        (self.projects / "project" / "unattributed.jsonl").unlink()
+        # Put a new eligible root transcript in place. A filtered run must
+        # neither report it nor replace the existing unattributed snapshot.
+        replacement = _write_subagent_session(
+            self.projects, "project", "replacement", "agent-root", [],
+            task="build a different root task",
+        )
+        (self.projects / "project" / "replacement.jsonl").write_bytes(replacement.read_bytes())
+        filtered = run_cli("--skill", "skill-x")
+        assert set(filtered["skills"]) == {"skill-x"}
+        assert filtered["total_examples"] == 1
+        assert root_snapshot.read_bytes() == root_before
+        assert sibling_snapshot.read_bytes() == sibling_before
+
+        unattributed = run_cli("--skill", "_unattributed")
+        assert set(unattributed["skills"]) == {"_unattributed"}
+        updated = json.loads(root_snapshot.read_text())
+        assert updated["task_input"] == "build a different root task"
+
     def test_harvest_classifies_by_transcript_location(self):
         projects = ["-home-dev-main", "-home-dev-subagents-demo", "subagents"]
         for project in projects:

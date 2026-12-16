@@ -2524,7 +2524,7 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
 
     Args:
         project_filter: only process this project directory name (optional)
-        skill_filter: only extract examples for this skill (optional)
+        skill_filter: only extract examples for this skill or _unattributed (optional)
         min_turns: minimum conversation turns to include (default 3)
         include_stale: include examples from before the skill was last changed (default False)
 
@@ -2641,7 +2641,7 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
 
         # For main sessions (no injection), still useful as general task examples
         # but don't attribute to any specific skill
-        elif not parsed["is_subagent"]:
+        elif not parsed["is_subagent"] and skill_filter in (None, "", "_unattributed"):
             example = _build_eval_example(parsed)
             skill_examples["_unattributed"].append(example)
 
@@ -4444,7 +4444,7 @@ def build_parser():
     # harvest-sessions
     p_harvest = sub.add_parser("harvest-sessions", help="Extract per-skill eval datasets from Claude Code session logs")
     p_harvest.add_argument("--project", default=None, help="Filter to a specific project directory name")
-    p_harvest.add_argument("--skill", default=None, help="Filter to a specific skill name")
+    p_harvest.add_argument("--skill", default=None, help="Filter to a specific skill name or _unattributed")
     p_harvest.add_argument("--min-turns", type=int, default=3, help="Minimum conversation turns to include (default: 3)")
     p_harvest.add_argument("--include-stale", action="store_true", help="Include examples from before the skill was last changed")
 
