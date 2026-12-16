@@ -422,6 +422,73 @@ class DetectorCliTests(unittest.TestCase):
                 (files, explicit),
             )
 
+    def test_duplicate_walk_visits_the_nodes_a_type_checked_walk_visits(self):
+        import ast
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("duplicate_tests", SCRIPTS / "duplicate_tests.py")
+        detector = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = detector  # its dataclasses look their module up by name
+        self.addCleanup(sys.modules.pop, spec.name, None)
+        spec.loader.exec_module(detector)
+
+        def reference(root):
+            stack = [root]
+            while stack:
+                node = stack.pop()
+                yield node
+                for name in reversed(node._fields):
+                    value = getattr(node, name, None)
+                    if isinstance(value, list):
+                        stack.extend(v for v in reversed(value) if isinstance(v, ast.AST))
+                    elif isinstance(value, ast.AST) and not isinstance(value, ast.expr_context):
+                        stack.append(value)
+
+        # Identifier, string, int, and constant fields; None in Dict.keys and kw_defaults; ctx.
+        source = (
+            "from .pkg import name as alias\n"
+            "global counter\n"
+            "def f(a, /, b=1, *, c, d=2, **kw) -> int:\n"
+            "    x = {**base, 'k': [v for v in it if v]}\n"
+            "    assert a < b <= c, f'{x!r:>{width}}'\n"
+            "    match x:\n"
+            "        case Point(1, y=2) | {'k': [*rest]} as m if m:\n"
+            "            pass\n"
+            "    try:\n"
+            "        pass\n"
+            "    except* ValueError as e:\n"
+            "        raise e from None\n"
+        )
+        tree = ast.parse(source)
+        copy = detector.clone(tree)
+        for root in (tree, copy):
+            self.assertEqual([id(n) for n in detector.walk(root)], [id(n) for n in reference(root)])
+        self.assertFalse({id(n) for n in detector.walk(tree)} & {id(n) for n in detector.walk(copy)})
+
+        # A docstring that is not a signature naming exactly `_fields`: every value is type-checked.
+        class Opaque(ast.expr):
+            """Not an ASDL signature."""
+
+            _fields = ("label", "child")
+
+        class Untyped(ast.expr):
+            """Untyped(label, expr child)"""
+
+            _fields = ("label", "child")
+
+        class Renamed(ast.expr):
+            """Renamed(identifier name, expr child)"""
+
+            _fields = ("label", "child")
+
+        for cls, label in ((Opaque, "text"), (Untyped, "text"), (Renamed, ast.Name(id="y", ctx=ast.Load()))):
+            node = cls()
+            node.label = label
+            node.child = ast.Name(id="z", ctx=ast.Load())
+            names = [n.id for n in detector.walk(node) if isinstance(n, ast.Name)]
+            self.assertIsNone(detector.walk_fields(cls), cls.__name__)
+            self.assertEqual(names, ["z"] if label == "text" else ["y", "z"], cls.__name__)
+
     def test_census_reports_ambiguous_short_names_without_crediting_either_path(self):
         self.write("test_unique.py", "")
         for layer in ("unit", "integration"):
