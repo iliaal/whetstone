@@ -72,8 +72,13 @@ def managed_block_bounds(text: str) -> tuple[int, int] | None:
 
     start = text.index(BEGIN_MARKER)
     end = text.index(END_MARKER, start)
-    # A marker inside a TOML string leaves an incomplete value before its offset.
-    for offset in (start, end):
+    # Markers must be whole comment lines and outside TOML values.
+    for offset, marker in ((start, BEGIN_MARKER), (end, END_MARKER)):
+        line_start = text.rfind("\n", 0, offset) + 1
+        line_end = text.find("\n", offset)
+        line = text[line_start:None if line_end < 0 else line_end]
+        if line.strip(" \t\r") != marker:
+            raise ValueError("Whetstone managed block markers must occupy their own comment lines")
         try:
             tomllib.loads(text[:offset])
         except tomllib.TOMLDecodeError as exc:
