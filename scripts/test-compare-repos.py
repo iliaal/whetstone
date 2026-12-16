@@ -752,6 +752,24 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                     self.write(repo, "plugins/example/.claude-plugin/plugin.json", "{}\n")
                 self.assertIn(expected + " (4 lines)", self.run_cli("--catalog", repo).stdout)
 
+    def test_plugin_content_without_manifest_is_cataloged(self):
+        for kind, path, name in (
+            ("skill", "plugins/example/skills/build/SKILL.md", "build"),
+            ("agent", "plugins/example/agents/nested/reviewer.md", "reviewer"),
+        ):
+            repo = self.root / kind
+            self.write(repo, path)
+            output = self.root / f"{kind}.md"
+            for args in ((repo,), ("--report-only",)):
+                with self.subTest(kind=kind, args=args):
+                    self.run_cli("--output", output, *args)
+                    catalog = json.loads((self.checkout / ".compare-cache/external.json").read_text())
+                    self.assertEqual(
+                        [(c["repo"], c["kind"], c["name"], c["path"]) for c in catalog],
+                        [(f"{kind}/example", kind, name, path)],
+                    )
+                    self.assertNotIn("layout not recognized", output.read_text())
+
     def test_archive_parent_with_repository_named_agents_uses_child_layout(self):
         for layout, path, expected in (
             ("agents", "agents/quality/reviewer.md", "[A] agents/reviewer"),
