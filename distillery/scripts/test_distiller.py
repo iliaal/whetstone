@@ -2778,6 +2778,41 @@ class TestHarvestSessions:
         result = distiller.harvest_sessions(min_turns=99)
         assert result["total_examples"] == 0
 
+    @pytest.mark.parametrize("profile_mode", ["unset", "empty", "configured", "missing"])
+    def test_harvest_selects_claude_profile(self, tmp_path, monkeypatch, capsys, profile_mode):
+        profile = tmp_path / "pilot profile"
+        _write_subagent_session(
+            self.projects, "pilot", "default-session", "agent-default", ["skill-x"],
+            task="build from the default profile",
+        )
+        if profile_mode == "unset":
+            monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+        else:
+            monkeypatch.setenv("CLAUDE_CONFIG_DIR", "" if profile_mode == "empty" else str(profile))
+        if profile_mode == "configured":
+            _write_subagent_session(
+                profile / "projects", "pilot", "configured-session", "agent-configured", ["skill-x"],
+                task="build from the isolated profile",
+            )
+            _write_subagent_session(
+                profile / "projects", "unselected", "other-session", "agent-other", ["skill-x"],
+            )
+
+        monkeypatch.setattr(sys, "argv", ["distiller.py", "harvest-sessions", "--project", "pilot"])
+        distiller.main()
+        captured = capsys.readouterr()
+        report = json.loads(captured.out)
+        if profile_mode == "missing":
+            assert report == {"error": "no projects directory"}
+            assert str(profile / "projects") in captured.err
+            assert not self.eval_dir.exists()
+        else:
+            assert report["total_examples"] == 1
+            snapshot = Path(report["skills"]["skill-x"]["path"])
+            row = json.loads(snapshot.read_text())
+            expected = "configured-session" if profile_mode == "configured" else "default-session"
+            assert row["session_id"] == expected
+
     def test_no_projects_dir_returns_error(self, tmp_path, monkeypatch):
         monkeypatch.setattr(distiller, "CLAUDE_PROJECTS_DIR", tmp_path / "nope")
         assert distiller.harvest_sessions() == {"error": "no projects directory"}

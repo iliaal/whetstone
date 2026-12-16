@@ -2520,7 +2520,7 @@ def _write_harvest_snapshot(path, examples):
 
 
 def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, include_stale=False):
-    """Walk ~/.claude/projects/, extract per-skill eval datasets.
+    """Extract per-skill eval datasets from the selected Claude Code profile.
 
     Args:
         project_filter: only process this project directory name (optional)
@@ -2531,8 +2531,10 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
     Returns summary dict. Replaces each per-skill distillery/.eval-data/<skill>/sessions.jsonl
     after all rows for that skill have been written.
     """
-    if not CLAUDE_PROJECTS_DIR.exists():
-        print(f"Error: {CLAUDE_PROJECTS_DIR} not found", file=sys.stderr)
+    config_dir = os.environ.get("CLAUDE_CONFIG_DIR")
+    projects_dir = Path(config_dir).expanduser() / "projects" if config_dir else CLAUDE_PROJECTS_DIR
+    if not projects_dir.is_dir():
+        print(f"Error: {projects_dir} not found or not a directory", file=sys.stderr)
         return {"error": "no projects directory"}
 
     manifest = _load_skill_manifest()
@@ -2544,7 +2546,7 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
     session_files = []
     subagent_files = []
 
-    for project_dir in sorted(CLAUDE_PROJECTS_DIR.iterdir()):
+    for project_dir in sorted(projects_dir.iterdir()):
         if not project_dir.is_dir():
             continue
         if project_filter and project_dir.name != project_filter:
