@@ -147,3 +147,26 @@ def test_cli_refuses_managed_markers_inside_toml_values(tmp_path, kind, remove, 
     assert result.returncode != 0
     assert 'markers' in result.stderr
     assert config.read_bytes() == original
+
+
+@pytest.mark.parametrize('inline', ['begin', 'end'])
+@pytest.mark.parametrize('remove', [False, True], ids=['configure', 'remove'])
+def test_cli_preserves_settings_between_lookalike_comments(tmp_path, inline, remove):
+    config = tmp_path / 'config.toml'
+    begin = MODULE.BEGIN_MARKER
+    end = MODULE.END_MARKER
+    if inline == 'begin':
+        begin = 'model = "existing-model" ' + begin
+    else:
+        end += ' # example only'
+    original = f'{begin}\napproval_policy = "on-request"\n{end}\n'.encode('utf-8')
+    assert tomllib.loads(original.decode('utf-8'))['approval_policy'] == 'on-request'
+    config.write_bytes(original)
+
+    command = [sys.executable, str(SCRIPT), '--codex-home', str(tmp_path)]
+    if remove:
+        command.append('--remove')
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode != 0
+    assert 'Whetstone managed block markers must occupy their own comment lines' in result.stderr
+    assert config.read_bytes() == original
