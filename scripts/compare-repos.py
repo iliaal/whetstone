@@ -620,12 +620,12 @@ def main() -> None:
                 continue
             if not p.is_dir():
                 continue
-            # Two or more subdirectories with .git/ mean a parent directory of repos.
-            git_dirs = [
-                sub for sub in p.iterdir()
-                if sub.is_dir() and (sub / ".git").exists()
-            ]
-            if len(git_dirs) >= 2:
+            # Two nested checkouts suggest a collection only if the input
+            # itself is not already a checkout (including a linked worktree).
+            is_checkout = (p / ".git").exists()
+            if not is_checkout and sum(
+                sub.is_dir() and (sub / ".git").exists() for sub in p.iterdir()
+            ) >= 2:
                 is_repo = False
             else:
                 # A collection may have an unsupported repo named agents with
@@ -634,7 +634,7 @@ def main() -> None:
                 agents_dir = p / "agents"
                 has_agent_files = any(item.is_file() and item.name.lower() != "readme.md"
                                       for item in agents_dir.rglob("*.md"))
-                allow_agents = (p / ".git").exists() or not (
+                allow_agents = is_checkout or not (
                     (agents_dir / ".git").exists() or has_repo_layout(agents_dir)
                     or (not has_agent_files
                         and any((sub / ".git").exists() or has_repo_layout(sub)
@@ -647,7 +647,7 @@ def main() -> None:
                 # With only an unversioned agent layout, real agent files do not
                 # disambiguate a direct archive from a collection with siblings.
                 # Keep both rather than silently dropping either catalog.
-                if (not (p / ".git").exists() and allow_agents and has_agent_files
+                if (not is_checkout and allow_agents and has_agent_files
                         and not has_repo_layout(p, include_agents=False)):
                     repo_paths.extend(
                         sub for sub in sorted(p.iterdir())
