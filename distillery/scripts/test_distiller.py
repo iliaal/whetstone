@@ -2185,6 +2185,7 @@ def test_harvest_tool_calls_keep_diagnostics_without_input_previews(tmp_path, mo
         {"type": "user", "message": {"role": "user", "content": "The report looks good"}},
     ]
     path.write_text("".join(json.dumps(record) + "\n" for record in records))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     monkeypatch.setattr(distiller, "CLAUDE_PROJECTS_DIR", projects)
     monkeypatch.setattr(distiller, "EVAL_DATA_DIR", tmp_path / "output")
     monkeypatch.setattr(distiller, "MANIFEST_PATH", tmp_path / "missing.json")
@@ -2586,6 +2587,7 @@ class TestHarvestSessions:
             },
         }
         self.manifest_path.write_text(json.dumps(manifest))
+        monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
         monkeypatch.setattr(distiller, "CLAUDE_PROJECTS_DIR", self.projects)
         monkeypatch.setattr(distiller, "EVAL_DATA_DIR", self.eval_dir)
         monkeypatch.setattr(distiller, "MANIFEST_PATH", self.manifest_path)
@@ -2814,6 +2816,7 @@ class TestHarvestSessions:
             assert row["session_id"] == expected
 
     def test_no_projects_dir_returns_error(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
         monkeypatch.setattr(distiller, "CLAUDE_PROJECTS_DIR", tmp_path / "nope")
         assert distiller.harvest_sessions() == {"error": "no projects directory"}
 
@@ -2943,6 +2946,7 @@ class TestSubagentStartInjection:
             "skills": {s: {"content_changed": "5.0.0", "pattern_changed": "5.0.0"}
                        for s in ("ia-code-review", "ia-c-systems", "ia-python-services")},
         }))
+        monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
         monkeypatch.setattr(distiller, "CLAUDE_PROJECTS_DIR", projects)
         monkeypatch.setattr(distiller, "EVAL_DATA_DIR", eval_dir)
         monkeypatch.setattr(distiller, "MANIFEST_PATH", manifest)
