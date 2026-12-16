@@ -5,7 +5,7 @@ Catalogs skills and agents from three supported repo layouts — (1) `skills/`
 and `agents/` at the repo root, (2) `plugins/<name>/skills|agents/`, and
 (3) `categories/<name>/<agent>.md` — finds overlaps with our plugin, and
 generates a structured markdown comparison report. Commands and other layouts
-are not scanned.
+are not scanned. A populated plugin layout does not require a manifest.
 
 Fresh scans require at least one path, and every supplied path must be an
 existing directory. Missing or invalid paths fail preflight before either
@@ -227,12 +227,17 @@ def scan_agents_dir(agents_dir: Path, repo_name: str) -> list[Component]:
 
 def has_repo_layout(path: Path, *, include_agents: bool = True) -> bool:
     """Recognize supported layouts without requiring a Git checkout."""
+    plugins_dir = path / "plugins"
     return (
         (path / ".claude-plugin").exists()
         or ((path / "skills").is_dir() and any((path / "skills").glob("*/SKILL.md")))
         or (include_agents and (path / "agents").is_dir()
             and any(item.is_file() for item in (path / "agents").rglob("*.md")))
-        or ((path / "plugins").is_dir() and any((path / "plugins").rglob("plugin.json")))
+        or (plugins_dir.is_dir() and (
+            any(plugins_dir.rglob("plugin.json"))
+            or any(item.is_file() for item in plugins_dir.glob("*/skills/*/SKILL.md"))
+            or any(item.is_file() for item in plugins_dir.glob("*/agents/**/*.md"))
+        ))
         or (path / "categories").is_dir()
     )
 
