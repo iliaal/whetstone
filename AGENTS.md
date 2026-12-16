@@ -283,6 +283,8 @@ These commands are integrated into the release pipeline (`/sync-from-repos` > `/
 
 All commands can also be run standalone for targeted analysis.
 
+Harvest input: `harvest-sessions` reads `$CLAUDE_CONFIG_DIR/projects` when `CLAUDE_CONFIG_DIR` is nonempty and otherwise reads `~/.claude/projects`. If the selected directory is missing, it reports an error without falling back. `--project` matches a folder name inside that input directory. Output still goes to the checkout's `distillery/.eval-data`.
+
 Staleness filtering: `harvest-sessions`, `analyze-misfires`, `analyze-outcomes`, and `diagnose-negatives` exclude examples that predate the skill/pattern or ran on a retired runtime model. The manifest at `distillery/.skill-versions.json` tracks content/pattern hashes per skill plus a top-level `model_baseline_prefixes` list (current: Opus 5.5 main + Sonnet 5.5 / Haiku 5.5 subagents, plus Fable 5 and Mythos 5). Update `MODEL_BASELINE_PREFIXES` in `scripts/generate-manifest.py` when the runtime model family changes, or override per-run with `SKILL_MODEL_BASELINE=prefix1,prefix2`. Use `--include-stale` to override when you need historical analysis.
 
 Every trigger pattern fix should add a regression test case to `distillery/tests/fixtures/triggers/<skill>.jsonl` to prevent regressions.

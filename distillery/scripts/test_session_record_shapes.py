@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -36,6 +37,7 @@ class SessionRecordShapes(unittest.TestCase):
             project.mkdir(parents=True)
             path = project / "trace.jsonl"
             with (
+                patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": ""}),
                 patch.multiple(
                     distiller, CLAUDE_PROJECTS_DIR=project.parent,
                     EVAL_DATA_DIR=root / ".eval-data", MANIFEST_PATH=root / "manifest.json",
@@ -82,6 +84,7 @@ class SessionRecordShapes(unittest.TestCase):
             project.mkdir(parents=True)
             write_records(project / "trace.jsonl", rows)
             with (
+                patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": ""}),
                 patch.multiple(
                     distiller, CLAUDE_PROJECTS_DIR=project.parent,
                     EVAL_DATA_DIR=root / ".eval-data", MANIFEST_PATH=root / "manifest.json",
