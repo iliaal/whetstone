@@ -4442,7 +4442,10 @@ def build_parser():
     p_si.add_argument("--verdicts", default=None, help="Verdicts JSON for --write-attestation (inline, or @path to a file)")
 
     # harvest-sessions
-    p_harvest = sub.add_parser("harvest-sessions", help="Extract per-skill eval datasets from Claude Code session logs")
+    p_harvest = sub.add_parser(
+        "harvest-sessions", help="Extract per-skill eval datasets from Claude Code session logs",
+        epilog="Exit 1 when the project root is missing; a valid empty harvest exits 0.",
+    )
     p_harvest.add_argument("--project", default=None, help="Filter to a specific project directory name")
     p_harvest.add_argument("--skill", default=None, help="Filter to a specific skill name or _unattributed")
     p_harvest.add_argument("--min-turns", type=int, default=3, help="Minimum conversation turns to include (default: 3)")
@@ -4649,6 +4652,7 @@ def main():
     elif args.command == "harvest-sessions":
         report = harvest_sessions(args.project, args.skill, args.min_turns, args.include_stale)
         print(json.dumps(report, indent=2))
+        return 1 if "error" in report else 0
 
     elif args.command == "analyze-misfires":
         report = analyze_misfires(args.min_examples, args.include_stale)
@@ -4757,5 +4761,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
 
