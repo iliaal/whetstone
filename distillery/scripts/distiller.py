@@ -2798,9 +2798,11 @@ def analyze_misfires(min_examples=30, include_stale=False):
     total_examples = 0
     stale_count = 0
     for owner_skill, ex in _iter_misfire_rows():
-        if not include_stale and _is_example_stale(ex, owner_skill, manifest)["pattern_stale"]:
-            stale_count += 1
-            continue
+        if not include_stale:
+            staleness = _is_example_stale(ex, owner_skill, manifest)
+            if staleness["pattern_stale"] or staleness["model_stale"]:
+                stale_count += 1
+                continue
         total_examples += 1
         injected = ex.get("injected_skills", [])
         task_input = ex.get("task_input", "")
@@ -4462,7 +4464,7 @@ def build_parser():
     # analyze-misfires
     p_misfire = sub.add_parser("analyze-misfires", help="Identify skills injected into tasks where they're not needed")
     p_misfire.add_argument("--min-examples", type=int, default=30, help="Minimum injections to include (default: 30)")
-    p_misfire.add_argument("--include-stale", action="store_true", help="Include examples from before the skill was last changed")
+    p_misfire.add_argument("--include-stale", action="store_true", help="Include examples from old trigger patterns or retired runtime models")
 
     # analyze-outcomes
     p_outcomes = sub.add_parser("analyze-outcomes", help="Analyze skill injection outcomes by project context, surface anomalies")
