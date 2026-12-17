@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -391,6 +392,93 @@ class DetectorCliTests(unittest.TestCase):
                     ["backend/tests/test_a.py"],
                 )
                 self.assertNotIn("collection ambiguous", result.stdout)
+
+    def test_rust_should_panic_above_an_indented_test_is_a_candidate(self):
+        self.write(
+            "test.rs",
+            "#[should_panic]\n#[test]\nfn top_level() { run(); }\n"
+            "mod tests {\n"
+            "    #[should_panic]\n    #[test]\n    fn indented() { run(); }\n"
+            "    /// doc\n    #[should_panic]\n    /// more\n\t#[test]\n    fn doc_between() { run(); }\n"
+            "    #[should_panic] #[test]\n    fn same_line() { run(); }\n"
+            "    #[should_panic(expected = \"bad\")]\n    #[test]\n    fn expected() { run(); }\n"
+            "    #[should_panic]\n    const X: u8 = 0;\n    #[test]\n    fn not_attached() { run(); }\n"
+            "}\n",
+        )
+        result = self.run_detector("weak_negatives.py", "test.rs")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            [line.split("  [")[0] + " " + line.split("]  ")[1].split(" ")[0] for line in result.stdout.splitlines()],
+            ["test.rs:2 top_level", "test.rs:6 indented", "test.rs:11 doc_between", "test.rs:13 same_line"],
+        )
+
+    def test_weak_negative_line_numbers_and_rust_attributes_match_a_rescan_per_test(self):
+        import importlib.util
+        import random
+
+        spec = importlib.util.spec_from_file_location("weak_negatives", SCRIPTS / "weak_negatives.py")
+        detector = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(detector)
+
+        def leading(text, offset):
+            # Lines above the test as str.splitlines() splits the text before it,
+            # minus an unterminated indentation-only part of the test's own line.
+            prior = text[:offset].splitlines(keepends=True)
+            if prior and prior[-1] == prior[-1].splitlines()[0] and not prior[-1].strip():
+                prior.pop()
+            out = []
+            for line in reversed(prior):
+                if not line.strip().startswith(("#[", "///")):
+                    break
+                out.append(line)
+            return out
+
+        def reference(language, text):
+            pattern = {"rs": detector.RS_START, "js": detector.JS_START, "php": detector.PHP_START}[language]
+            rows = []
+            matches = list(pattern.finditer(text))
+            for i, m in enumerate(matches):
+                line = text.count("\n", 0, m.start()) + 1
+                if language == "rs":
+                    panics = "#[should_panic]" in m.group("attrs") or any(
+                        "#[should_panic]" in p for p in leading(text, m.start())
+                    )
+                    rows.append((line, m.group("name"), panics))
+                elif language == "php":
+                    end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+                    if "->assertStatus(404)" in text[m.start():end]:
+                        rows.append(line)
+                else:
+                    rows.append(line)
+            return rows
+
+        rng = random.Random(11)
+        breaks = ("\n", "\n", "\n", "\r\n", "\r", "\x0c", "\u2028", "")
+        rs_parts = ("#[test]", "#[should_panic]", "#[ignore]", "/// d", "fn x", "let a = 1;", "  ", "\t", "")
+        js_parts = ('test("a", () => {});', 'it("b", () => {', "});", "x = 1;", "  ", "")
+        php_parts = ("function testA() {", "/** @test */ function b() {", "}", "#[Test]", "it('c', fn() =>", "  ", "")
+        for _ in range(400):
+            for language, parts in (("rs", rs_parts), ("js", js_parts), ("php", php_parts)):
+                text = "".join(
+                    rng.choice(parts) + rng.choice(("", " ", "    ")) + rng.choice(breaks)
+                    for _ in range(rng.randint(1, 25))
+                )
+                if language == "rs":
+                    text = re.sub(r"#\[test\]", lambda m: m.group(0) + f" fn t{rng.randint(0, 99)}() {{}}", text)
+                    got = [
+                        (line, name, kind == "should-panic")
+                        for _, line, kind, name, _ in detector.scan_rust("t.rs", text)
+                        if kind == "should-panic"
+                    ]
+                    want = [row for row in reference("rs", text) if row[2]]
+                elif language == "js":
+                    got = [line for line, _, _ in detector._blocks(text, detector.JS_START)]
+                    want = reference("js", text)
+                else:
+                    text += "".join(f"function test{n}() {{ $this->assertStatus(404); }}\n" for n in range(2))
+                    got = [line for _, line, _, _, _ in detector.scan_php("t.php", text)]
+                    want = reference("php", text)
+                self.assertEqual(got, want, repr(text))
 
     def test_census_trailing_path_lookup_matches_a_scan_of_every_key(self):
         import importlib.util
