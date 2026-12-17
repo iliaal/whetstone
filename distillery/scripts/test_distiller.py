@@ -2839,6 +2839,27 @@ class TestHarvestSessions:
         assert result["synthetic_excluded"] == 1
         assert result["maintenance_excluded"] == 1
 
+    @pytest.mark.parametrize("include_stale", [False, True])
+    def test_misfire_cli_filters_retired_models_in_historical_harvest(
+        self, monkeypatch, capsys, include_stale,
+    ):
+        self._build_tree()
+        harvest = distiller.harvest_sessions(include_stale=True)
+        assert harvest["total_examples"] == 2
+        capsys.readouterr()
+
+        args = ["distiller.py", "analyze-misfires", "--min-examples", "1"]
+        if include_stale:
+            args.append("--include-stale")
+        monkeypatch.setattr(sys, "argv", args)
+        assert distiller.main() in (None, 0)
+        captured = capsys.readouterr()
+        report = json.loads(captured.out)
+        expected = {"skill-x", "skill-y"} if include_stale else {"skill-x"}
+        assert {row["skill"] for row in report["misfires"]} == expected
+        assert report["total_examples"] == len(expected)
+        assert ("Filtered 1 stale examples" in captured.err) == (not include_stale)
+
     def test_min_turns_filter(self):
         self._build_tree()
         # min_turns above the 3-turn fixtures drops everything.
