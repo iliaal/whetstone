@@ -22,7 +22,9 @@ import ast
 import glob
 import re
 import sys
+from bisect import bisect_right
 from collections import Counter
+from itertools import accumulate, chain
 from pathlib import Path
 
 SKIP_DIRS = {
@@ -204,12 +206,23 @@ def scan_python(path: str, text: str) -> list[Hit]:
     return hits
 
 
+def _line_numbers(text: str, offsets: list[int]) -> list[int]:
+    """1-based line of each ascending offset, counting only the text between neighbours."""
+    lines, line, previous = [], 1, 0
+    for offset in offsets:
+        line += text.count("\n", previous, offset)
+        previous = offset
+        lines.append(line)
+    return lines
+
+
 def _blocks(text: str, start_re: re.Pattern[str]) -> list[tuple[int, str, str]]:
     starts = [(m.start(), m.group("name")) for m in start_re.finditer(text)]
     out = []
+    lines = _line_numbers(text, [offset for offset, _ in starts])
     for i, (offset, name) in enumerate(starts):
         end = starts[i + 1][0] if i + 1 < len(starts) else len(text)
-        out.append((text.count("\n", 0, offset) + 1, name, text[offset:end]))
+        out.append((lines[i], name, text[offset:end]))
     return out
 
 
@@ -263,9 +276,10 @@ def scan_php(path: str, text: str) -> list[Hit]:
     starts = []
     for m in PHP_START.finditer(text):
         starts.append((m.start(), m.group("name") or m.group("name2") or m.group("name3")))
+    lines = _line_numbers(text, [offset for offset, _ in starts])
     for i, (offset, name) in enumerate(starts):
         end = starts[i + 1][0] if i + 1 < len(starts) else len(text)
-        body, line = text[offset:end], text.count("\n", 0, offset) + 1
+        body, line = text[offset:end], lines[i]
         if (m := PHP_STATUS.search(body)) and not PHP_DETAIL.search(body):
             hits.append((path, line, "status-only", name, m.group(0)))
         for m in PHP_EXPECT.finditer(body):
@@ -293,11 +307,23 @@ RS_DETAIL = re.compile(
 def scan_rust(path: str, text: str) -> list[Hit]:
     hits: list[Hit] = []
     starts = [(m.start(), m.group("name"), m.group("attrs")) for m in RS_START.finditer(text)]
+    lines = _line_numbers(text, [offset for offset, _, _ in starts])
+    # Source lines with their endings, split as str.splitlines() splits them, and
+    # the offset just past each one, so attributes above a test are found
+    # without re-splitting the text before every test.
+    source_lines = text.splitlines(keepends=True)
+    line_ends = list(accumulate(map(len, source_lines)))
     for i, (offset, name, attrs) in enumerate(starts):
         end = starts[i + 1][0] if i + 1 < len(starts) else len(text)
-        body, line = text[offset:end], text.count("\n", 0, offset) + 1
+        body, line = text[offset:end], lines[i]
+        # Attribute and doc lines directly above the #[test] line, nearest first.
+        # Text before #[test] on its own line counts only if it is not just
+        # indentation, so an indented test still reaches the lines above it.
+        row = bisect_right(line_ends, offset)
+        row_start = line_ends[row - 1] if row else 0
+        above = [text[row_start:offset]] if text[row_start:offset].strip() else []
         leading = []
-        for prior in reversed(text[:offset].splitlines()):
+        for prior in chain(above, (source_lines[j] for j in range(row - 1, -1, -1))):
             if not prior.strip().startswith(("#[", "///")):
                 break
             leading.append(prior)
