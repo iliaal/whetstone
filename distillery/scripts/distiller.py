@@ -16,6 +16,7 @@ import tempfile
 import urllib.parse
 from collections import Counter, defaultdict
 from datetime import date
+from fractions import Fraction
 from itertools import chain
 from pathlib import Path
 
@@ -2879,7 +2880,7 @@ def analyze_outcomes(min_examples=5, include_stale=False):
     Surfaces (skill, project) pairs where the negative rate is notably above the
     skill's global average -- indicating the skill performs worse in that context.
 
-    Returns ranked results with anomalies exceeding 10pp before rounding.
+    Ranks results and detects anomalies exceeding 10pp before rounding.
     """
     if not EVAL_DATA_DIR.exists():
         print("Error: no eval data. Run harvest-sessions first.", file=sys.stderr)
@@ -2923,8 +2924,7 @@ def analyze_outcomes(min_examples=5, include_stale=False):
         print(f"  Filtered {stale_count} stale examples (use --include-stale to include)", file=sys.stderr)
 
     # Find (skill, project) pairs where negative rate exceeds global average
-    outcomes = []
-    anomalies = []
+    ranked_outcomes = []
     for sname, projects in sorted(skill_project.items()):
         g = skill_global[sname]
         g_total = g["positive"] + g["negative"] + g["ambiguous"]
@@ -2950,29 +2950,30 @@ def analyze_outcomes(min_examples=5, include_stale=False):
                 "global_negative_rate": round(g_neg_rate, 3),
                 "delta": round(delta, 3),
             }
-            outcomes.append(outcome)
-            # Compare the exact difference of the two fractions to 1/10.
-            if 10 * (stats["negative"] * g_total - g["negative"] * total) > total * g_total:
-                anomalies.append(outcome)
+            numerator = stats["negative"] * g_total - g["negative"] * total
+            denominator = total * g_total
+            ranked_outcomes.append((Fraction(numerator, denominator),
+                                    10 * numerator > denominator, outcome))
 
-    outcomes.sort(key=lambda x: -x["delta"])
-    anomalies.sort(key=lambda x: -x["delta"])
+    ranked_outcomes.sort(key=lambda x: x[0], reverse=True)
+    outcomes = [row for _, _, row in ranked_outcomes]
+    anomalies = [row for _, anomalous, row in ranked_outcomes if anomalous]
 
     # Per-skill global summary
-    global_summary = []
+    ranked_summary = []
     for sname, stats in sorted(skill_global.items()):
         total = stats["positive"] + stats["negative"] + stats["ambiguous"]
         if total < min_examples:
             continue
-        global_summary.append({
+        ranked_summary.append((Fraction(stats["negative"], total), {
             "skill": sname,
             "total": total,
             "positive": stats["positive"],
             "negative": stats["negative"],
             "ambiguous": stats["ambiguous"],
             "negative_rate": round(stats["negative"] / total, 3),
-        })
-    global_summary.sort(key=lambda x: -x["negative_rate"])
+        }))
+    ranked_summary.sort(key=lambda x: x[0], reverse=True)
 
     return {
         "total_skills": len(skill_global),
@@ -2980,7 +2981,7 @@ def analyze_outcomes(min_examples=5, include_stale=False):
         "stale_filtered": stale_count,
         "anomalies": anomalies,
         "outcomes": outcomes,
-        "global_summary": global_summary,
+        "global_summary": [row for _, row in ranked_summary],
     }
 
 

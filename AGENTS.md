@@ -277,7 +277,7 @@ python3 scripts/generate-manifest.py
 These commands are integrated into the release pipeline (`/sync-from-repos` > `/audit-plugin` > `/release` > `/announce`):
 
 - `harvest-sessions` runs in `/sync-from-repos` Phase 1 (background, parallel with inventory)
-- `analyze-outcomes` lists anomalies more than 10 percentage points above the skill’s global negative rate, based on exact counts. Displayed rates and deltas are rounded.
+- `analyze-outcomes` lists anomalies more than 10 percentage points above the skill’s global negative rate, based on exact counts. Outcome deltas and global negative rates are ranked before rounding for display.
 - `analyze-outcomes` runs in `/sync-from-repos` Phase 6 (surfaces project-context anomalies before audit)
 - `analyze-misfires`, `analyze-outcomes`, and `diagnose-negatives` run in `/audit-plugin` Phase 2 (trigger coverage checks)
 - `test-triggers` and `test-semantic` run in `/audit-plugin` Phase 7 and `/release` pre-commit gates
