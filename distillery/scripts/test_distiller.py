@@ -504,6 +504,31 @@ class TestAnalyzeOutcomes:
         with pytest.raises(SystemExit):
             distiller.analyze_outcomes()
 
+    @pytest.mark.parametrize(
+        "project_size, project_negative, other_size, other_negative, anomalous",
+        [(11, 10, 10, 7, False), (5, 2, 5, 1, False), (11, 4, 8, 1, True)],
+    )
+    def test_anomaly_threshold_uses_unrounded_counts(
+        self, monkeypatch, capsys, project_size, project_negative,
+        other_size, other_negative, anomalous,
+    ):
+        examples = (
+            [_make_example("negative", "project")] * project_negative
+            + [_make_example("positive", "project")] * (project_size - project_negative)
+            + [_make_example("negative", "other")] * other_negative
+            + [_make_example("positive", "other")] * (other_size - other_negative)
+        )
+        examples = [{**row, "session_id": str(i)} for i, row in enumerate(examples)]
+        _write_session_examples(self.eval_dir, "planning", examples)
+        monkeypatch.setattr(sys, "argv", ["distiller.py", "analyze-outcomes", "--include-stale"])
+        distiller.main()
+        output = capsys.readouterr()
+        report = json.loads(output.out)
+        project = next(row for row in report["outcomes"] if row["project"] == "project")
+        assert project["delta"] == 0.1
+        assert report["anomalies"] == ([project] if anomalous else [])
+        assert ("  Anomalies (" in output.err) == anomalous
+
     def test_delta_calculation(self):
         examples = (
             [_make_example("positive", "good")] * 9 +
