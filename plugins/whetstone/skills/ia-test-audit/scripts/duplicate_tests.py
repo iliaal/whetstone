@@ -371,12 +371,17 @@ def dotted(node: ast.AST) -> str:
     return text_of(node)
 
 
+_ATOMS = frozenset({int, str, type(None)})
+
+
 def clone(node):
     """Copy an AST far faster than copy.deepcopy; scalars and context singletons are shared."""
     new = node.__class__.__new__(node.__class__)
     fields = new.__dict__
     for key, value in node.__dict__.items():
-        if isinstance(value, list):
+        if value.__class__ in _ATOMS:  # positions, identifiers, absent fields: most entries
+            fields[key] = value
+        elif isinstance(value, list):
             fields[key] = [clone(item) if isinstance(item, ast.AST) else item for item in value]
         elif isinstance(value, ast.AST) and not isinstance(value, ast.expr_context):
             fields[key] = clone(value)
@@ -385,18 +390,56 @@ def clone(node):
     return new
 
 
+# ASDL field types that never hold a node (`ctx` is an expr_context singleton, never walked).
+_SCALAR_FIELDS = frozenset({"identifier", "string", "int", "constant", "expr_context"})
+_WALK_FIELDS: dict[type, tuple[str, ...] | None] = {}
+
+
+def walk_fields(cls: type) -> tuple[str, ...] | None:
+    """Node-bearing fields of an AST class, reversed for the walk stack.
+
+    Read from the class's ASDL signature (`Name(identifier id, expr_context ctx)`). None when
+    the signature does not name exactly `_fields`; walk() then checks every value's type.
+    """
+    doc = (cls.__doc__ or "").strip()
+    head = f"{cls.__name__}("
+    if not (doc.startswith(head) and doc.endswith(")")):
+        return None
+    decl = [part.split() for part in doc[len(head) : -1].split(", ")]
+    if not all(len(d) == 2 for d in decl) or tuple(d[1] for d in decl) != tuple(cls._fields):
+        return None
+    return tuple(name for kind, name in reversed(decl) if kind.rstrip("*?") not in _SCALAR_FIELDS)
+
+
 def walk(root: ast.AST):
     """Pre-order walk in source order; much cheaper than ast.walk."""
     stack = [root]
+    pop, push = stack.pop, stack.append
     while stack:
-        node = stack.pop()
+        node = pop()
         yield node
-        for name in reversed(node._fields):
+        cls = node.__class__
+        try:
+            names = _WALK_FIELDS[cls]
+        except KeyError:
+            names = _WALK_FIELDS[cls] = walk_fields(cls)
+        if names is None:
+            for name in reversed(node._fields):
+                value = getattr(node, name, None)
+                if isinstance(value, list):
+                    stack.extend(v for v in reversed(value) if isinstance(v, ast.AST))
+                elif isinstance(value, ast.AST) and not isinstance(value, ast.expr_context):
+                    push(value)
+            continue
+        # These fields hold a node, a list of nodes, or None (Dict.keys and kw_defaults hold None).
+        for name in names:
             value = getattr(node, name, None)
-            if isinstance(value, list):
-                stack.extend(v for v in reversed(value) if isinstance(v, ast.AST))
-            elif isinstance(value, ast.AST) and not isinstance(value, ast.expr_context):
-                stack.append(value)
+            if value.__class__ is list:
+                for v in reversed(value):
+                    if v is not None:
+                        push(v)
+            elif value is not None:
+                push(value)
 
 
 def text_of(node: ast.AST) -> str:
