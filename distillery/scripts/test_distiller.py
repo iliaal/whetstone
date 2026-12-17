@@ -529,6 +529,34 @@ class TestAnalyzeOutcomes:
         assert report["anomalies"] == ([project] if anomalous else [])
         assert ("  Anomalies (" in output.err) == anomalous
 
+    def test_cli_ranks_unrounded_outcomes_and_global_rates(self, monkeypatch, capsys):
+        def rows(project, total, negative):
+            return [
+                {**_make_example("negative" if i < negative else "positive", project),
+                 "session_id": f"{project}-{i}"}
+                for i in range(total)
+            ]
+
+        _write_session_examples(self.eval_dir, "planning",
+                                rows("a-lower", 50, 30) + rows("b-higher", 498, 299)
+                                + rows("c-exact-tie", 50, 30) + rows("other", 500, 0))
+        _write_session_examples(self.eval_dir, "a-lower-skill", rows("only", 100, 50))
+        _write_session_examples(self.eval_dir, "b-higher-skill", rows("only", 1001, 501))
+        monkeypatch.setattr(sys, "argv", ["distiller.py", "analyze-outcomes", "--include-stale"])
+        distiller.main()
+        output = capsys.readouterr()
+        report = json.loads(output.out)
+        expected = ["b-higher", "a-lower", "c-exact-tie"]
+        assert [row["project"] for row in report["outcomes"][:3]] == expected
+        assert [row["project"] for row in report["anomalies"]] == expected
+        assert [row["delta"] for row in report["anomalies"]] == [0.273] * 3
+        assert [row["skill"] for row in report["global_summary"][:2]] == [
+            "b-higher-skill", "a-lower-skill",
+        ]
+        assert [row["negative_rate"] for row in report["global_summary"][:2]] == [0.5, 0.5]
+        assert output.err.index("b-higher ") < output.err.index("a-lower ")
+        assert output.err.index("b-higher-skill ") < output.err.index("a-lower-skill ")
+
     def test_delta_calculation(self):
         examples = (
             [_make_example("positive", "good")] * 9 +
