@@ -2879,7 +2879,7 @@ def analyze_outcomes(min_examples=5, include_stale=False):
     Surfaces (skill, project) pairs where the negative rate is notably above the
     skill's global average -- indicating the skill performs worse in that context.
 
-    Returns ranked list with anomalies (delta > 10pp) highlighted.
+    Returns ranked results with anomalies exceeding 10pp before rounding.
     """
     if not EVAL_DATA_DIR.exists():
         print("Error: no eval data. Run harvest-sessions first.", file=sys.stderr)
@@ -2924,6 +2924,7 @@ def analyze_outcomes(min_examples=5, include_stale=False):
 
     # Find (skill, project) pairs where negative rate exceeds global average
     outcomes = []
+    anomalies = []
     for sname, projects in sorted(skill_project.items()):
         g = skill_global[sname]
         g_total = g["positive"] + g["negative"] + g["ambiguous"]
@@ -2938,7 +2939,7 @@ def analyze_outcomes(min_examples=5, include_stale=False):
             neg_rate = stats["negative"] / total
             delta = neg_rate - g_neg_rate
 
-            outcomes.append({
+            outcome = {
                 "skill": sname,
                 "project": project,
                 "injected": total,
@@ -2948,9 +2949,14 @@ def analyze_outcomes(min_examples=5, include_stale=False):
                 "negative_rate": round(neg_rate, 3),
                 "global_negative_rate": round(g_neg_rate, 3),
                 "delta": round(delta, 3),
-            })
+            }
+            outcomes.append(outcome)
+            # Compare the exact difference of the two fractions to 1/10.
+            if 10 * (stats["negative"] * g_total - g["negative"] * total) > total * g_total:
+                anomalies.append(outcome)
 
     outcomes.sort(key=lambda x: -x["delta"])
+    anomalies.sort(key=lambda x: -x["delta"])
 
     # Per-skill global summary
     global_summary = []
@@ -2972,7 +2978,7 @@ def analyze_outcomes(min_examples=5, include_stale=False):
         "total_skills": len(skill_global),
         "total_pairs": len(outcomes),
         "stale_filtered": stale_count,
-        "anomalies": [o for o in outcomes if o["delta"] > 0.1],
+        "anomalies": anomalies,
         "outcomes": outcomes,
         "global_summary": global_summary,
     }
@@ -4671,7 +4677,7 @@ def main():
         # Anomalies
         anomalies = report["anomalies"]
         if anomalies:
-            print(f"\n  Anomalies ({len(anomalies)} pairs with negative rate >10pp above global):", file=sys.stderr)
+            print(f"\n  Anomalies ({len(anomalies)} pairs with negative rate >10pp above global, before rounding):", file=sys.stderr)
             print(f"  {'Skill':25s} {'Project':35s} {'N':>4s} {'Neg%':>6s} {'Global':>6s} {'Delta':>6s}", file=sys.stderr)
             print("  " + "-" * 85, file=sys.stderr)
             for o in anomalies:
