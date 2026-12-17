@@ -13,8 +13,11 @@ cache or the output report is changed; directories with no supported
 components remain valid inputs. This preflight does not protect against paths
 disappearing during a scan.
 With `--report-only`, the script skips the external scan and reuses the cached
-external catalog. It still rescans Whetstone and refreshes `ours.json`, even
-if the external cache is missing.
+external catalog and the list of repositories scanned. Legacy component-only
+caches still load but cannot identify zero-component repositories; scan again
+to restore that inventory. Older scripts require a fresh scan after switching
+back because they cannot read the new external cache. Report-only mode still
+rescans Whetstone and refreshes `ours.json`, even if the external cache is missing.
 
 Usage:
     # Compare all repos in a directory
@@ -506,7 +509,8 @@ def generate_report(
 # Cache for incremental runs
 # ---------------------------------------------------------------------------
 
-def save_catalog(components: list[Component], cache_path: Path) -> None:
+def save_catalog(components: list[Component], cache_path: Path, *,
+                 scanned_repos: list[str] | None = None) -> None:
     """Save component catalog to JSON cache."""
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     data = []
@@ -522,16 +526,28 @@ def save_catalog(components: list[Component], cache_path: Path) -> None:
             "has_references": c.has_references,
             "reference_files": c.reference_files,
         })
-    cache_path.write_text(json.dumps(data, indent=2))
+    payload = data if scanned_repos is None else {
+        "version": 1, "scanned_repos": scanned_repos, "components": data,
+    }
+    cache_path.write_text(json.dumps(payload, indent=2))
 
 
-def load_catalog(cache_path: Path) -> list[Component]:
+def load_catalog(cache_path: Path) -> tuple[list[Component], list[str] | None]:
     """Load component catalog from JSON cache."""
     if not cache_path.exists():
-        return []
+        return [], None
     data = json.loads(cache_path.read_text())
+    scanned_repos = None
+    if isinstance(data, dict):
+        version = data.get("version")
+        scanned_repos = data.get("scanned_repos")
+        if (type(version) is not int or version != 1
+                or not isinstance(scanned_repos, list)
+                or not all(isinstance(name, str) and name for name in scanned_repos)):
+            raise ValueError(f"Invalid repository catalog metadata: {cache_path}")
+        data = data.get("components")
     if not isinstance(data, list):
-        raise ValueError(f"Catalog must be a JSON array: {cache_path}")
+        raise ValueError(f"Catalog components must be a JSON array: {cache_path}")
     return [
         Component(
             kind=d["kind"],
@@ -545,7 +561,7 @@ def load_catalog(cache_path: Path) -> list[Component]:
             reference_files=d.get("reference_files", []),
         )
         for d in data
-    ]
+    ], scanned_repos
 
 
 # ---------------------------------------------------------------------------
@@ -615,7 +631,7 @@ def main() -> None:
         if not external_cache.exists():
             print("No cached external catalog. Run without --report-only first.", file=sys.stderr)
             sys.exit(1)
-        external_components = load_catalog(external_cache)
+        external_components, scanned_repo_names = load_catalog(external_cache)
     else:
         repo_paths: list[Path] = []
         for r in args.repos:
@@ -679,7 +695,8 @@ def main() -> None:
         # Keeps 0-component repos in the report as "layout not recognized".
         scanned_repo_names = [p.name for p in repo_paths]
 
-        save_catalog(external_components, CACHE_DIR / "external.json")
+        save_catalog(external_components, CACHE_DIR / "external.json",
+                     scanned_repos=scanned_repo_names)
 
     if args.catalog:
         # Filter display only; the complete cache supports later --type choices.

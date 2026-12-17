@@ -243,11 +243,12 @@ class RepositoryDiscoveryTests(unittest.TestCase):
         self.assertIn("unrelated", output.read_text(encoding="utf-8"))
 
     def test_report_only_reuses_successfully_scanned_empty_catalog(self):
-        repo = self.root / "unsupported"
-        self.write(repo, "README.md", "# No supported components\n")
+        repo = self.root / "unsupported-collection"
+        (repo / "unsupported" / ".git").mkdir(parents=True)
+        self.write(repo, "unsupported/README.md", "# No supported components\n")
         self.run_cli("--catalog", repo)
         cache = self.checkout / ".compare-cache/external.json"
-        self.assertEqual(json.loads(cache.read_text()), [])
+        self.assertEqual(json.loads(cache.read_text())["components"], [])
         for kind in ((), ("--type", "skills"), ("--type", "agents")):
             with self.subTest(kind=kind):
                 self.assertEqual(self.run_cli("--report-only", "--catalog", *kind).stdout, "")
@@ -255,12 +256,35 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                 result = self.run_cli("--report-only", "--output", output, *kind)
                 self.assertIn("External: 0 skills, 0 agents", result.stdout)
                 self.assertIn("- External components scanned: 0", output.read_text())
+                self.assertIn("- **unsupported**: 0 components (layout not recognized)", output.read_text())
                 self.assertIn("- Overlapping matches: 0", output.read_text())
                 self.assertIn("- Unmatched external: 0", output.read_text())
-        self.assertEqual(json.loads(cache.read_text()), [])
+        self.assertEqual(json.loads(cache.read_text())["components"], [])
+
+    def test_report_only_preserves_mixed_repository_inventory(self):
+        collection = self.root / "mix"
+        self.write(collection, "recognized/skills/build/SKILL.md")
+        self.write(collection, "unrecognized/README.md", "# No plugin components\n")
+        for name in ("recognized", "unrecognized"):
+            (collection / name / ".git").mkdir()
+        sections = []
+        output = self.root / "inventory.md"
+        for inputs in ((collection,), ("--report-only",)):
+            self.run_cli("--output", output, *inputs)
+            lines = output.read_text().split("## External Repos Scanned\n", 1)[1]
+            inventory = lines.split("\n## ", 1)[0]
+            self.assertIn("- **recognized**: 1 skills, 0 agents", inventory)
+            self.assertIn("- **unrecognized**: 0 components (layout not recognized)", inventory)
+            sections.append(inventory)
+        self.assertEqual(sections[0], sections[1])
 
     def test_report_only_rejects_invalid_catalog_payloads(self):
-        for payload in ("{}", '""', "null", "0", "false", "{"):
+        for payload in ("{}",
+                        '{"version":true,"components":[],"scanned_repos":[]}',
+                        '{"version":1,"components":[],"scanned_repos":[null]}',
+                        '{"version":1,"components":[],"scanned_repos":[["a"]]}',
+                        '{"version":1,"components":{},"scanned_repos":[]}',
+                        '""', "null", "0", "false", "{"):
             for mode in ((), ("--catalog",)):
                 with self.subTest(payload=payload, mode=mode):
                     self.write(self.checkout, ".compare-cache/external.json", payload)
@@ -329,6 +353,8 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                                                   ("external", repo, "Their")):
                         cache = self.checkout / ".compare-cache" / f"{label}.json"
                         components = json.loads(cache.read_text())
+                        if label == "external":
+                            components = components["components"]
                         self.assertEqual({c["path"]: (c["kind"], c["name"])
                                           for c in components}, expected[label])
                         self.assertEqual(len(components), len(expected[label]))
@@ -361,7 +387,7 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                         result = self.run_cli("--catalog", *args)
                         self.assertEqual(result.stdout.count("    " + description + "\n"), 2)
                         cache = self.checkout / ".compare-cache/external.json"
-                        self.assertEqual([c["description"] for c in json.loads(cache.read_text())],
+                        self.assertEqual([c["description"] for c in json.loads(cache.read_text())["components"]],
                                          [description, description])
                         output = self.root / "folded.md"
                         self.run_cli("--output", output, *args)
@@ -377,7 +403,7 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                            + "  name: review\n---\n# Review\n")
                 self.run_cli("--catalog", repo)
                 cache = self.checkout / ".compare-cache/external.json"
-                self.assertEqual(json.loads(cache.read_text())[0]["description"], expected)
+                self.assertEqual(json.loads(cache.read_text())["components"][0]["description"], expected)
 
     def test_inline_descriptions_keep_existing_catalog_text(self):
         repo = self.root / "inline"
@@ -403,7 +429,7 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                     result = self.run_cli("--catalog", *options, *mode)
                     self.assertEqual(result.stdout, expected)
                     cache = self.checkout / ".compare-cache/external.json"
-                    self.assertEqual({c["kind"] for c in json.loads(cache.read_text())},
+                    self.assertEqual({c["kind"] for c in json.loads(cache.read_text())["components"]},
                                      {"skill", "agent"})
 
     def test_missing_repo_paths_do_not_create_or_replace_cache(self):
@@ -461,7 +487,7 @@ class RepositoryDiscoveryTests(unittest.TestCase):
         empty.mkdir()
         self.assertEqual(self.run_cli("--catalog", empty).stdout, "")
         cache = self.checkout / ".compare-cache/external.json"
-        self.assertEqual(json.loads(cache.read_text()), [])
+        self.assertEqual(json.loads(cache.read_text())["components"], [])
         self.assertEqual(self.run_cli("--report-only", "--catalog").stdout, "")
 
     def test_nonfinite_thresholds_fail_before_scanning_or_writing(self):
@@ -593,7 +619,7 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                 self.assertIn("External: 0 skills, 2 agents", result.stdout)
                 self.assertIn("Gaps: 2 unmatched external components", result.stdout)
                 cache = self.checkout / ".compare-cache/external.json"
-                self.assertEqual(len(json.loads(cache.read_text())), 2)
+                self.assertEqual(len(json.loads(cache.read_text())["components"]), 2)
                 for mode in (("--report-only",), paths):
                     catalog = self.run_cli("--catalog", *mode)
                     self.assertEqual(catalog.stdout.count("[A] agent-only/reviewer"), 1)
@@ -610,7 +636,7 @@ class RepositoryDiscoveryTests(unittest.TestCase):
         self.assertEqual(result.stdout.count("[A] shared/reviewer"), 2)
         self.assertEqual(result.stdout.count("[A] shared/tester"), 2)
         cache = self.checkout / ".compare-cache/external.json"
-        self.assertEqual(len(json.loads(cache.read_text())), 4)
+        self.assertEqual(len(json.loads(cache.read_text())["components"]), 4)
 
     def test_same_named_repositories_keep_all_report_matches(self):
         for kind, relative in (("agents", "review.md"), ("skills", "review/SKILL.md")):
@@ -649,7 +675,7 @@ class RepositoryDiscoveryTests(unittest.TestCase):
         result = self.run_cli("--catalog", repo)
         self.assertIn("[A] agent-only/reviewer (4 lines)", result.stdout)
         self.assertIn("[A] agent-only/tester (4 lines)", result.stdout)
-        catalog = json.loads((self.checkout / ".compare-cache/external.json").read_text())
+        catalog = json.loads((self.checkout / ".compare-cache/external.json").read_text())["components"]
         self.assertEqual(
             {(c["repo"], c["kind"], c["path"]) for c in catalog},
             {("agent-only", "agent", "agents/reviewer.md"),
@@ -679,7 +705,7 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                 output = self.root / f"{name}.md"
                 for args in ((repo,), ("--report-only",)):
                     self.run_cli("--catalog", *args)
-                    catalog = json.loads((self.checkout / ".compare-cache/external.json").read_text())
+                    catalog = json.loads((self.checkout / ".compare-cache/external.json").read_text())["components"]
                     self.assertEqual({(c["repo"], c["kind"], c["path"]) for c in catalog}, expected)
                     result = self.run_cli("--type", "agents", "--output", output, *args)
                     self.assertIn(f"External: 0 skills, {len(paths)} agents", result.stdout)
@@ -731,7 +757,7 @@ class RepositoryDiscoveryTests(unittest.TestCase):
         self.assertIn("[A] agents/reviewer (4 lines)", result.stdout)
         self.assertIn("[A] agents/tester (4 lines)", result.stdout)
         self.assertIn("[S] skills-only/build (4 lines)", result.stdout)
-        catalog = json.loads((self.checkout / ".compare-cache/external.json").read_text())
+        catalog = json.loads((self.checkout / ".compare-cache/external.json").read_text())["components"]
         self.assertEqual(
             {(c["repo"], c["kind"], c["path"]) for c in catalog},
             {("agents", "agent", "agents/reviewer.md"),
@@ -763,7 +789,7 @@ class RepositoryDiscoveryTests(unittest.TestCase):
             for args in ((repo,), ("--report-only",)):
                 with self.subTest(kind=kind, args=args):
                     self.run_cli("--output", output, *args)
-                    catalog = json.loads((self.checkout / ".compare-cache/external.json").read_text())
+                    catalog = json.loads((self.checkout / ".compare-cache/external.json").read_text())["components"]
                     self.assertEqual(
                         [(c["repo"], c["kind"], c["name"], c["path"]) for c in catalog],
                         [(f"{kind}/example", kind, name, path)],
@@ -815,7 +841,7 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                 for args in ((parent,), ("--report-only",)):
                     result = self.run_cli("--catalog", *args)
                     self.assertEqual(result.stdout, "[S] skills-only/build (4 lines)\n    Review changes.\n")
-                    catalog = json.loads((self.checkout / ".compare-cache/external.json").read_text())
+                    catalog = json.loads((self.checkout / ".compare-cache/external.json").read_text())["components"]
                     self.assertEqual(
                         {(c["repo"], c["kind"], c["path"]) for c in catalog},
                         {("skills-only", "skill", "skills/build/SKILL.md")},
@@ -889,7 +915,7 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                     output = self.root / "mixed.md"
                     for args in ((parent,), ("--report-only",)):
                         self.run_cli("--catalog", *args)
-                        catalog = json.loads((self.checkout / ".compare-cache/external.json").read_text())
+                        catalog = json.loads((self.checkout / ".compare-cache/external.json").read_text())["components"]
                         self.assertEqual({(c["repo"], c["kind"], c["name"]) for c in catalog}, expected)
                         result = self.run_cli("--output", output, *args)
                         skills = int(kind == "skill")
@@ -907,7 +933,7 @@ class RepositoryDiscoveryTests(unittest.TestCase):
         (parent / "linked").symlink_to(parent / "other", target_is_directory=True)
         result = self.run_cli("--catalog", "--type", "skills", parent, parent / "other")
         self.assertEqual(result.stdout, "[S] linked/build (4 lines)\n    Review changes.\n")
-        catalog = json.loads((self.checkout / ".compare-cache/external.json").read_text())
+        catalog = json.loads((self.checkout / ".compare-cache/external.json").read_text())["components"]
         self.assertEqual({(c["kind"], c["name"]) for c in catalog},
                          {("agent", "flat"), ("skill", "build")})
         self.assertEqual(len(catalog), 2)
@@ -965,7 +991,7 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                 self.write(parent, "other/skills/example/SKILL.md")
                 for args in ((parent,), ("--report-only",)):
                     self.run_cli("--catalog", *args)
-                    catalog = json.loads((self.checkout / ".compare-cache/external.json").read_text())
+                    catalog = json.loads((self.checkout / ".compare-cache/external.json").read_text())["components"]
                     self.assertEqual({(c["repo"], c["kind"], c["name"]) for c in catalog},
                                      expected | {("archive", "agent", "flat")})
                     self.assertEqual(len(catalog), len(expected) + 1)
