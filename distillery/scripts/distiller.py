@@ -2548,12 +2548,12 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
     subagent_files = []
 
     if project_filter:
-        # The filter is an immediate child name, not a relative or absolute path.
-        if (isinstance(project_filter, str) and project_filter not in (".", "..")
-                and Path(project_filter).name == project_filter):
-            project_dirs = [projects_dir / project_filter]
-        else:
-            project_dirs = []
+        # Match the stored name exactly, even on case-insensitive filesystems.
+        # Stop at the first match; don't sort or stat unrelated projects.
+        with os.scandir(projects_dir) as entries:
+            project_dir = next((Path(entry.path) for entry in entries
+                                if entry.name == project_filter), None)
+        project_dirs = [project_dir] if project_dir is not None else []
     else:
         project_dirs = sorted(projects_dir.iterdir())
 
