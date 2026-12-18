@@ -323,6 +323,10 @@ class RepositoryDiscoveryTests(unittest.TestCase):
         return repo
 
     def test_catalog_and_report_paths_resolve_from_repository_roots(self):
+        renamed_checkout = self.root / "custom-checkout"
+        self.checkout.rename(renamed_checkout)
+        self.checkout = renamed_checkout
+        self.script = self.checkout / "scripts" / SCRIPT.name
         layouts = (
             ("skill", "skills/{name}/SKILL.md", "root-skill"),
             ("agent", "agents/nested/{name}.md", "root-agent"),
