@@ -2845,8 +2845,8 @@ def analyze_misfires(min_examples=30, include_stale=False):
     if stale_count:
         print(f"  Filtered {stale_count} stale examples (use --include-stale to include)", file=sys.stderr)
 
-    # Rank by misfire rate (irrelevant / injected)
-    results = []
+    # Rank by the exact misfire rate before rounding for display.
+    ranked_results = []
     for skill_name, stats in sorted(skill_stats.items()):
         total = stats["injected"]
         if total < min_examples:
@@ -2855,7 +2855,7 @@ def analyze_misfires(min_examples=30, include_stale=False):
         misfire_rate = irrelevant / total if total > 0 else 0
         top_co = sorted(stats["co_injected_with"].items(), key=lambda x: -x[1])[:3]
 
-        results.append({
+        ranked_results.append((Fraction(irrelevant, total), {
             "skill": skill_name,
             "injected": total,
             "relevant": stats["relevant"],
@@ -2864,14 +2864,14 @@ def analyze_misfires(min_examples=30, include_stale=False):
             "positive_rate": round(stats["positive"] / total, 3) if total else 0,
             "top_co_injected": [{"skill": s, "count": c} for s, c in top_co],
             "irrelevant_samples": stats["irrelevant_task_samples"],
-        })
+        }))
 
-    results.sort(key=lambda x: -x["misfire_rate"])
+    ranked_results.sort(key=lambda x: x[0], reverse=True)
 
     return {
         "total_examples": total_examples,
-        "skills_analyzed": len(results),
-        "misfires": results,
+        "skills_analyzed": len(ranked_results),
+        "misfires": [row for _, row in ranked_results],
     }
 
 

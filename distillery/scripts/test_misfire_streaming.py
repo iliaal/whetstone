@@ -82,3 +82,37 @@ class MisfireStreamingTests(unittest.TestCase):
         self.assertEqual(b["top_co_injected"], [{"skill": "skill-a", "count": 4}])
         # The iterator may decode the next row while the loop holds its current row.
         self.assertLessEqual(peak, 2)
+
+
+    def test_ranks_by_exact_rate_and_keeps_equal_rates_in_owner_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            eval_dir = root / "eval"
+            plugin = root / "plugin"
+            cases = (("a-low", 500, 1000), ("b-high", 501, 1001), ("c-equal", 1002, 2002))
+            for name, irrelevant, total in cases:
+                skill = plugin / "skills" / name
+                skill.mkdir(parents=True)
+                (skill / "SKILL.md").write_text(
+                    "---\ndescription: Widget calibration\n---\n", encoding="utf-8"
+                )
+                folder = eval_dir / name
+                folder.mkdir(parents=True)
+                unrelated = json.dumps({"task_input": "Archive invoices", "signal": "negative"})
+                relevant = json.dumps({"task_input": "Widget calibration", "signal": "positive"})
+                (folder / "sessions.jsonl").write_text(
+                    (unrelated + "\n") * irrelevant + (relevant + "\n") * (total - irrelevant),
+                    encoding="utf-8",
+                )
+            with patch.multiple(
+                distiller, EVAL_DATA_DIR=eval_dir, PLUGIN_DIR=plugin, MANIFEST_PATH=root / "absent"
+            ):
+                report = distiller.analyze_misfires()
+
+        self.assertEqual(report["total_examples"], 4003)
+        self.assertEqual(
+            [(row["skill"], row["irrelevant"], row["injected"], row["misfire_rate"])
+             for row in report["misfires"]],
+            [("b-high", 501, 1001, 0.5), ("c-equal", 1002, 2002, 0.5),
+             ("a-low", 500, 1000, 0.5)],
+        )
