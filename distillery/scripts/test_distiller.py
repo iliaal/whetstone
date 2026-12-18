@@ -2836,6 +2836,25 @@ class TestHarvestSessions:
         updated = json.loads(root_snapshot.read_text())
         assert updated["task_input"] == "build a different root task"
 
+    @pytest.mark.parametrize("project_filter,expected", [
+        ("selected", 1), ("missing", 0), ("file", 0), ("selected/", 0), (".", 0), ("..", 0),
+    ])
+    def test_filtered_harvest_does_not_list_other_projects(self, monkeypatch, project_filter, expected):
+        _write_subagent_session(self.projects, "selected", "chosen", "agent-chosen", ["skill-x"])
+        _write_subagent_session(self.projects, "neighbor", "other", "agent-other", ["skill-y"])
+        (self.projects / "file").touch()
+        iterdir = Path.iterdir
+
+        def forbid_profile_enumeration(path):
+            assert path != self.projects, "filtered harvest enumerated the entire profile"
+            return iterdir(path)
+
+        monkeypatch.setattr(Path, "iterdir", forbid_profile_enumeration)
+        result = distiller.harvest_sessions(project_filter=project_filter)
+        assert result["total_examples"] == expected
+        assert set(result["skills"]) == ({"skill-x"} if expected else set())
+        assert not (self.eval_dir / "skill-y").exists()
+
     def test_harvest_classifies_by_transcript_location(self):
         projects = ["-home-dev-main", "-home-dev-subagents-demo", "subagents"]
         for project in projects:
