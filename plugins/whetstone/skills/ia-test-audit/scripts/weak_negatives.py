@@ -317,7 +317,8 @@ def scan_rust(path: str, text: str) -> list[Hit]:
         end = starts[i + 1][0] if i + 1 < len(starts) else len(text)
         body, line = text[offset:end], lines[i]
         # Attribute lines directly above the #[test] line, nearest first, walking
-        # past `///` doc comments without matching attributes inside them.
+        # past outer `///` doc comments (but not `////` or longer, which are
+        # ordinary comments) without matching attributes inside them.
         # Text before #[test] on its own line counts only if it is not just
         # indentation, so an indented test still reaches the lines above it.
         row = bisect_right(line_ends, offset)
@@ -326,7 +327,7 @@ def scan_rust(path: str, text: str) -> list[Hit]:
         leading = []
         for prior in chain(above, (source_lines[j] for j in range(row - 1, -1, -1))):
             stripped = prior.strip()
-            if stripped.startswith("///"):
+            if stripped.startswith("///") and not stripped.startswith("////"):
                 continue
             if not stripped.startswith("#["):
                 break

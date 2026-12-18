@@ -442,6 +442,27 @@ class DetectorCliTests(unittest.TestCase):
             "    /// Avoid #[should_panic] here.\n"
             "    #[test]\n"
             "    fn expected_attr_above_literal_doc() { run(); }\n"
+            "    // Avoid #[should_panic] here.\n"
+            "    #[test]\n"
+            "    fn plain_comment_literal() { run(); }\n"
+            "    #[should_panic]\n"
+            "    // c\n"
+            "    #[test]\n"
+            "    fn real_above_plain_comment() { run(); }\n"
+            "    //! Avoid #[should_panic] here.\n"
+            "    #[test]\n"
+            "    fn inner_doc_literal() { run(); }\n"
+            "    #[should_panic]\n"
+            "    //! inner\n"
+            "    #[test]\n"
+            "    fn real_above_inner_doc() { run(); }\n"
+            "    //// Avoid #[should_panic] here.\n"
+            "    #[test]\n"
+            "    fn four_slash_literal() { run(); }\n"
+            "    #[should_panic]\n"
+            "    //// c\n"
+            "    #[test]\n"
+            "    fn real_above_four_slash() { run(); }\n"
             "}\n",
         )
         result = self.run_detector("weak_negatives.py", "doc_comments.rs")
@@ -465,15 +486,16 @@ class DetectorCliTests(unittest.TestCase):
 
         def leading(text, offset):
             # Attribute lines above the test as str.splitlines() splits the text
-            # before it, skipping `///` doc lines and an unterminated
-            # indentation-only part of the test's own line.
+            # before it, skipping outer `///` doc lines (`///` not followed
+            # by `/`) and an unterminated indentation-only part of the test's
+            # own line. `//`, `//!` and `////` lines stop the walk.
             prior = text[:offset].splitlines(keepends=True)
             if prior and prior[-1] == prior[-1].splitlines()[0] and not prior[-1].strip():
                 prior.pop()
             out = []
             for line in reversed(prior):
                 stripped = line.strip()
-                if stripped.startswith("///"):
+                if stripped.startswith("///") and not stripped.startswith("////"):
                     continue
                 if not stripped.startswith("#["):
                     break
@@ -509,6 +531,12 @@ class DetectorCliTests(unittest.TestCase):
             "/// d",
             "/// Avoid #[should_panic] here.",
             '/// expected = "boom"',
+            "// c",
+            "// Avoid #[should_panic] here.",
+            "//! inner",
+            "//! Avoid #[should_panic] here.",
+            "//// c",
+            "//// Avoid #[should_panic] here.",
             "fn x",
             "let a = 1;",
             "  ",
