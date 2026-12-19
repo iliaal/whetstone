@@ -344,14 +344,44 @@ def find_overlaps(
     """Find overlapping components above similarity threshold."""
     matches = []
     external_by_kind: dict[str, list[tuple[Component, SimilarityFeatures]]] = {}
+    # For small catalogs a linear scan is cheaper than building postings.
+    use_index = threshold > 0 and len(external_components) >= 128
+    postings: dict[str, tuple[dict[str, list[int]], dict[str, list[int]], dict[str, list[int]]]] = {}
     for theirs in external_components:
-        external_by_kind.setdefault(theirs.kind, []).append((theirs, similarity_features(theirs)))
+        features = similarity_features(theirs)
+        same_kind = external_by_kind.setdefault(theirs.kind, [])
+        if use_index:
+            name, words, keywords = features
+            position = len(same_kind)
+            index = postings.get(theirs.kind)
+            if index is None:
+                index = postings[theirs.kind] = ({}, {}, {})
+            names, name_words, kw = index
+            names.setdefault(name, []).append(position)
+            for term in words:
+                name_words.setdefault(term, []).append(position)
+            for term in keywords:
+                kw.setdefault(term, []).append(position)
+        same_kind.append((theirs, features))
     for ours in our_components:
         same_kind = external_by_kind.get(ours.kind)
         if not same_kind:
             continue
         our_features = similarity_features(ours)
-        for theirs, their_features in same_kind:
+        pairs = same_kind
+        if use_index:
+            # Only exact names or shared terms can score above zero.
+            name, words, keywords = our_features
+            names, name_words, kw = postings[ours.kind]
+            candidates = set(names.get(name, ()))
+            for term in words:
+                candidates.update(name_words.get(term, ()))
+            for term in keywords:
+                candidates.update(kw.get(term, ()))
+            if len(candidates) != len(same_kind):
+                # Preserve catalog order for ties, including duplicate entries.
+                pairs = (same_kind[i] for i in sorted(candidates))
+        for theirs, their_features in pairs:
             sim = combined_similarity(our_features, their_features)
             if sim >= threshold:
                 size_ratio = theirs.line_count / max(ours.line_count, 1)
