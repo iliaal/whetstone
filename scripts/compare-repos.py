@@ -5,7 +5,8 @@ Catalogs skills and agents from three supported repo layouts — (1) `skills/`
 and `agents/` at the repo root, (2) `plugins/<name>/skills|agents/`, and
 (3) `categories/<name>/<agent>.md` — finds overlaps with our plugin, and
 generates a structured markdown comparison report. Commands and other layouts
-are not scanned. A populated plugin layout does not require a manifest.
+are not scanned. A populated plugin layout does not require a manifest. The local inventory
+scans the checkout with the same layouts, regardless of its directory name.
 
 Fresh scans require at least one path, and every supplied path must be an
 existing directory. Missing or invalid paths fail preflight before either
@@ -620,7 +621,6 @@ def main() -> None:
 
     print("Scanning our plugin...", file=sys.stderr)
     our_components = scan_repo(PLUGIN_ROOT.parent.parent)
-    our_components = [c for c in our_components if "whetstone" in c.repo]
     print(f"  Found {len(our_components)} components", file=sys.stderr)
     save_catalog(our_components, CACHE_DIR / "ours.json")
 
