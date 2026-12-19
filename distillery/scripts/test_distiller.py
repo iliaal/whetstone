@@ -2836,6 +2836,51 @@ class TestHarvestSessions:
         updated = json.loads(root_snapshot.read_text())
         assert updated["task_input"] == "build a different root task"
 
+    @pytest.mark.parametrize("project_filter,expected", [
+        ("selected", 1), ("missing", 0), ("file", 0), ("selected/", 0), (".", 0), ("..", 0),
+    ])
+    def test_filtered_harvest_does_not_sort_or_stat_other_projects(self, monkeypatch, project_filter, expected):
+        _write_subagent_session(self.projects, "selected", "chosen", "agent-chosen", ["skill-x"])
+        _write_subagent_session(self.projects, "neighbor", "other", "agent-other", ["skill-y"])
+        (self.projects / "file").touch()
+        iterdir = Path.iterdir
+
+        def forbid_profile_enumeration(path):
+            assert path != self.projects, "filtered harvest materialized the entire profile"
+            return iterdir(path)
+
+        is_dir = Path.is_dir
+
+        def forbid_neighbor_stat(path):
+            assert path != self.projects / "neighbor", "filtered harvest statted an unrelated project"
+            return is_dir(path)
+
+        monkeypatch.setattr(Path, "is_dir", forbid_neighbor_stat)
+        monkeypatch.setattr(Path, "iterdir", forbid_profile_enumeration)
+        result = distiller.harvest_sessions(project_filter=project_filter)
+        assert result["total_examples"] == expected
+        assert set(result["skills"]) == ({"skill-x"} if expected else set())
+        assert not (self.eval_dir / "skill-y").exists()
+
+    @pytest.mark.parametrize("spelling,expected", [("Selected", 1), ("selected", 0)])
+    def test_filtered_harvest_matches_stored_spelling(self, monkeypatch, spelling, expected):
+        _write_subagent_session(self.projects, "Selected", "chosen", "agent-chosen", ["skill-x"])
+
+        # On a case-sensitive test volume, model the filesystem accepting an alias
+        # in a direct lookup. Enumeration still exposes the actual stored name.
+        if not (self.projects / "selected").is_dir():
+            join = Path.__truediv__
+
+            def case_insensitive_lookup(path, name):
+                return join(path, "Selected" if path == self.projects and name == "selected" else name)
+
+            monkeypatch.setattr(Path, "__truediv__", case_insensitive_lookup)
+        assert (self.projects / "selected").is_dir()
+
+        result = distiller.harvest_sessions(project_filter=spelling)
+        assert result["total_examples"] == expected
+        assert (self.eval_dir / "skill-x" / "sessions.jsonl").exists() is bool(expected)
+
     def test_harvest_classifies_by_transcript_location(self):
         projects = ["-home-dev-main", "-home-dev-subagents-demo", "subagents"]
         for project in projects:

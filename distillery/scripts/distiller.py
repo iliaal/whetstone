@@ -2524,7 +2524,7 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
     """Extract per-skill eval datasets from the selected Claude Code profile.
 
     Args:
-        project_filter: only process this project directory name (optional)
+        project_filter: only process this immediate project directory name (optional)
         skill_filter: only extract examples for this skill or _unattributed (optional)
         min_turns: minimum conversation turns to include (default 3)
         include_stale: include examples from before the skill was last changed (default False)
@@ -2547,10 +2547,18 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
     session_files = []
     subagent_files = []
 
-    for project_dir in sorted(projects_dir.iterdir()):
+    if project_filter:
+        # Match the stored name exactly, even on case-insensitive filesystems.
+        # Stop at the first match; don't sort or stat unrelated projects.
+        with os.scandir(projects_dir) as entries:
+            project_dir = next((Path(entry.path) for entry in entries
+                                if entry.name == project_filter), None)
+        project_dirs = [project_dir] if project_dir is not None else []
+    else:
+        project_dirs = sorted(projects_dir.iterdir())
+
+    for project_dir in project_dirs:
         if not project_dir.is_dir():
-            continue
-        if project_filter and project_dir.name != project_filter:
             continue
 
         for f in project_dir.glob("*.jsonl"):
