@@ -304,22 +304,48 @@ class RepositoryDiscoveryTests(unittest.TestCase):
             sections.append(inventory)
         self.assertEqual(sections[0], sections[1])
 
-    def test_report_only_rejects_invalid_catalog_payloads(self):
-        for payload in ("{}",
-                        '{"version":true,"components":[],"scanned_repos":[]}',
-                        '{"version":1,"components":[],"scanned_repos":[null]}',
-                        '{"version":1,"components":[],"scanned_repos":[["a"]]}',
-                        '{"version":1,"components":{},"scanned_repos":[]}',
-                        '""', "null", "0", "false", "{"):
+    def test_report_only_rejects_invalid_catalog_payloads_without_writing(self):
+        valid = {"kind": "skill", "name": "review", "repo": "fixture",
+                 "path": "skills/review/SKILL.md"}
+        invalid_rows = (None, [], {"kind": "skill"}, {**valid, "kind": []},
+                        {**valid, "kind": "command"}, {**valid, "name": None},
+                        {**valid, "repo": 2}, {**valid, "path": {}},
+                        {**valid, "description": None}, {**valid, "keywords": "review"},
+                        {**valid, "keywords": [["review"]]}, {**valid, "keywords": [None]},
+                        {**valid, "line_count": True}, {**valid, "line_count": -1},
+                        {**valid, "has_references": "false"},
+                        {**valid, "reference_files": [None]})
+        payloads = ["{}", '{"version":true,"components":[],"scanned_repos":[]}',
+                    '{"version":1,"components":[],"scanned_repos":[null]}',
+                    '{"version":1,"components":[],"scanned_repos":[["a"]]}',
+                    '{"version":1,"components":{},"scanned_repos":[]}',
+                    '""', "null", "0", "false", "{"]
+        for row in invalid_rows:
+            payloads.extend((json.dumps([valid, row]),
+                             json.dumps({"version": 1, "scanned_repos": ["fixture"],
+                                         "components": [valid, row]})))
+        cache = self.checkout / ".compare-cache"
+        output = self.root / "report.md"
+        self.write(self.checkout, ".compare-cache/ours.json", "our previous catalog")
+        output.write_text("previous report", encoding="utf-8")
+        for payload in payloads:
             for mode in ((), ("--catalog",)):
                 with self.subTest(payload=payload, mode=mode):
                     self.write(self.checkout, ".compare-cache/external.json", payload)
+                    before = {path: path.read_bytes()
+                              for path in [output, *sorted(cache.iterdir())]}
                     result = subprocess.run(
-                        [sys.executable, str(self.script), "--report-only", *mode],
+                        [sys.executable, str(self.script), "--report-only",
+                         "--output", str(output), *mode],
                         cwd=self.root, capture_output=True, text=True, timeout=10,
                     )
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertNotIn("External: 0 skills, 0 agents", result.stdout)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn("Cannot reuse external catalog", result.stderr)
+                    self.assertIn("Run without --report-only", result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertNotIn("Scanning", result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual({path: path.read_bytes() for path in before}, before)
 
     def test_report_only_still_rejects_missing_catalog(self):
         for mode in ((), ("--catalog",)):
@@ -330,7 +356,7 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("No cached external catalog.", result.stderr)
-                self.assertFalse((self.checkout / ".compare-cache/external.json").exists())
+                self.assertFalse((self.checkout / ".compare-cache").exists())
 
     def run_cli(self, *args):
         result = subprocess.run(

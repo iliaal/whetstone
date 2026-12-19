@@ -565,8 +565,6 @@ def save_catalog(components: list[Component], cache_path: Path, *,
 
 def load_catalog(cache_path: Path) -> tuple[list[Component], list[str] | None]:
     """Load component catalog from JSON cache."""
-    if not cache_path.exists():
-        return [], None
     data = json.loads(cache_path.read_text())
     scanned_repos = None
     if isinstance(data, dict):
@@ -579,20 +577,35 @@ def load_catalog(cache_path: Path) -> tuple[list[Component], list[str] | None]:
         data = data.get("components")
     if not isinstance(data, list):
         raise ValueError(f"Catalog components must be a JSON array: {cache_path}")
-    return [
-        Component(
-            kind=d["kind"],
-            name=d["name"],
-            repo=d["repo"],
-            path=d["path"],
-            description=d.get("description", ""),
-            keywords=d.get("keywords", []),
-            line_count=d.get("line_count", 0),
-            has_references=d.get("has_references", False),
-            reference_files=d.get("reference_files", []),
-        )
-        for d in data
-    ], scanned_repos
+    components = []
+    for index, row in enumerate(data, start=1):
+        if not isinstance(row, dict):
+            raise ValueError(f"Catalog component {index} must be an object")
+        for name in ("kind", "name", "repo", "path"):
+            if not isinstance(row.get(name), str):
+                raise ValueError(f"Catalog component {index}: {name} must be a string")
+        if row["kind"] not in ("skill", "agent"):
+            raise ValueError(f"Catalog component {index}: kind must be skill or agent")
+        description = row.get("description", "")
+        keywords = row.get("keywords", [])
+        line_count = row.get("line_count", 0)
+        has_references = row.get("has_references", False)
+        reference_files = row.get("reference_files", [])
+        if not isinstance(description, str):
+            raise ValueError(f"Catalog component {index}: description must be a string")
+        if type(line_count) is not int or line_count < 0:
+            raise ValueError(f"Catalog component {index}: line_count must be a non-negative integer")
+        if not isinstance(has_references, bool):
+            raise ValueError(f"Catalog component {index}: has_references must be a boolean")
+        for name, values in (("keywords", keywords), ("reference_files", reference_files)):
+            if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
+                raise ValueError(f"Catalog component {index}: {name} must be an array of strings")
+        components.append(Component(
+            kind=row["kind"], name=row["name"], repo=row["repo"], path=row["path"],
+            description=description, keywords=keywords, line_count=line_count,
+            has_references=has_references, reference_files=reference_files,
+        ))
+    return components, scanned_repos
 
 
 # ---------------------------------------------------------------------------
@@ -649,20 +662,23 @@ def main() -> None:
 
     filter_kind = {"skills": "skill", "agents": "agent"}.get(args.type) if args.type else None
 
+    scanned_repo_names: list[str] | None = None
+    if args.report_only:
+        external_cache = CACHE_DIR / "external.json"
+        try:
+            external_components, scanned_repo_names = load_catalog(external_cache)
+        except FileNotFoundError:
+            print("No cached external catalog. Run without --report-only first.", file=sys.stderr)
+            sys.exit(1)
+        except (OSError, ValueError) as exc:
+            parser.error(f"Cannot reuse external catalog: {exc}. Run without --report-only to rebuild it.")
+
     print("Scanning our plugin...", file=sys.stderr)
     our_components = scan_repo(PLUGIN_ROOT.parent.parent)
     print(f"  Found {len(our_components)} components", file=sys.stderr)
     save_catalog(our_components, CACHE_DIR / "ours.json")
 
-    scanned_repo_names: list[str] | None = None
-
-    if args.report_only:
-        external_cache = CACHE_DIR / "external.json"
-        if not external_cache.exists():
-            print("No cached external catalog. Run without --report-only first.", file=sys.stderr)
-            sys.exit(1)
-        external_components, scanned_repo_names = load_catalog(external_cache)
-    else:
+    if not args.report_only:
         repo_paths: list[Path] = []
         for r in args.repos:
             p = Path(r).resolve()
