@@ -90,3 +90,20 @@ def test_stale_patch_fails_the_build(tmp_path):
     patch.write_text("--- a/doc.md\n+++ b/doc.md\n@@ -1 +1 @@\n-old text\n+new text\n")
     with pytest.raises(package.BuildError, match="doc.patch no longer applies"):
         package.apply_patches(tmp_path, [patch])
+
+
+def test_validate_preserves_omitted_filename_boundaries(tmp_path):
+    write_plugin(tmp_path, {
+        "notes.md": (
+            "Run (init-plan.sh), [scan.py] or init-plan.sh twice.\n"
+            "Use pre-init-plan.sh, init-plan.sh-post, _scan.py or scan.py_.\n"
+            "Compare éscan.py, scan.pyé and scanXpy with scan.py.\n"
+        ),
+    })
+    assert sorted(package.validate(
+        tmp_path, {"forbidden_text": []}, {"init-plan.sh", "scan.py"}
+    )) == [
+        "notes.md:1: mentions omitted file init-plan.sh",
+        "notes.md:1: mentions omitted file scan.py",
+        "notes.md:3: mentions omitted file scan.py",
+    ]
