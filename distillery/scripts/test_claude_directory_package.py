@@ -97,7 +97,7 @@ def test_validate_preserves_omitted_filename_boundaries(tmp_path):
         "notes.md": (
             "Run (init-plan.sh), [scan.py] or init-plan.sh twice.\n"
             "Use pre-init-plan.sh, init-plan.sh-post, _scan.py or scan.py_.\n"
-            "Compare éscan.py, scan.pyé and scanXpy with scan.py.\n"
+            "Compare (scan.py).\n"
         ),
     })
     assert sorted(package.validate(
@@ -107,3 +107,13 @@ def test_validate_preserves_omitted_filename_boundaries(tmp_path):
         "notes.md:1: mentions omitted file scan.py",
         "notes.md:3: mentions omitted file scan.py",
     ]
+
+
+@pytest.mark.parametrize("line", (
+    "Compare éscan.py.",
+    "Compare scan.pyé.",
+    "Compare scanXpy with _scan.py.",
+))
+def test_validate_rejects_omitted_filename_near_matches(tmp_path, line):
+    write_plugin(tmp_path, {"notes.md": line + "\n"})
+    assert package.validate(tmp_path, {"forbidden_text": []}, {"scan.py"}) == []
