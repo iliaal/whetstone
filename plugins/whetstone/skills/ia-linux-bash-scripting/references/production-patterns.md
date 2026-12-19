@@ -14,7 +14,7 @@ run() { if [[ "${DRY_RUN:-}" == "1" ]]; then printf '[dry] %s\n' "$*" >&2; else 
 run cp "$src" "$dst"
 ```
 
-**Atomic file write**: resolve symlinks before staging beside the destination. Preserve an existing file's owner, group, and mode before replacing it:
+**Atomic file write**: resolve symlinks before staging beside the destination. Preserve owner, group, and mode. Rename replaces only one directory entry. If aliases must stay linked, serialize writers and link changes under one lock. Check an existing target's device, inode, and link count (`stat -c '%d:%i:%h' -- "$target"`) before staging and immediately before rename. Abort on failure, changed values, or multiple links. Use this helper only where replacing one name suffices.
 ```bash
 atomic_write() {
     local target=$1 tmp rc=0
@@ -145,3 +145,5 @@ die()   { error "$@"; exit 1; }
 | `kill -9 $pid` first | `kill "$pid"` first, `-9` as last resort |
 | `cd dir; cmd` | `cd dir || exit 1` or subshell `(cd dir && cmd)` |
 | A multi-command shell block embedded in YAML or a `RUN` line | Select Bash explicitly before using `set -Eeuo pipefail`; these options are not portable to `sh`. Match the production interpreter and flags in tests. Capture failures before a trailing successful command can hide them, and keep intentional fallbacks explicit. |
+
+For a workflow shell test, parse the actual YAML and require exactly one matching step ID in the target job. Run its `run` block in isolation with the configured shell and flags. Use temporary `PATH` stubs to record argument boundaries and simulate success and failure. Assert the exact argv, exit status, and outputs. Verify expression expansion and runner integration separately on the runner.

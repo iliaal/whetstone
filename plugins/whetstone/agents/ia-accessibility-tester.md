@@ -103,7 +103,7 @@ Automated scans and source inspection establish only the checks they actually pe
 
 ## Form Accessibility
 
-- Every input has a visible, associated `<label>`
+- Check for visible labels or instructions wherever users must enter data ([3.3.2, A](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html)). Separately verify each control's computed accessible name ([4.1.2, A](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html)). Prefer an associated native `<label>` for labelable fields. Its absence alone does not establish a failure.
 - Required fields indicated in label (not color alone)
 - Validation errors linked to fields via `aria-describedby`
 - Error messages explain what went wrong and how to fix it

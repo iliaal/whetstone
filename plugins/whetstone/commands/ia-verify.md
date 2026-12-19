@@ -52,6 +52,10 @@ Run each phase in order. Stop on the first failure unless the mode skips that ph
 
 Before a gate or other verification command runs a suite, migration, seeder, or accesses the application's database or service backends, resolve its effective targets using the [Pre-Verification Check](../skills/ia-verification-before-completion/references/proof-integrity.md#pre-verification-check). Apply the same check to baseline runs. If a target is shared, non-disposable, or unresolved, stop and report NOT READY pending a suitable test environment.
 
+In monorepos, confirm root tasks cover affected workspaces and [package consumers](../skills/ia-verification-before-completion/references/change-strategies.md). Run omitted tasks directly. Unknown phase coverage is `ERROR`.
+
+When preserving an environment, disable dependency auto-sync and installation, including in nested scripts. Report `ERROR` before running a gate that lacks tools or would modify that environment.
+
 ### 0. Project-Declared Gates (runs in pre-pr mode and before any push in every mode)
 
 Resolve the applicable project-declared gates as directed by the `ia-verification-before-completion` skill. Apply the target preflight to each applicable gate before it runs. Stop and report NOT READY if any gate is unmet, naming it.

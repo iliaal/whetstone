@@ -212,6 +212,8 @@ Enforce a configured maximum delegation depth in the harness; withhold the spawn
 - Checkpoint preserves messages up to that point
 - Resume possible from checkpoint
 
+If resume depends on a specific runtime, check its status before retrying. Stop retries against that runtime on confirmed exit, removal, or an out-of-memory kill. Record the cause with the checkpoint. A failed status probe leaves the runtime state unknown. Bound probe and resume attempts by a shared retry limit and deadline.
+
 ### Checkpoint Structure
 
 ```typescript

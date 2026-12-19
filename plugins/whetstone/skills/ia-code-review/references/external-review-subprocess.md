@@ -138,9 +138,9 @@ report the external pass as `unavailable` and continue authorized local review.
 **Hard exclusion of credential-bearing paths.** Exclude known credential-bearing
 paths from any external dispatch, unconditionally. Unlike ordinary noise
 exclusions (lockfiles, vendored or generated code), a user override cannot
-re-admit them. This exclusion is specific to egress: the local coverage ledger
-in [scope-resolution.md](./scope-resolution.md) still selects these paths for
-local review. The set:
+re-admit them. Retain withheld paths in the local coverage ledger in
+[scope-resolution.md](./scope-resolution.md). Review them locally only where
+[read permissions](./reviewer-trust-boundary.md) allow. The set:
 
 - the `.env` family (`.env`, `.env.*`), except template variants
   `.env.example`, `.env.sample`, and `.env.template`
@@ -158,11 +158,14 @@ Decide from path and trusted metadata without opening the workspace file. For
 checkout decryption, inspect the effective attributes for the captured path
 without running filters. Consider the commit or index attributes, approved
 attribute overrides, and operator-approved filter configuration. Withhold
-suspected decrypting paths when that provenance cannot be verified. For a
-rename or copy, apply the checks to both the old and new paths. Preserve local
-coverage for every withheld path.
-Report each excluded path in the packet description so the operator knows it
-was withheld.
+suspected decrypting paths when that provenance cannot be verified.
+
+Use permitted metadata from the full frozen comparison to resolve renames
+and copies before filtering paths or splitting the diff into batches.
+A destination-only diff can present a protected source as a new file.
+Withhold the entire rename or copy if either path fails the checks or the
+source cannot be verified. Carry those exclusions into
+every batch and retry. Report excluded paths to the operator where permitted.
 
 ## Label independence honestly
 

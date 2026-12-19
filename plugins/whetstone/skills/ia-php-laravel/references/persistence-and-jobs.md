@@ -23,6 +23,7 @@
 - Composite indexes for common query combinations
 - `chunk(1000)` for large datasets, lazy collections for memory-constrained processing
 - **`chunkById()` / `lazyById()` must carry the cursor in the database's comparison representation.** A primary-key cast that converts binary UUID storage to a printable UUID can feed the wrong value into the next query on affected versions, causing repeats, omissions, or a loop. Confirm that the installed `BuildsQueries` reads the model's raw original cursor (framework PR #61816). Otherwise use an uncast query builder or a separate selected raw cursor column. Exercise more than one full chunk, assert complete unique identities, and inspect the next-page SQL binding; a cast that preserves the comparison representation needs no workaround.
+- **If nil UUIDs or zero ULIDs are valid, test `AsBinary` with 16 NUL bytes.** In v13.48.0, `BinaryCodec` treats those bytes as blank and returns `null` on encode and decode. Check for the binary exemption in both methods (framework PR #62993). On affected versions, use a cast that handles binary input before checking for blank text. Assert the exact stored bytes and the canonical identifier after reload. Test SQL `NULL` separately.
 - Query scopes (`scopeActive`, `scopeRecent`) for reusable constraints
 - `withCount('comments')` / `withExists('approvals')`; never load relations just to count
 - `->when($filter, fn($q) => $q->where(...))` for conditional query building

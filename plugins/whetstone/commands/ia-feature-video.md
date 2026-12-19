@@ -133,6 +133,8 @@ Execute the planned flow, capturing each step:
 
 Preflight the starting route and confirm the rendered page matches the shot list before recording frames. For each shot, identify the expected visible element or state, wait for that condition with the browser's bounded wait/assertion capability, and verify it before taking the screenshot. Substitute stable selectors or expected text from the shot list in the examples below. Use selectors, text, URL, or function conditions for states that have not rendered yet; snapshot refs identify existing elements and cannot name a future result. Refresh snapshot refs after navigation. A fixed sleep is presentation timing, not readiness evidence. If a readiness check times out or the expected state is wrong, stop and report a partial capture; do not encode, upload, or describe it as a completed walkthrough. Set viewing duration separately through the encoded frame rate or intentional dwell after readiness. See the [browser wait commands](https://agent-browser.dev/commands#wait).
 
+A slideshow demonstrates states. To claim motion or elapsed time, capture the entire transition continuously at normal speed, review the full clip for privacy, and verify playback timing in the delivered artifact. If only stills are available, mark motion and timing unverified.
+
 For a persisted write, wait for completion within the operation's documented deadline. Before capturing the result, verify a run-specific value through a fresh read from the authoritative store along the normal user path. Establish that reload or a fresh browser context excludes optimistic, service-worker, and other cached results. A timeout or inconclusive read leaves the shot unverified.
 
 **Step 1: Navigate to starting point**

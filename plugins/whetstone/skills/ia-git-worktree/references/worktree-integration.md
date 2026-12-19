@@ -51,13 +51,15 @@ For cleanup, keep lifecycle ownership exclusive from inspection through removal.
 
 ### Local merge and recovery
 
-1. Before an authorized local merge, use a shell without an inherited `GIT_INDEX_FILE` and require an exclusively owned base checkout with a clean tracked working tree and index. Record `integration_base=$(git rev-parse HEAD)`, then merge the selected feature commit and record `integration_head=$(git rev-parse HEAD)`. Preserve the feature branch and worktree until post-merge checks pass.
-2. Run the applicable checks against the integrated checkout. If they fail, retain the feature branch and diagnose. If the merge changed nothing (`integration_head` equals `integration_base`), report the failing baseline; there is no integration to undo.
+1. For an authorized ordinary merge, use a shell without an inherited `GIT_INDEX_FILE`. Require exclusive ownership of the base checkout and a clean tracked working tree and index. Set `base_ref` to the approved full destination ref (`refs/heads/<branch>`). Pin the selected feature commit as `feature_sha`. Require `git symbolic-ref -q HEAD` to return exactly `base_ref` before merging, after merging, and before recovery or cleanup. A detached HEAD or another branch at the same commit fails this check.
+
+   Record `integration_base=$(git rev-parse --verify HEAD)`. Merge the pinned commit and require exit zero. Record `integration_head=$(git rev-parse --verify HEAD)`. Before testing or declaring a no-op, require no pending `MERGE_HEAD`, successful empty output from `git ls-files --unmerged`, a clean tracked tree and index, and success from `git merge-base --is-ancestor "$feature_sha" "$integration_head"`. A conflict can leave HEAD unchanged. If any step fails, stop and report the merge state. Preserve both checkouts and branches without rollback or cleanup.
+2. Preserve the feature branch and worktree until post-merge checks pass. Run the applicable checks against the integrated checkout. If they fail, diagnose the failure. If they fail after a no-op (`integration_head` equals `integration_base`), report the failing baseline and skip recovery.
 3. Before recovery, confirm HEAD still equals `integration_head` and the tracked working tree and index remain clean. Preserve test-generated or intervening changes; if they prevent safe recovery, report the blocker instead of overwriting them.
 4. Reverse the complete integrated tree, including every commit delivered by a fast-forward, using an inverse patch in this owned checkout:
 
    ```bash
-   bash -s -- "$integration_base" "$integration_head" <<'BASH'
+   bash -s -- "$integration_base" "$integration_head" "$base_ref" <<'BASH'
    set -euo pipefail
    if [[ -v GIT_INDEX_FILE ]]; then
        printf '%s\n' 'Use the checkout native index for rollback. GIT_INDEX_FILE is set.' >&2
@@ -65,9 +67,14 @@ For cleanup, keep lifecycle ownership exclusive from inspection through removal.
    fi
    base=$1
    integrated=$2
+   destination=${3:?}
    root=$(git rev-parse --show-toplevel)
    cd -- "$root"
-   test "$(git rev-parse HEAD)" = "$integrated"
+   verify_destination() {
+       test "$(git symbolic-ref -q HEAD)" = "$destination"
+       test "$(git rev-parse HEAD)" = "$integrated"
+   }
+   verify_destination
    expected_tree=$(git rev-parse --verify "$base^{tree}")
    integrated_tree=$(git rev-parse --verify "$integrated^{tree}")
    scratch=$(mktemp -d)
@@ -95,10 +102,13 @@ For cleanup, keep lifecycle ownership exclusive from inspection through removal.
    preview_tree=$(GIT_INDEX_FILE="$scratch/index" git write-tree)
    test "$preview_tree" = "$expected_tree"
    git apply --check --index --whitespace=nowarn "$patch"
+   verify_destination
    git apply --index --whitespace=nowarn "$patch"
    staged_tree=$(git write-tree)
    test "$staged_tree" = "$expected_tree"
+   verify_destination
    git commit -m "Revert failed feature integration"
+   test "$(git symbolic-ref -q HEAD)" = "$destination"
    actual_tree=$(git rev-parse --verify 'HEAD^{tree}')
    test "$actual_tree" = "$expected_tree"
    BASH
