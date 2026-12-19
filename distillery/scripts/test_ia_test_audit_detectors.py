@@ -73,6 +73,37 @@ class DetectorCliTests(unittest.TestCase):
                 self.assertIn("test_bad.py", result.stderr)
                 self.assertIn("invalid syntax", result.stderr)
 
+    def test_python_parser_errors_beyond_syntax_error_keep_other_findings(self):
+        self.write(
+            "test_valid.py",
+            "def test_first():\n    result = run(1)\n    assert result.status_code == 400\n\n"
+            "def test_second():\n    result = run(1)\n    assert result.status_code == 400\n",
+        )
+        sources = {
+            # ValueError on 3.12+ (SyntaxError on 3.11): a nested format spec with `=`.
+            "test_value.py": 'x = f"{C():{C():{4=}}}"\n',
+            # RecursionError during AST construction on 3.11 to 3.14.
+            "test_deep.py": "x = " + "1+" * 100000 + "1\n",
+            # MemoryError: "Parser stack overflowed" on 3.11 to 3.14.
+            "test_stack.py": "x = " + "-" * 20000 + "1\n",
+        }
+        for bad, source in sources.items():
+            self.write(bad, source)
+            for script in ("weak_negatives.py", "duplicate_tests.py"):
+                with self.subTest(script=script, file=bad):
+                    options = ["--json", "--jobs", "1"] if script == "duplicate_tests.py" else []
+                    result = self.run_detector(script, "test_valid.py", bad, *options)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertIn(f"unparsed {bad}", result.stderr)
+                    if script == "duplicate_tests.py":
+                        report = json.loads(result.stdout)
+                        self.assertEqual(report["counts"]["REDUNDANT"], 1)
+                        self.assertEqual([row["file"] for row in report["unparsed_files"]], [bad])
+                    else:
+                        self.assertEqual(result.stdout.count("[status-only]"), 2, result.stdout)
+            (self.root / bad).unlink()
+
     def test_missing_pattern_preserves_valid_findings_but_marks_input_incomplete(self):
         self.write(
             "test_valid.py",

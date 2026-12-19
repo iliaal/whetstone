@@ -2526,7 +2526,8 @@ def scan_job(job: tuple[str, int, int]) -> tuple[list[Unit], str | None]:
         if path.endswith(".py"):
             return scan_python(path, text, part, parts), None
         return SCANNERS[Path(path).suffix](path, text), None
-    except (OSError, SyntaxError, ValueError, RecursionError) as error:
+    # MemoryError: ast.parse's "Parser stack overflowed" on an expression nested too deep.
+    except (OSError, SyntaxError, ValueError, RecursionError, MemoryError) as error:
         return [], str(error)
 
 

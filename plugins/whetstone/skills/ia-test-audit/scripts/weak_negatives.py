@@ -368,7 +368,9 @@ def main() -> int:
         scanner = SCANNERS[Path(name).suffix]
         try:
             hits.extend(scanner(name, Path(name).read_text(errors="replace")))
-        except (OSError, SyntaxError) as error:
+        # ast.parse also raises ValueError (some f-strings on 3.12+), RecursionError and
+        # MemoryError (expressions nested too deep); one such file must not end the scan.
+        except (OSError, SyntaxError, ValueError, RecursionError, MemoryError) as error:
             failures += 1
             print(f"weak_negatives: unparsed {name}: {error}", file=sys.stderr)
     if args.kind:
