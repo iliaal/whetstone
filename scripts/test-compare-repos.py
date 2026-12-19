@@ -104,6 +104,32 @@ class UnmatchedTests(unittest.TestCase):
              (ours[1], exact_empty, 0.6), (ours[0], unrelated, 0.0)],
         )
 
+    def test_large_catalog_scores_only_possible_positive_matches_in_order(self):
+        module = runpy.run_path(str(SCRIPT))
+        namespace = module["find_overlaps"].__globals__
+        score = Mock(wraps=namespace["combined_similarity"])
+        local = [self.make("ia-review_guide", keywords=["deploy"]),
+                 self.make("ia-", kind="agent")]
+        first = self.make("review-guide", keywords=["deploy"])
+        second = self.make("REVIEW_GUIDE", keywords=["deploy"])
+        keyword = self.make("ship", keywords=["deploy"])
+        empty = self.make("", kind="agent")
+        # 'deploy' is a name word here, not a keyword.
+        cross_channel = self.make("deploy")
+        wrong_kind = self.make("review-guide", kind="agent", keywords=["deploy"])
+        unrelated = [self.make(f"unrelated-{i}") for i in range(130)]
+        catalog = unrelated + [second, cross_channel, wrong_kind, first, second, empty, keyword]
+        with patch.dict(namespace, {"combined_similarity": score}):
+            matches = module["find_overlaps"](local, catalog)
+        self.assertEqual([(m.theirs, m.similarity) for m in matches],
+                         [(second, 1.0), (first, 1.0), (second, 1.0),
+                          (empty, 0.6), (keyword, 0.4)])
+        self.assertEqual(score.call_count, 5)
+        # A nonpositive threshold must still score disjoint pairs.
+        zero = module["find_overlaps"](local, catalog, 0)
+        self.assertEqual([m.theirs for m in zero if m.similarity == 0],
+                         unrelated + [cross_channel, wrong_kind])
+
     def test_overlap_prepares_each_catalog_entry_once(self):
         module = runpy.run_path(str(SCRIPT))
         namespace = module["find_overlaps"].__globals__
