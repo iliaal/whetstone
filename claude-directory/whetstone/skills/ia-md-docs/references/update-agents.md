@@ -39,6 +39,8 @@ Scan for patterns not yet in AGENTS.md:
 
 ## Step 4: Apply Updates
 
+Preserve marked tool-managed blocks and their delimiters byte for byte during manual edits. If a managed claim is stale, identify the generator that owns the block. When writes are authorized and dry-run mode is off, correct the generator's input and regenerate the block with that tool. Otherwise report the stale claim and its owner, or flag unknown ownership.
+
 **If `--dry-run`:** show planned changes as diff without writing.
 
 **If `--preserve`:** fix inaccuracies only, keep existing structure and phrasing.

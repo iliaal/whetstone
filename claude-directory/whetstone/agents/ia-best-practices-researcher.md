@@ -59,6 +59,7 @@ Only after checking skills AND verifying API availability:
 3. **Source Code Analysis**: Locate installed library source (node_modules, vendor, site-packages). Read key source files, tests, README, and changelogs to understand internals.
 4. **Community Research**: Search for real-world usage examples, GitHub issues/discussions, and community solutions.
 5. **Style Guides and Standards**: Look for industry-standard conventions from respected organizations.
+   Before calling a provision mandatory, check the issuer's current status record for withdrawals, amendments, and successors. Cite the binding clause in the applicable edition. If applicability remains unclear, state the uncertainty.
 
 **Stop rule.** If retrieval of the official docs fails, try the direct URL and one domain-restricted search, then stop expanding sources. Report the bounded uncertainty instead of widening the net.
 

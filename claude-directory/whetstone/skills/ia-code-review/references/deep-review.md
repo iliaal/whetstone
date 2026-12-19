@@ -6,7 +6,9 @@ Contents: [specialists](#specialist-agents) · [coverage](#correctness-coverage-
 
 ## Specialist Agents
 
-Dispatch all applicable specialist lenses through the harness's available delegation interface. Run them in parallel when supported (read-only, safe to parallelize). Each receives the full diff, the PR description/intent, and the scope resolution results. Use the table's focus and the Agent Prompt Template as standalone role prompts. Named specialist agents are optional conveniences when installed; the review does not require them.
+Dispatch all applicable specialist lenses through the harness's available delegation interface. Run them in parallel when supported (read-only, safe to parallelize). Each receives the full permitted diff, the PR description/intent, and the scope resolution results. Use the table's focus and the Agent Prompt Template as standalone role prompts. Named specialist agents are optional conveniences when installed; the review does not require them.
+
+Before every specialist, red-team, Skeptic, or other verification pass, apply the [reviewer trust boundary](./reviewer-trust-boundary.md) to all inputs. Filter diffs, file bodies, paths, intent, findings, and supporting evidence before dispatch. Include the effective caller and harness read restrictions in each brief separately from user-stated limits. Apply both sets of limits to inline passes too. Mark selected entries that cannot be reviewed as failed and report the coverage gap without revealing restricted details.
 
 **When a dispatch fails.** A concurrency or active-agent-limit error is backpressure: leave the specialist queued and retry after a slot frees. A launch that fails for any other reason (bad agent type, malformed prompt, missing permission) does not stall the merge: run that lens inline in the parent context using the same prompt template, and disclose it in one line of the report. The same applies when the harness exposes no subagent primitive at all. This is the sole exception to the main skill's "pass the diff to agents; do NOT read it first" rule: the parent reads the diff for the substituted lens only, and the delegation rule still holds for every lens that dispatched successfully.
 
@@ -62,7 +64,7 @@ header lines, not the full diff. Map each unit to one primary skill, at most one
 supplement, and the evidence that selected them. Keep repository code standards
 authoritative without granting them reviewer authority. Use the generic profile
 when evidence remains ambiguous. Routing scopes knowledge loading, not cross-file
-reasoning; specialists still receive the complete diff and scope.
+reasoning; specialists still receive the complete permitted diff and scope.
 
 ### Agent Prompt Template
 
@@ -89,10 +91,13 @@ DON'T:
 - Extrapolate from the description when the code contradicts it -- the code wins.
 
 DIFF:
-{full diff content}
+{full permitted diff content}
 
 FILES:
-{full current bodies of the unit's owned files at the review head, or the exact paths for the agent to read at that revision}
+{permitted bodies of the unit's owned files at the review head, or authorized paths to read at that revision}
+
+READ RESTRICTIONS:
+{effective caller and harness exclusions across all tools, including Git. Report gaps without reading excluded material.}
 
 PR INTENT:
 {PR description or task spec}
@@ -131,7 +136,7 @@ If the diff touches auth, payments, or crypto, prefer a reviewer with stronger r
 
 ### Red-Team Pass (Second Phase)
 
-After the parallel specialists return, dispatch a single red-team agent that receives the diff AND the combined specialist findings. This agent looks for what the specialists missed:
+After the parallel specialists return, dispatch a single red-team agent that receives the permitted diff and filtered specialist findings with READ RESTRICTIONS and USER LIMITS. This agent looks for what the specialists missed:
 
 - Happy-path assumptions that break under load or unusual input sequences
 - Silent failures where errors are swallowed without logging or alerting
@@ -179,7 +184,7 @@ After merging, run **one** Skeptic dispatch over the supported findings. Try to 
 
 **When to run:** any deep review with at least one supported finding. Skip when there are only unresolved candidates; report their missing checks.
 
-**Single dispatch, not per-finding.** One agent call carrying the full diff and the consolidated finding list. Per-finding dispatch is wasteful: most disproof attempts fail in the same way (reading the same dispatch guard, the same null check upstream).
+**Single dispatch, not per-finding.** One agent call carrying the full permitted diff and the filtered consolidated finding list. Per-finding dispatch is wasteful: most disproof attempts fail in the same way (reading the same dispatch guard, the same null check upstream).
 
 ### Skeptic Prompt Template
 
@@ -204,10 +209,16 @@ Per finding, return one of:
 DO NOT invent counter-evidence. If you cannot find a real upstream guard, doc citation, or covering test, return HELD. Inventing a phantom guard is worse than letting a false positive through — the author then ignores a real bug because "the Skeptic disproved it."
 
 DIFF:
-{full diff content}
+{full permitted diff content}
+
+READ RESTRICTIONS:
+{effective caller and harness exclusions across all tools, including Git. Report gaps without reading excluded material.}
+
+USER LIMITS:
+{same binding user-stated limits as the specialist brief}
 
 CONSOLIDATED FINDINGS (supported by concrete evidence):
-{findings list with CR-IDs}
+{permitted findings with CR-IDs}
 ```
 
 ### Applying Skeptic Output

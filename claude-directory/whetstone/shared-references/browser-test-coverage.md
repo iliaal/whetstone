@@ -10,6 +10,8 @@ After mapping routes and before page testing, read the project's existing automa
 
 Render-check every affected route, but spend interaction effort on open expectations and on behavior past a mock.
 
+For messages that disappear automatically, trigger each affected message and time how long the full text stays readable, excluding fades. Record the word count and whether users can pause dismissal or retrieve the message afterward. Compare with the product's timing requirement. A settled screenshot cannot establish reading time.
+
 ## Summary sections
 
 Add these to the test summary:

@@ -39,7 +39,7 @@ assistant: "I'll use the architecture-strategist agent to analyze your codebase 
    - Map component dependencies via import statements and module relationships
 
 4. **Identify Violations**: Detect architectural anti-patterns:
-   - Circular dependencies
+   - Trace circular dependencies through the emitted code. Exclude erased type-only imports from runtime cycles. Report any architectural boundary violation separately.
    - Layer violations and bypassed abstractions
    - Inappropriate intimacy between components
    - Inconsistent architectural patterns across similar components

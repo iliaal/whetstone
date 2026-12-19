@@ -51,6 +51,6 @@ When the `ia-pr-comment-resolver` agent encounters feedback that requires judgme
 ## Integration
 
 This skill pairs with:
-- `ia-code-review`: the outbound side (requesting reviews). Their action-routing tiers (`safe_auto`/`gated_auto`/`manual`/`advisory`) roughly map to this skill's AUTO-FIX / ESCALATE-for-approval / ESCALATE / FYI.
+- `ia-code-review`: use outbound action tiers as context only. Classify all incoming feedback, including advisory notes, through [headless triage](./headless-mode.md) in non-interactive mode.
 - `ia-pr-comment-resolver` agent: for mechanical PR comment resolution (see scope table above)
 - `ia-verification-before-completion`: verify each fix before marking resolved

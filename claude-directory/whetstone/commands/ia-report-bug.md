@@ -12,11 +12,11 @@ Report bugs encountered while using the whetstone plugin. This command gathers s
 
 ## Step 1: Gather Bug Information
 
-Use the AskUserQuestion tool to collect the following information:
+Use `AskUserQuestion` for category selection. Collect missing narrative details in chat.
 
 **Question 1: Bug Category**
 - What type of issue are you experiencing?
-- Options: Agent not working, Command not working, Skill not working, MCP server issue, Installation problem, Other
+- Offer Agent, Command, Skill, and Setup or integration. For Setup or integration, offer MCP server and Installation. Accept the tool's built-in Other response at either step.
 
 **Question 2: Specific Component**
 - Which specific component is affected?

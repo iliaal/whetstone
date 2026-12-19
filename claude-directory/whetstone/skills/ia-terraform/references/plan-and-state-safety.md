@@ -1,10 +1,12 @@
 # Plan and state safety
 
-Read before running `apply` or `destroy`, deleting or moving a resource block, or adding `lifecycle` arguments.
+Read before applying, planning destruction, moving or deleting resources, or changing `lifecycle`.
 
 ## Apply only a saved, reviewed plan
 
-Run `terraform plan -out=tfplan`, `terraform show tfplan`, then `terraform apply tfplan`. A bare `apply` re-plans, so it can execute changes nobody reviewed. A saved plan applies without a confirmation prompt, so present the plan summary (replacements, destroys, unexpected drift) and obtain explicit approval before running `apply` or `destroy`.
+1. Save the plan with `terraform plan -out=tfplan`. For full destruction, use `terraform plan -destroy -out=destroy.tfplan` instead.
+2. Inspect that file with `terraform show tfplan` or `terraform show destroy.tfplan`. Summarize replacements, deletions, and unexpected drift. Obtain explicit approval for the exact plan before proceeding.
+3. Apply the approved file with `terraform apply tfplan` or `terraform apply destroy.tfplan`. Saved plans apply without another prompt. Bare `terraform apply` and `terraform destroy` generate new plans. If the plan changes or expires, repeat the review and approval.
 
 ## `prevent_destroy` and `removed` blocks
 

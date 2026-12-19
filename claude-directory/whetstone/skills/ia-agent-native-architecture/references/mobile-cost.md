@@ -60,13 +60,23 @@ type Limits = {
   maxAttempts: number;
   maxRetries: number;
 };
-type BudgetSession = { charged: Usage; attempts: number; stopped: boolean };
+type BudgetSession = {
+  charged: Usage;
+  attempts: number;
+  stopped: boolean;
+  pending: { id: string; bound: Usage } | null;
+};
+type BudgetLedger = {
+  load(): Promise<BudgetSession>;
+  save(state: BudgetSession): Promise<void>;
+};
 type AttemptResult = {
   status: "complete" | "retryable-failure" | "failed" | "truncated";
   text: string;
   usage?: Usage;
 };
 type PaidAttempt = {
+  id: string;
   bound: Usage;
   call(outputTokenCap: number): Promise<AttemptResult>;
 };
@@ -79,9 +89,11 @@ function validUsage(usage: Usage): boolean {
 
 async function runWithFallback(
   limits: Limits,
-  session: BudgetSession,
+  ledger: BudgetLedger,
   candidates: PaidAttempt[],
 ): Promise<string> {
+  const session = await ledger.load();
+  if (session.pending !== null) throw new Error("Reconcile pending billing first");
   if (![limits.outputTokenCap, limits.maxSessionTokens, limits.maxAttempts]
       .every(value => Number.isSafeInteger(value) && value > 0) ||
       !Number.isSafeInteger(limits.maxRetries) || limits.maxRetries < 0 ||
@@ -94,32 +106,21 @@ async function runWithFallback(
   for (const attempt of candidates.slice(0, limits.maxRetries + 1)) {
     const bound = attempt.bound;
     const charged = session.charged;
-    if (session.stopped || !validUsage(bound) ||
+    if (session.stopped || !attempt.id.trim() || !validUsage(bound) ||
         bound.outputTokens < limits.outputTokenCap ||
         session.attempts >= limits.maxAttempts ||
         charged.inputTokens + charged.outputTokens +
           bound.inputTokens + bound.outputTokens > limits.maxSessionTokens ||
         charged.usd + bound.usd > limits.maxSessionUSD) {
-      session.stopped = true;
+      await ledger.save({ ...session, stopped: true });
       throw new Error("No budget for another paid attempt");
     }
 
-    session.charged = {
-      inputTokens: charged.inputTokens + bound.inputTokens,
-      outputTokens: charged.outputTokens + bound.outputTokens,
-      usd: charged.usd + bound.usd,
-    };
     session.attempts += 1;
-    let result: AttemptResult;
-    try {
-      result = await attempt.call(limits.outputTokenCap);
-    } catch (error) {
-      session.stopped = true;
-      throw error;
-    }
+    await ledger.save({ ...session, pending: { id: attempt.id, bound } });
+    const result = await attempt.call(limits.outputTokenCap);
     const actual = result.usage;
     if (!actual || !validUsage(actual)) {
-      session.stopped = true;
       throw new Error("Unknown billing; retain the reservation and reconcile");
     }
     session.charged = {
@@ -127,9 +128,10 @@ async function runWithFallback(
       outputTokens: charged.outputTokens + actual.outputTokens,
       usd: charged.usd + actual.usd,
     };
-    if (actual.inputTokens > bound.inputTokens ||
-        actual.outputTokens > bound.outputTokens || actual.usd > bound.usd) {
-      session.stopped = true;
+    session.stopped = actual.inputTokens > bound.inputTokens ||
+      actual.outputTokens > bound.outputTokens || actual.usd > bound.usd;
+    await ledger.save(session);
+    if (session.stopped) {
       throw new Error("Attempt exceeded its reserved bound");
     }
     if (result.status === "complete") return result.text;
@@ -141,7 +143,9 @@ async function runWithFallback(
 }
 ```
 
-Keep the same session ledger across turns and provider fallbacks. Count actual input and output tokens and charges for failed attempts too. Serialize access to the ledger; persist reservations before dispatch and settlements before another attempt. A client timeout leaves remote billing unresolved, so retain the reservation and stop until reconciliation. Unknown or non-finite charges must never trigger provider fallback. A truncated attempt needs a revised plan or larger cap and a fresh budget check before retrying. Give optional shadow evaluations a separate budget and await or cancel them before returning the production result.
+Serialize the entire call per session, including across workers. Use one durable ledger across turns and provider fallbacks. Load a detached snapshot. Make each save an atomic replacement that resolves only after durable commit. Propagate storage failures immediately. Give each attempt a unique ID that the provider adapter can correlate with billing records.
+
+Keep confirmed charges separate from the pending reservation. A timeout, crash, or unknown charge leaves the reservation outstanding. On restart or after a failed save, reload the ledger. Block further calls until authoritative billing evidence resolves any pending attempt. Apply the same settlement and bound checks to recovered usage, including failed calls. Clear the reservation atomically with settlement. A truncated attempt needs a revised plan or larger cap and a fresh budget check before retrying. Give optional shadow evaluations a separate budget and await or cancel them before returning the production result.
 
 ### Network-Aware Execution
 

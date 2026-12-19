@@ -166,7 +166,7 @@ Invoke the `ia-verification-before-completion` skill via an explicit Skill tool 
 
    Record the [review receipt](ia-review.md#4-return-or-offer-browser-verification) with the actual protocol, exact target and inputs, approved criteria and plan identity, coverage and criterion proof gaps, freshness, verdict and reasons, and exact IDs. Verify current coverage after fixes change reviewed inputs. Refresh affected review or mark the receipt stale. In pipeline mode, return the receipt or the delegated review's receipt to the parent. Report a skip with its reason.
 
-   This step is not optional. It closes one of two ways, and both the PR template's Testing section and the Phase 4 Notify User summary have to say which:
+   This step is not optional. It closes one of two ways, and both the PR’s testing notes and the Phase 4 Notify User summary have to say which:
 
    - **Reviewed**: the exact current candidate has a fresh terminal review, complete required coverage, and a ready verdict. Present findings and verify required fixes or record an authorized acceptance with its reason. Treat required proof gaps and any incomplete, unavailable, or `Not ready` receipt as unresolved unless a permitted skip applies.
    - **Skipped**, with one of these stated verbatim plus a one-line reason: `Code review: skipped (mechanical diff)` only when nothing the diff touches is executed or loaded (code, configuration, dependency resolution, generated artifacts, or instruction text), such as a comment-only edit or a formatting sweep outside whitespace-significant files (Python, YAML, Makefile); judge by what runs, never by size; `Code review: skipped (unavailable)` when no independent review capability is available.
@@ -180,19 +180,19 @@ Invoke the `ia-verification-before-completion` skill via an explicit Skill tool 
    - Code follows existing patterns
    - Figma designs match (if applicable)
    - No console errors or warnings
-   - Compare each input's current criteria, done-when sections, and plan-wide checks with the approved intake record. Ignore checkbox progress. Trace each original criterion to verification evidence or an approved change recorded in the tracker. Apply only approved revisions. Disclose changes as `Acceptance edits:` in the PR Testing section. Use Git or tracker history only to recover the exact approved intake revision when the record is missing. If approval evidence cannot identify it, report `baseline unavailable` and withhold final validation.
+   - Compare each input's current criteria, done-when sections, and plan-wide checks with the approved intake record. Ignore checkbox progress. Trace each original criterion to verification evidence or an approved change recorded in the tracker. Apply only approved revisions. Disclose changes as `Acceptance edits:` in the PR’s testing notes. Use Git or tracker history only to recover the exact approved intake revision when the record is missing. If approval evidence cannot identify it, report `baseline unavailable` and withhold final validation.
    - After reconciling the intake, run the approved plan's applicable checks on the integrated candidate, including commands and manual checks outside individual tasks. Reuse inspectable evidence from this run only when it covers the same requirement on the exact current candidate with equivalent inputs and environment. Record the outcome. Withhold final validation when a required check fails or remains unverified.
-   - Disclose each relaxed test, threshold, or suppression and its reason as `Gate edits:` in the same section, or `none`; for a security suppression write only `security suppression (details reported privately)` and give its file, line, and reason to the user in the Phase 4 summary. Disclosure does not authorize weakening a requirement to obtain a pass.
+   - Disclose each relaxed test, threshold, or suppression and its reason as `Gate edits:` in the same notes, or `none`; for a security suppression write only `security suppression (details reported privately)` and give its file, line, and reason to the user in the Phase 4 summary. Disclosure does not authorize weakening a requirement to obtain a pass.
 
 4. **Prepare Operational Validation Plan** (REQUIRED)
-   - Add a `## Post-Deploy Monitoring & Validation` section to the PR description for every change.
+   - Include the operational plan in the project’s monitoring field or a `## Post-Deploy Monitoring & Validation` section for every change.
    - Include concrete:
      - Log queries/search terms
      - Metrics or dashboards to watch
      - Expected healthy signals
      - Failure signals and rollback/mitigation trigger
      - Validation window and owner
-   - If there is truly no production/runtime impact, still include the section with: `No additional operational monitoring required` and a one-line reason.
+   - If there is truly no production/runtime impact, record `No additional operational monitoring required` and a one-line reason.
 
 ### Phase 4: Ship It
 
@@ -234,7 +234,7 @@ Invoke the `ia-verification-before-completion` skill via an explicit Skill tool 
 
    Follow an already authorized branch-finish choice; otherwise present **Merge locally** / **Push + PR** / **Keep as-is**. Never infer destructive or external authority. In pipeline mode, return local work, verification, the approved intake identity, and the slice's applicable criteria and checks to the parent with **Keep as-is**. Publication belongs to the parent's final stage unless explicitly delegated here.
 
-   For PRs, use this template:
+   Follow the PR field precedence in [ia-writing](../skills/ia-writing/references/pr-descriptions.md#sizing-matrix). Map the required evidence below into the project’s corresponding fields. Add missing evidence under the headings below. Use the full template when the project supplies none.
    ```
    ## Summary
    - [What was built and why]
@@ -251,7 +251,7 @@ Invoke the `ia-verification-before-completion` skill via an explicit Skill tool 
    - **What to monitor**: [logs, metrics, dashboards]
    - **Expected healthy behavior**: [signals]
    - **Failure signals / rollback trigger**: [trigger + action]
-   - **If no operational impact**: `No additional monitoring required: <reason>`
+   - **If no operational impact**: `No additional operational monitoring required: <reason>`
 
    ## Before / After Screenshots
    | Before | After |
@@ -296,7 +296,7 @@ Before creating PR, verify:
 - [ ] Figma designs match implementation (if applicable)
 - [ ] Meaningful UI screenshots captured; any upload used an authorized destination
 - [ ] Commit messages follow conventional format
-- [ ] PR description includes Post-Deploy Monitoring & Validation section (or explicit no-impact rationale)
+- [ ] PR description includes the operational plan or explicit no-impact rationale
 - [ ] PR description includes summary, testing notes, and screenshots
 
 ## Integration

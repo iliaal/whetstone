@@ -46,6 +46,7 @@ When calling a flaky upstream service:
 
 ## Queue and Job Resilience
 
+- **Missed departures.** A job that queries only current members cannot see who left. Compare prior membership against a complete snapshot with equivalent scope, recheck a fixed cohort by ID, or consume explicit removal events. Test a real departure and an incomplete page. Treat missing evidence as unknown and verify the reason for departure separately.
 - **No dead letter queue**: failed jobs that exceed retry limits must go somewhere observable, not disappear silently.
 - **No job idempotency**: workers may receive the same message twice (at-least-once delivery). The handler must be safe to re-execute.
 - **Asynchronous result coverage.** Verify that the job reached the expected terminal state, the client consumed all result pages, and the expected items succeeded. Follow the provider's continuation for the same job until exhaustion, enforce a deadline, and treat repeated cursors as incomplete. Inspect item statuses and any separate error results. If the evidence cannot account for the expected items, report item coverage as unverified. Reuse SDK pagination where verified.

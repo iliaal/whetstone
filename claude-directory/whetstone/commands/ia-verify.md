@@ -43,13 +43,17 @@ Resolve one verification scope before classifying or scanning changes:
    - **Infrastructure**: skip for pure frontend changes (no migrations, no env changes, no CI changes)
    - **Documentation**: always run when user-facing files changed; skip for internal refactors with no API/behavior change
 
-Log which phases were skipped and why in the report. A checker that failed to run (missing tool, errored invocation, unparseable output) is `ERROR`, never `SKIP` or `CLEAN`; `SKIP` is reserved for a phase deliberately not run. An `ERROR` row blocks a READY result.
+Use `SKIP` only for a deliberately omitted phase. A missing tool, failed invocation, or unparseable output means `ERROR` and blocks READY.
 
 ## Pipeline
 
 Run each phase in order. Stop on the first failure unless the mode skips that phase.
 
 Before a gate or other verification command runs a suite, migration, seeder, or accesses the application's database or service backends, resolve its effective targets using the [Pre-Verification Check](../skills/ia-verification-before-completion/references/proof-integrity.md#pre-verification-check). Apply the same check to baseline runs. If a target is shared, non-disposable, or unresolved, stop and report NOT READY pending a suitable test environment.
+
+In monorepos, confirm root tasks cover affected workspaces and [package consumers](../skills/ia-verification-before-completion/references/change-strategies.md). Run omitted tasks directly. Unknown phase coverage is `ERROR`.
+
+When preserving an environment, disable dependency auto-sync and installation, including in nested scripts. Report `ERROR` before running a gate that lacks tools or would modify that environment.
 
 ### 0. Project-Declared Gates (runs in pre-pr mode and before any push in every mode)
 
@@ -190,7 +194,7 @@ Report: summary of diff scope and any concerns.
 
 ## Output
 
-Produce a structured report:
+Every phase also accepts `SKIP` or `ERROR` as defined above. Give the reason in Details.
 
 ```
 ## Verification Report
@@ -201,18 +205,18 @@ Produce a structured report:
 
 | Phase | Status | Details |
 |-------|--------|---------|
-| Project gates | PASS/FAIL/ERROR/SKIP | [unmet gate, if any] |
-| Build | PASS/FAIL/ERROR | [summary] |
-| Types | PASS/FAIL/ERROR/SKIP | [summary] |
-| Lint | PASS/FAIL/ERROR/SKIP | [summary] |
-| Tests | PASS/FAIL/ERROR | [N passed, M failed] |
-| Debug audit | CLEAN/[N warnings]/ERROR | [summary] |
-| Security | CLEAN/[N findings]/ERROR | [summary] |
-| Performance | OK/[N concerns]/SKIP | [summary] |
-| Accessibility | OK/[N concerns]/SKIP | [summary] |
-| Infrastructure | OK/[N concerns]/SKIP | [summary] |
-| Documentation | OK/[N gaps]/SKIP | [summary] |
-| Diff review | OK/[N concerns]/ERROR | [summary] |
+| Project gates | PASS/FAIL | [unmet gate, if any] |
+| Build | PASS/FAIL | [summary] |
+| Types | PASS/FAIL | [summary] |
+| Lint | PASS/FAIL | [summary] |
+| Tests | PASS/FAIL | [N passed, M failed] |
+| Debug audit | CLEAN/[N warnings] | [summary] |
+| Security | CLEAN/[N findings] | [summary] |
+| Performance | OK/[N concerns] | [summary] |
+| Accessibility | OK/[N concerns] | [summary] |
+| Infrastructure | OK/[N concerns] | [summary] |
+| Documentation | OK/[N gaps] | [summary] |
+| Diff review | OK/[N concerns] | [summary] |
 
 ### Blockers
 - [list any failures or security findings]
@@ -225,4 +229,4 @@ If NOT READY, list exactly what needs fixing before the PR can proceed. A pre-PR
 
 ## Integration
 
-For in-session verification gates (before claiming tasks complete, committing, or creating PRs), use the `ia-verification-before-completion` skill. This command runs the full pipeline; the skill enforces the discipline of running it.
+Use `ia-verification-before-completion` before claiming completion, committing, or creating PRs.

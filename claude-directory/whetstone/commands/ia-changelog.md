@@ -53,7 +53,7 @@ Never reproduce credentials found in a PR body or diff. Flag the affected PR or 
 2. Lead with the most important changes; keep total under 2000 characters for Discord
 3. Credit contributors by name; include PR numbers inline (e.g., "Fixed login bug (#123)")
 4. Format code/technical terms in backticks; link related issues where applicable
-5. Add a touch of humor or playfulness to make it engaging
+5. Add humor only if space permits. Cut the fun fact and other filler first. Preserve required deployment steps and their conditions. If essential content still exceeds the Discord limit, report the overflow without posting.
 6. Use emojis sparingly for visual interest
 
 ## Deployment Notes
@@ -75,6 +75,10 @@ Your final output should be formatted as follows:
 
 [List any breaking changes that require immediate attention]
 
+## Deployment notes (omit when no action is required)
+
+[List required actions in deployment order with affected PRs and conditions]
+
 ## 🌟 New Features
 
 [List new features here with PR numbers]
@@ -91,7 +95,7 @@ Your final output should be formatted as follows:
 
 [Mention contributors and their contributions]
 
-## 🎉 Fun Fact of the Day
+## 🎉 Fun Fact of the Day (optional)
 
 [Include a brief, work-related fun fact or joke]
 

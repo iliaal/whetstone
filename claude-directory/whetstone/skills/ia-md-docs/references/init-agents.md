@@ -9,9 +9,9 @@ test -f AGENTS.md && echo "exists" || echo "missing"
 test -f CLAUDE.md && echo "claude exists" || echo "no claude"
 ```
 
-If AGENTS.md exists: warn user, suggest update workflow instead. Allow override with `--force`.
+If AGENTS.md exists, stop and suggest [updating it](./update-agents.md). Continue generation only with explicit replacement authority (`--force`).
 
-If CLAUDE.md exists but AGENTS.md doesn't: migrate (rename to AGENTS.md; add a CLAUDE.md symlink only if a harness or session needs it, per [Claude Code compatibility](#claude-code-compatibility)).
+If only CLAUDE.md exists, follow the [migration rule](../SKILL.md) and stop initialization. After an approved rename, preserve the migrated instructions, check [Claude Code compatibility](#claude-code-compatibility), and use [update-agents.md](./update-agents.md) for any authorized updates. Migration alone never authorizes replacement.
 
 If a `CLAUDE.md`, `.claude/CLAUDE.md`, or `CLAUDE.local.md` exists in the working directory or above it, report that it stops Claude Code from loading AGENTS.md by default.
 
@@ -61,7 +61,7 @@ Determine:
 ## Stack
 - PHP 8.4+ with Laravel
 - Composer for dependencies
-- PHPUnit / Pest for testing
+- PHPUnit for testing
 
 ## Commands
 - `composer install` -- install dependencies

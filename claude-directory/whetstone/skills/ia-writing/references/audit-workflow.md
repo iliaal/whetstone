@@ -14,7 +14,7 @@ End the audit record with `— END AUDIT: [n] issues found —`. If zero, record
 
 | Tag | What it catches |
 |-----|-----------------|
-| `[FALSE-AGENCY]` | Inanimate subject with a human verb ("the data tells us") |
+| `[FALSE-AGENCY]` | Figurative attribution that obscures who or what acted (“the data tells us”) |
 | `[BINARY-CONTRAST]` | "Not X, it's Y" / "Not X. But Y." / "The answer isn't X. It's Y." |
 | `[COLON-REVEAL]` | Noun phrase + colon + lowercase dramatic reveal ("The best part: it learns") |
 | `[KICKER]` | Fake-profound final line: metaphor, aphorism, or mic-drop that restates the point |
@@ -81,7 +81,7 @@ Correct tagged items in a single pass using the fix table below. Preserve everyt
 | `[ELEGANT-VAR]` | Pick one term and use it consistently (or use pronouns). |
 | `[VAGUE-ATTR]` `[WEASEL]` | Attribute the claim only to a source supplied in the draft or by the writer. Otherwise remove the unsupported claim or request its source. Never invent an attribution, number, or quantifier to make the claim sound supported. |
 | `[EM-DASH]` | Remove entirely. Restructure the sentence: split, comma, colon, or rewrite. Never preserve the dash. |
-| `[FALSE-AGENCY]` | Name the human actor; put them at the front of the sentence. |
+| `[FALSE-AGENCY]` | Apply [False Agency](./language-and-patterns.md#false-agency). Name the responsible person or system only when known. |
 | `[META-COMMENTARY]` | Delete. Let the text move without announcing itself. |
 | `[METADISCOURSE]` | Delete the commentary without replacing it with another explanation or compliment. Retain a referenced scene, quote, or fact only if nearby text does not already state it. Changing "That settled the entire handoff" to "The issue contained all the context" still fails when it merely restates the point. |
 | `[INLINE-BOLD]` `[INLINE-LIST]` `[TITLE-CASE]` | Strip excess formatting; sentence case for headings. |

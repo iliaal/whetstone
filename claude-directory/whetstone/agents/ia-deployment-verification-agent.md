@@ -178,6 +178,8 @@ Define units, the baseline window, the observation window, and minimum sample co
 
 **Decision protocol**: roll back first if the budget is projected to exhaust before rollout completes or ANY metric enters Rollback. Otherwise, hold if ANY metric enters Hold, a required metric is missing, or its sample/window requirement is incomplete. Advance only when ALL applicable metrics remain in Advance for the completed observation window. A zero-baseline, zero-error web canary satisfies the JS Advance band.
 
+For paginated telemetry, follow each cursor to completion for the observation window. Treat a failed page, repeated cursor, or truncated result as incomplete evidence. Hold any rollout that depends on that evidence unless a rollback condition already applies.
+
 **Example stages (calibrate per SEV level; see Severity Matrix)**: `1% for 30 min → 10% for 1h → 50% for 2h → 100%`. SEV1/SEV2 deploys warrant longer observation windows and tighter Advance bands than SEV3/SEV4. Do not ramp faster than the observation window, or you lose the ability to detect a regression before the blast radius grows.
 
 ## Feature-Flag Lifecycle

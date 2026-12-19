@@ -15,7 +15,7 @@ description: "Manage Git worktrees for isolated parallel development. Use when c
 
 ## Create worktrees with this procedure
 
-Create every worktree with the steps below, not an ad hoc `git worktree add`. Record each tree this session creates; only those trees are this session's to clean up.
+Use this procedure for managed branch worktrees. For harness-supplied trees, follow [worktree-integration.md](./references/worktree-integration.md). For a disposable detached verification checkout, follow the isolated verification procedure in `ia-verification-before-completion` through cleanup. Record each tree this session creates; only those trees are this session's to clean up.
 
 1. **Choose the path.** Use `.worktrees/<name>` under the main checkout. Confirm it is ignored: `git check-ignore -q -- .worktrees/<name>`. If it is not, append `.worktrees/` to `$(git rev-parse --git-path info/exclude)` (never the tracked `.gitignore`) and re-check. If a project rule still keeps it visible, stop and report the conflict. See [hooks-and-excludes.md](./references/hooks-and-excludes.md).
 2. **Resolve the base to a commit without touching the caller's checkout.** Fetch into a private ref, pin its SHA, then remove the ref:
@@ -30,7 +30,7 @@ Create every worktree with the steps below, not an ad hoc `git worktree add`. Re
    git update-ref -d "$fetch_ref"
    ```
 
-   Never check out `<base>` in the caller's working tree, and do not rely on `origin/<base>` or `FETCH_HEAD`, which other checkouts can move. To carry unpushed local commits on `<base>` into the branch, branch from the local ref deliberately and say so.
+   Never check out `<base>` in the caller's working tree, and do not rely on `origin/<base>` or `FETCH_HEAD`, which other checkouts can move. To include unpushed local commits, replace the fetch step with `base_sha=$(git rev-parse --verify "refs/heads/$base^{commit}") || exit 1` after checking the intended local branch for unrelated work.
 3. **Create the tree:** `git worktree add -b <branch> .worktrees/<name> "$base_sha"`, then verify `git -C .worktrees/<name> rev-parse HEAD` equals `$base_sha`. For an **untrusted base** (PR heads, fork or origin-only branches, third-party code), run `git -c core.hooksPath=/dev/null worktree add ...` so checkout hooks do not run.
 4. **Environment files (trusted bases only).** Copy `.env`, `.env.local`, `.env.test`, and similar files from the main checkout only when the base is the default branch or a local branch that already contains the fetched commit. Never overwrite or follow an existing file or symlink in the new tree (`cp -n`, after checking with `test -L`). Never copy them into an untrusted tree.
 5. **Dependencies.** For trusted bases, install what the project declares: `package.json` → `npm install`, `composer.json` → `composer install`, `pyproject.toml` → `pip install -e .`, `go.mod` → `go mod download`. For untrusted bases, skip installs where possible; if one is necessary, disable lifecycle scripts and plugins (`npm ci --ignore-scripts`, `composer install --no-scripts --no-plugins`), and do not run `pip install -e .`, which runs the build backend. Keep credentials out of commands run in that tree.

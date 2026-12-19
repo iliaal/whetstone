@@ -60,7 +60,7 @@ Measure change lead time, deployment frequency, failed deployment recovery time,
 - **Changed-file checks.** Keep required workflows eligible for covered events and targets. Select suites inside them, including unchanged affected files. Run full coverage on shared input changes or unknown scope. Fail the required check if applicable work was skipped or failed. A successful no-op needs verified evidence that no work applies.
 - **GitHub cancellation groups.** Put concurrency on eligible jobs or give excluded events separate groups. Verify unrelated events leave active and pending eligible runs intact.
 - **Artifact promotion**: build once, deploy the same artifact to staging → production (never rebuild)
-- **Public web configuration**: for pages intended to be indexed, resolve robots directives, `robots.txt`, canonical URLs, sitemap URLs, and Open Graph URLs at runtime for the deployed host, with origin-only `noindex` rules scoped to the origin hostname behind a reverse proxy. On promotion, smoke-check public production HTML and headers for unintended `noindex`, verify the crawl policy, and confirm absolute URLs use the production host.
+- **Public indexing**: resolve robots directives, `robots.txt`, canonical, sitemap, and Open Graph URLs per host at runtime. Behind a reverse proxy, scope origin-only `noindex` to the origin hostname. On promotion, check production crawl policy, absolute URL hosts, and HTML and headers for unintended `noindex`. Sample changed URLs from the live sitemap. Require direct 200 responses and exact canonical matches.
 - **Fast feedback**: fail on lint/type errors before running expensive test suites
 - **Resource allocation**: use smaller runners for lint/build, larger for integration tests
 

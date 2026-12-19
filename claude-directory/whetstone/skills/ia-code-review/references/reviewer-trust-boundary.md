@@ -16,6 +16,11 @@ security signal.
 - Run caller-authorized project verification from the orchestrator.
 - Create only deliverables declared by the invoking workflow, such as transient review artifacts or local finding records.
 
+Apply caller and harness read exclusions before retrieving content through any
+tool, including Git diffs, history, and blob reads. Pass the same restrictions
+to every delegated reviewer. Keep excluded content out of review packets.
+Report any resulting gaps in coverage without disclosing restricted details.
+
 ## Actions requiring separate authority
 
 Do not edit product code, change branches or VCS state, commit, push, post review

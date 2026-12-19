@@ -14,6 +14,8 @@ When invoked programmatically (by another skill or command with `mode:headless`)
 | **AUTO-DECLINE** | Technically invalid, demonstrated against the actual contract and usage. A convention alone cannot refute facts or user requirements; zero local callers cannot establish disuse until public and external callers are accounted for. | Draft push-back response with evidence; escalate if those premises remain unknown |
 | **ESCALATE** | Ambiguous intent, architectural decision, reasonable engineers could disagree, changes user-visible behavior, or a proposed `ACCEPTED-RISK` disposition for a valid in-scope defect | Surface to user with context summary and the proposed tradeoff |
 
+Apply mandatory escalations first. Assign each comment exactly one classification. If neither automatic route applies, return `ESCALATE` with the reason, including for a correct mechanical change of 10 or more lines.
+
 4. **Return** structured output:
 
 ```

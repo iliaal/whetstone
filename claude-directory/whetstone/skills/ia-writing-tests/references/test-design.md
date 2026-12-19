@@ -46,7 +46,11 @@ For each acceptance criterion, include at least one discriminating case that a n
 
 **Make the fixture adversarial on the axis under test.** Realistic sample data carries globally unique ids, distinct values, and non-overlapping keys, which is exactly what lets a wrong implementation pass. For a composite key, make child ids collide across parents. For ordering, shuffle distinct primary keys so input order and any secondary key order differ from the expected order. Add an equal-primary pair when tie-breaking is part of the contract. The right fixture is the one a naive implementation cannot survive. The default fixture also tends to select the container's fast internal representation: sequential keys, short strings, and small maps take a packed or inline layout, so the restructure or rehash path never executes. When a change touches a container's internals, build one case whose keys, size, or contents force the alternate representation, and confirm it fails without the fix.
 
+For rate limits, isolate parallel tests by the actual bucket key. Exhaust one bucket, assert the next request is limited, and confirm an otherwise equivalent request in a separate bucket still succeeds.
+
 **An assertion of absence is discriminating only once it has been made to fail.** A test asserting that nothing was written to the shared path, nothing leaked into the production channel, or the fallback was never taken passes identically whether or not the guard works. Plant the forbidden violation and watch that specific assertion fail before trusting it (mechanics under Red-Green-Refactor).
+
+When a destination represents the current run, exercise the allowed path and then the blocked path in the same directory. Confirm the consumer accepts the first output and cannot mistake it for a fresh result after the second run. Retained history may still exist.
 
 For each source, enumerate user journeys ("As a [role], I want to [action], so that [benefit]") and generate test cases from each, so tests cover user-visible behavior rather than implementation details.
 
@@ -103,7 +107,7 @@ When the wrapper itself is the subject, run its real serialization and assert on
 
 ### Tests expose bugs, not the reverse
 
-If a test uncovers broken or buggy behavior, fix the source code; never adjust the test to match incorrect behavior. A test that passes against a bug is worse than no test at all.
+If a test exposes a defect, preserve the assertion against the intended behavior. Fix production code only when authorized. For tests-only work, report the reproducer and failing assertion without changing the implementation.
 
 ### Test edge cases
 

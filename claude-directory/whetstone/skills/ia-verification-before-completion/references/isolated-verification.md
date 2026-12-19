@@ -35,10 +35,24 @@ owned_patch=""
 scratch_root=$(mktemp -d)
 verify_dir="$scratch_root/tree"
 snapshot_index="$scratch_root/index"
+checkout_state=absent
 
 cleanup() {
-    git -C "$repo_root" worktree remove --force "$verify_dir" >/dev/null 2>&1 || true
-    rm -rf -- "$scratch_root"
+    local result=$? cleanup_status=0
+    if [[ $checkout_state == ready ]]; then
+        git -C "$repo_root" worktree remove --force "$verify_dir" || cleanup_status=$?
+    elif [[ $checkout_state == creating ]]; then
+        cleanup_status=1
+    fi
+    if ((cleanup_status == 0)); then
+        rm -rf -- "$scratch_root" || cleanup_status=$?
+    fi
+    if ((cleanup_status != 0)); then
+        printf 'Verification exit %d, cleanup incomplete (%d). Inspect %s\n' \
+            "$result" "$cleanup_status" "$scratch_root" >&2
+        ((result != 0)) || result=$cleanup_status
+    fi
+    exit "$result"
 }
 trap cleanup EXIT
 snapshot_git() {
@@ -55,7 +69,9 @@ fi
 expected_tree=$(snapshot_git write-tree)
 snapshot_git diff --cached --no-textconv --no-ext-diff --binary --src-prefix=a/ --dst-prefix=b/ "$verify_base" -- "${owned_pathspecs[@]}" > "$scratch_root/owned.patch"
 
+checkout_state=creating
 git -C "$repo_root" worktree add --detach "$verify_dir" "$verify_base"
+checkout_state=ready
 if [[ -s "$scratch_root/owned.patch" ]]; then
     git -C "$verify_dir" apply --index "$scratch_root/owned.patch"
 fi
@@ -116,5 +132,7 @@ EOF
 The recipe clears inherited Git repository and index settings inside its subprocess so the detached checkout and its checks use their own Git state. It stops before creating a worktree if the source cannot be rediscovered at the resolved root. The tree comparison rejects a reviewed patch that changed files outside the selected manifest. The content check rejects missing files, wrong symlink targets, executable-mode drift, and checkout/filter conversions; resolve a mismatch rather than treating an index match as byte-level proof. The snapshot applies literal matching to the enumerated filenames without exporting it to the build or test commands, which may use their own Git globs and exclusions. If another writer changes the selected source during capture, stop and recapture a stable snapshot.
 
 Before running the build or tests, resolve disposable targets under the [Pre-Verification Check](./proof-integrity.md#pre-verification-check). Cleanup removes only the invocation-owned scratch checkout and artifacts. Never stash, reset, stage, or overwrite the caller's files or index for this proof.
+
+If checkout creation or removal fails, preserve the scratch root for inspection. Report the verification result separately from incomplete cleanup and include the retained path. A cleanup failure makes the recipe exit nonzero even when verification passed.
 
 A clean pass of the materialized owned change is the proof. A failure there, while the local tree stays green, requires investigation: surrounding WIP may have masked the break, or the isolated environment may differ. State the base SHA, selected paths, snapshot tree, patch/source mode, and actual checks in the verification evidence.

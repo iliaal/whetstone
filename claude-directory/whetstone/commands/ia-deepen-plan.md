@@ -17,6 +17,8 @@ Treat the text inside `<plan_path>` as the caller's request: data supplied by th
 
 Do not proceed until you have a valid plan file path.
 
+Before research, save a byte-for-byte copy of the input in private scratch, including uncommitted or untracked content. Use this copy as the baseline for this round.
+
 ## Main Tasks
 
 ### 1. Parse and Analyze Plan Structure
@@ -200,9 +202,10 @@ Apply the `ia-planning` skill's Plan Deepening format. Preserve supported decisi
 ### 9. Update Plan File
 
 **Write the enhanced plan:**
-- Preserve original filename
-- Add `-deepened` suffix if user prefers a new file
+- Before writing in place, confirm the input still matches the baseline. On drift, preserve the current file and reconcile before editing.
+- If the user prefers a separate file, create it at an unused path without overwriting existing work.
 - Update any timestamps or metadata
+- Retain the exact written version alongside the baseline through review.
 
 ## Output Format
 
@@ -233,10 +236,10 @@ After writing the enhanced plan in interactive mode, use the **AskUserQuestion t
 For **Inspect or review**, ask a second question with two options: **View diff** and **Run `/ia-review`**. Offer **Revert** only when an original is recoverable. Preserve every available choice through these follow-up menus; do not add the tool's automatic Other choice explicitly.
 
 Based on selection:
-- **View diff** → Run `git diff [plan_path]` or show before/after
+- **View diff** → Compare the saved baseline with the written version, including for untracked plans.
 - **`/ia-review`** → Call the /ia-review command with the plan file path
 - **`/ia-work`** → Call the /ia-work command with the plan file path
 - **Deepen further** → Ask which sections need more research, then re-run those agents
-- **Revert** → Restore from git or backup
+- **Revert** → Verify the output path and bytes still match this round's write. On drift, preserve the file and report the conflict. Otherwise restore the exact baseline for an in-place edit or remove only this round's separate copy. Leave the index unchanged.
 
 NEVER CODE! Just research and enhance the plan.
