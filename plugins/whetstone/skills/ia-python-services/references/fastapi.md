@@ -12,7 +12,7 @@ app/
 ├── models/              # SQLAlchemy models
 ├── schemas/             # Pydantic request/response
 ├── services/            # Business logic
-├── repositories/        # Data access (generic CRUD base)
+├── repositories/        # Data access, when needed
 └── main.py              # Lifespan, middleware, router includes
 ```
 
@@ -32,4 +32,4 @@ FastAPI 0.118.0 restored default `yield` dependency cleanup after the response i
 
 **Async DB**: SQLAlchemy `AsyncSession` with `asyncpg`. Session-per-request via `async with AsyncSessionLocal() as session: yield session`.
 
-**Repository pattern**: Generic `BaseRepository[ModelType, CreateSchema, UpdateSchema]` with get/get_multi/create/update/delete. Service layer holds business logic, routes stay thin.
+**Repository pattern**: Keep routes thin and business logic in services. Introduce a generic `BaseRepository[ModelType, CreateSchema, UpdateSchema]` only when at least three repositories share the same CRUD behavior.

@@ -83,18 +83,25 @@ export abstract class BasePage {
   async waitForLoad() { await this.ready.waitFor(); }
   get toast(): Locator { return this.page.getByRole('alert'); }
 }
+```
 
+```typescript
 // e2e/pages/users.page.ts
+import type { Page, Locator } from '@playwright/test';
+import { BasePage } from './base.page';
+
 export class UsersPage extends BasePage {
   readonly ready: Locator;
   readonly createButton: Locator;
   readonly searchInput: Locator;
+  readonly resultNames: Locator;
 
   constructor(page: Page) {
     super(page);
     this.ready = page.getByRole('heading', { name: /users/i });
     this.createButton = page.getByRole('button', { name: /create/i });
     this.searchInput = page.getByRole('searchbox', { name: /search/i });
+    this.resultNames = page.getByRole('list', { name: 'Search results' }).getByRole('listitem');
   }
 
   async goto() {
@@ -103,9 +110,15 @@ export class UsersPage extends BasePage {
   }
 
   async searchFor(query: string) {
-    const resp = this.page.waitForResponse('**/api/users?*');
+    const resp = this.page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET'
+        && url.origin === new URL(this.page.url()).origin
+        && url.pathname === '/api/users'
+        && url.searchParams.get('q') === query;
+    });
     await this.searchInput.fill(query);
-    await resp;
+    return resp;
   }
 }
 ```
@@ -130,17 +143,14 @@ Prefer `locator.fill(value)` to `page.keyboard.type()`. Synthesised keystrokes d
 
 ## Wait Strategies
 
-Never use `waitForTimeout` or `setTimeout`. Do not use `waitForLoadState('networkidle')` as a readiness signal; Playwright's API docs mark it discouraged for testing and point to web assertions instead. Start a `waitForResponse` before the action that triggers the request, or a fast response is missed. Use explicit conditions:
+Never use `waitForTimeout` or `setTimeout`. Do not use `waitForLoadState('networkidle')` as a readiness signal; Playwright's API docs mark it discouraged for testing and point to web assertions instead. Start a `waitForResponse` before the action that triggers the request, or a fast response is missed. Match the method, origin, path, and relevant query parameters as in `searchFor` above. A delayed response from a previous search can otherwise satisfy the wait. Assert the status and rendered results in the test. Use data that distinguishes the requested results from the initial list.
 
 ```typescript
-await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
-await page.waitForURL('/dashboard');
-const resp = page.waitForResponse(
-  (r) => r.url().includes('/api/users') && r.status() === 200,
-);
-await page.getByRole('button', { name: /load/i }).click();
-await resp;
-await page.getByTestId('spinner').waitFor({ state: 'hidden' });
+const users = new UsersPage(page);
+await users.goto();
+const response = await users.searchFor('Ada');
+expect(response.status()).toBe(200);
+await expect(users.resultNames).toHaveText(['Ada Lovelace']);
 ```
 
 ## Auth State Reuse

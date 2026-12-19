@@ -73,6 +73,7 @@ Automated scans and source inspection establish only the checks they actually pe
 - Live regions for dynamic content updates
 - Tables have proper headers and captions
 - Interactive elements have accessible names
+- For controls labeled with text or images of text, verify the computed name contains the visible label text ([2.5.3, A](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)). Allow additional context. A visible “Save” button named “Submit” fails this check.
 - Check `<html lang>` against the rendered language on every locale route using a valid BCP 47 tag ([3.1.1, A](https://www.w3.org/WAI/WCAG22/Techniques/html/H57)). Mark passages in other languages with `lang`, including language-switcher labels written in their own language; apply the proper-name, technical-term, indeterminate-language, and adopted-vernacular exceptions ([3.1.2, AA](https://www.w3.org/WAI/WCAG22/Understanding/language-of-parts.html)).
 
 ## ARIA Implementation

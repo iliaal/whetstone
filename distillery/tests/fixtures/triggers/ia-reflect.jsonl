@@ -30,3 +30,8 @@
 {"prompt":"What lessons from today's debugging are worth keeping?","expect":true,"source":"audit-2026-12-12"}
 {"prompt":"Audit how effective this session was after we finished","expect":true,"source":"audit-2026-12-12"}
 {"prompt":"Summarize the debugging notes for a teammate","expect":false,"source":"audit-2026-12-12"}
+{"prompt":"/reflect","expect":true,"source":"audit-2026-12-19"}
+{"prompt":"Please /reflect on the last session","expect":true,"source":"audit-2026-12-19"}
+{"prompt":"rename app/reflection.ts","expect":false,"source":"audit-2026-12-19"}
+{"prompt":"delete a /reflector route","expect":false,"source":"audit-2026-12-19"}
+{"prompt":"read lib/reflect.js","expect":false,"source":"audit-2026-12-19"}

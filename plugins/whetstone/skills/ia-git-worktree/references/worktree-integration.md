@@ -42,7 +42,7 @@ Always offer choice:
 
 When work in a worktree is done, verify tests pass, then present exactly 3 options. Ask via AskUserQuestion (Claude Code; load with ToolSearch `select:AskUserQuestion` if not loaded) or request_user_input (Codex); fall back to numbered options in chat. An answer that auto-continued on idle, or a result saying the user may be away or nobody answered, is not a choice: merge and push nothing, report the branch and worktree as awaiting a decision, and re-ask when the user returns.
 
-1. **Merge locally**: merge into base branch, delete worktree branch, clean up worktree
+1. **Merge locally**: merge into the base branch and verify the result. If authorized, remove the worktree before deleting its merged branch.
 2. **Push + PR**: push branch, create PR with `gh pr create`, keep worktree until merged
 3. **Keep as-is**: leave branch and worktree for later
 Discarding is never offered as an option. Delete the branch and worktree only when the user asks for it explicitly, and require typing "discard" to confirm first. No silent discards.
@@ -54,7 +54,9 @@ For cleanup, keep lifecycle ownership exclusive from inspection through removal.
 1. For an authorized ordinary merge, use a shell without an inherited `GIT_INDEX_FILE`. Require exclusive ownership of the base checkout and a clean tracked working tree and index. Set `base_ref` to the approved full destination ref (`refs/heads/<branch>`). Pin the selected feature commit as `feature_sha`. Require `git symbolic-ref -q HEAD` to return exactly `base_ref` before merging, after merging, and before recovery or cleanup. A detached HEAD or another branch at the same commit fails this check.
 
    Record `integration_base=$(git rev-parse --verify HEAD)`. Merge the pinned commit and require exit zero. Record `integration_head=$(git rev-parse --verify HEAD)`. Before testing or declaring a no-op, require no pending `MERGE_HEAD`, successful empty output from `git ls-files --unmerged`, a clean tracked tree and index, and success from `git merge-base --is-ancestor "$feature_sha" "$integration_head"`. A conflict can leave HEAD unchanged. If any step fails, stop and report the merge state. Preserve both checkouts and branches without rollback or cleanup.
-2. Preserve the feature branch and worktree until post-merge checks pass. Run the applicable checks against the integrated checkout. If they fail, diagnose the failure. If they fail after a no-op (`integration_head` equals `integration_base`), report the failing baseline and skip recovery.
+2. Preserve the feature branch and worktree until post-merge checks pass. Run the applicable checks against the integrated checkout. On success, finish here. For authorized cleanup, require the feature checkout to remain on the intended branch at `feature_sha` and the base to remain at `integration_head`. Remove the worktree first under the cleanup rules above. If cleanup fails, is declined, or leaves the tree registered, keep the branch. Before authorized branch deletion, recheck both refs against the pinned commits. Stop on drift or if `git branch -d -- "$feature_branch"` refuses deletion.
+
+   If post-merge checks fail, diagnose the failure. If they fail after a no-op (`integration_head` equals `integration_base`), report the failing baseline and skip recovery.
 3. Before recovery, confirm HEAD still equals `integration_head` and the tracked working tree and index remain clean. Preserve test-generated or intervening changes; if they prevent safe recovery, report the blocker instead of overwriting them.
 4. Reverse the complete integrated tree, including every commit delivered by a fast-forward, using an inverse patch in this owned checkout:
 

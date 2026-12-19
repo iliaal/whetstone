@@ -63,7 +63,7 @@ fi
 
 # Guard: an existing plan with unchecked tasks is live work in progress.
 if [[ "${FORCE}" -ne 1 && -f "${PLAN_FILE}" ]]; then
-    if grep -q '^[[:space:]]*- \[ \]' "${PLAN_FILE}"; then
+    if grep -Eq '^[[:space:]]*([-*+]|[0-9]+[.)])[[:blank:]]+\[[[:blank:]]+\]' "${PLAN_FILE}"; then
         echo "ERROR: ${PLAN_FILE} has unchecked tasks." >&2
         echo "Same work continuing: update it in place. Different work: confirm which plan wins, then re-run with --force." >&2
         exit 1

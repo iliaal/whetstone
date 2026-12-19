@@ -331,10 +331,16 @@ def test_planner_refuses_skill_directory_inside_a_repository(tmp_path, git_env):
     assert not (repo / ".gitignore").exists()
 
 
-def test_planner_subdirectory_rerun_keeps_unchecked_root_plan(tmp_path, git_env):
+@pytest.mark.parametrize(
+    "task",
+    [None, "* [ ] open", "+ [ ] open", "  -   [ ] open", "12. [ ] open", "\t3)\t[\t] open"],
+)
+def test_planner_subdirectory_rerun_keeps_unchecked_root_plan(tmp_path, git_env, task):
     repo = make_repo(tmp_path / "repo", git_env)
     run(repo, git_env, "bash", str(PLANNER), "first")
     plan = repo / ".plan/task_plan.md"
+    if task is not None:
+        plan.write_text(f"- [x] done\n{task}\n")
     original = plan.read_bytes()
     nested = repo / "src/module"
     nested.mkdir(parents=True)
@@ -348,6 +354,16 @@ def test_planner_subdirectory_rerun_keeps_unchecked_root_plan(tmp_path, git_env)
     run(nested, git_env, "bash", str(PLANNER), "second", "--force")
     assert plan.read_text().startswith("# Plan: second\n")
     assert not (nested / ".plan").exists()
+
+
+def test_planner_replaces_completed_plan_with_checkbox_prose(tmp_path, git_env):
+    repo = make_repo(tmp_path / "repo", git_env)
+    run(repo, git_env, "bash", str(PLANNER), "first")
+    plan = repo / ".plan/task_plan.md"
+    plan.write_text("* [x] done\n2) [X] done\nUse [ ] for unfinished tasks.\n")
+
+    run(repo, git_env, "bash", str(PLANNER), "second")
+    assert plan.read_text().startswith("# Plan: second\n")
 
 
 @pytest.mark.parametrize("rules", [b".plan/\n!.plan/\n", b"!/.plan/\n", b"!.plan/task_plan.md\n"])

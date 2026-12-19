@@ -6,8 +6,8 @@ Run the invariant check below for every edit. Route the remaining checks by leng
 
 **Quick audit**: flag anything below; a flag is a candidate, not a verdict (adjudicate with Restraint before editing):
 - Intensifiers and -ly hedges ("very", "really", "significantly")? Flag them.
-- Any passive voice? Find the actor, make them the subject.
-- Inanimate thing doing a human verb? Name the person.
+- Can the sentence name the actual actor? Keep the passive when the actor is unknown.
+- Does a figurative subject obscure the person or system responsible? Apply [False Agency](./language-and-patterns.md#false-agency).
 - "Not X, it's Y" contrast? State Y directly.
 - Three consecutive sentences match length? Break one.
 - Sentence past 30 words carrying two ideas? Split it.
@@ -65,7 +65,7 @@ Apply the following choices when drafting as the author, using the author's supp
 
 1. Read every sentence aloud. If it sounds like a press release, Wikipedia, or chatbot, rewrite.
 2. Grep the text against the entries in [phrases.md](./phrases.md); zero unexamined matches required. Apply Restraint to legitimate contextual uses; remove formulaic uses.
-3. Check for false agency: any inanimate thing performing a human verb? Name the person.
+3. Check attribution against [False Agency](./language-and-patterns.md#false-agency).
 4. Check for em dashes, mechanical bold, and synonym cycling.
 5. Cut quotables: if a sentence sounds like a pull-quote, aphorism, or mic-drop kicker, delete it; don't rewrite it into a better line. End on the clearest concrete sentence already in the draft; add a plain takeaway or next action only if the ending needs closure.
 6. Proportionality: is the amount cut proportional to the slop actually found? Compression that strips character is over-editing, not thoroughness.

@@ -226,7 +226,7 @@ git diff --no-textconv --no-ext-diff origin/<base>...HEAD -- <version-source-pat
 git status
 ```
 
-If this task made no documentation changes, output "All documentation is up to date." and exit without committing caller-owned changes.
+If this task made no changes, exit without committing caller-owned work. Report skipped updates, pending decisions, and incomplete checks with reasons. Say "All documentation is up to date." only after a complete audit found no outstanding updates.
 
 Before committing, route any behavior-changing edits from Steps 3 through 8 through the normal code review for the exact proposed patch. Resolve blocking findings and review any subsequent behavioral changes before publishing. Rerun the Step 3 claim check on the final text. If review is unavailable, leave the affected edits pending and report the missing review.
 

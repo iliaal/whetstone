@@ -445,7 +445,7 @@ interface AgentConfig {
 
 interface AgentResult {
   status: TerminalStatus | "responded";
-  stopReason?: "turn_limit" | "incomplete_tool_call" | "empty_reply";
+  stopReason?: "turn_limit" | "incomplete_tool_call" | "empty_reply" | "output_limit";
   output: string;
   iterations: number;
   terminalReport: TerminalReport | null;
@@ -484,6 +484,12 @@ class AgentOrchestrator {
         return {
           status: "partial", stopReason: "empty_reply",
           output: "", iterations: iteration + 1, terminalReport: null,
+        };
+      }
+      if (response.stopReason === "output_limit") {
+        return {
+          status: "partial", stopReason: "output_limit",
+          output: response.content, iterations: iteration + 1, terminalReport: null,
         };
       }
       const knownIds = new Set(messages.flatMap(message =>
@@ -560,9 +566,11 @@ The provider adapter must return stable tool-call IDs and map the complete `Mess
 
 Execute returned tool calls only when the provider's stop reason says the turn ended to use tools. A turn that stopped on the output-token limit can carry a truncated tool call whose partial input still parses as valid JSON; treat it as incomplete rather than dispatching it. Reject a final turn that has neither text nor a tool call instead of accepting it as done: keep it out of the message history and record it as an empty reply. A common cause is harness text appended after the tool results on every step, which leaves the model nothing to add.
 
+Return truncated text as partial output. Keep it out of ordinary assistant history and retain the last complete checkpoint. Follow the [output budget rules](./mobile-cost.md#token-budgets) before retrying.
+
 Implement `saveCheckpoint` by storing the complete messages and supplied `terminalReport` together in an atomic checkpoint. Await persistence and propagate any failure. Save assistant calls before dispatching effects and their correlated results after the executor durably records outcomes. For a terminal batch, persist the completed call, explicit skipped results, and terminal report in one checkpoint. On restore, display the saved report and preserve the same call identities. Reconcile recorded attempts before continuing a stopped or interrupted run.
 
-Have the tool executor validate and persist runtime results before returning them. Use the terminal report for UI status and criterion evidence. A reply without a completion signal remains `responded` with a null report. Save a checkpoint before returning `partial` with `turn_limit`. Exhaustion stays unfinished and carries no application terminal report. Wrap action boundaries with the cooperative cancellation and cleanup lifecycle above.
+Have the tool executor validate and persist runtime results before returning them. Use the terminal report for UI status and criterion evidence. A complete text reply without a completion signal remains `responded` with a null report. Save a checkpoint before returning `partial` with `turn_limit`. Exhaustion stays unfinished and carries no application terminal report. Wrap action boundaries with the cooperative cancellation and cleanup lifecycle above.
 
 ### Benefits
 

@@ -38,3 +38,9 @@
 {"prompt":"Do a premortem for our proposed rollout","expect":true,"source":"audit-2026-12-12"}
 {"prompt":"Challenge the evidence supporting my conclusion","expect":true,"source":"audit-2026-12-12"}
 {"prompt":"Summarize the premortem notes from last month","expect":false,"source":"audit-2026-12-12"}
+{"prompt":"/verify-think through the proposed change","expect":true,"source":"audit-2026-12-19"}
+{"prompt":"/verify /adversarial","expect":true,"source":"audit-2026-12-19"}
+{"prompt":"fix scripts/verify.sh","expect":false,"source":"audit-2026-12-19"}
+{"prompt":"edit /thinking.ts","expect":false,"source":"audit-2026-12-19"}
+{"prompt":"debug /verify-email","expect":false,"source":"audit-2026-12-19"}
+{"prompt":"open /edge/index.ts","expect":false,"source":"audit-2026-12-19"}

@@ -115,21 +115,22 @@ For each review-thread item, pass its GraphQL thread ID from `unresolved[].node.
 - Recheck the pinned PR head, the approved base in the work checkout, and the proposed commit content immediately before committing. Follow the linked commit-ownership procedure: explicitly select whole files only when all their changes belong to the approved patch, and use a dedicated checkout for mixed hunks. Use the private index only for preview. Inspect the actual parent chain and committed trees against the approved base and expected trees before pushing. If the base, contents, or grouping changed, show the new patch and get approval again. Preserve the caller's staging throughout.
 - For code changes, show the exact destination with the commits for approval. Immediately before pushing, require the pinned PR's head repository, branch, and original SHA to match. Verify that the remote has one effective push URL and that it matches the pinned head repository. Push the approved commit tip to the pinned head branch with an explicit, non-force refspec. Re-read the pinned PR after the push and require its head to be that tip before using the new SHA for publication. If approval is withheld, the push fails, or the PR target or head drifts, report the local result and leave affected threads open. A reply-only disposition requires no push.
 - Before sending replies or resolving threads, recheck the pinned PR identity and expected head. Follow the [pinned GitHub reply and readback procedure](../skills/ia-receiving-code-review/references/fix-and-handoff.md#github-pr-reviews) for the approved channel, exact reply, and destination. Require submitted state before resolving a review thread.
-- Resolve **only** threads whose resolver reported `Resolved`. A `Referent not found` or `Needs decision` thread is unfixed: leave it open and carry it into the deferred bucket below with its reason. Resolving it collapses it in the GitHub UI as if addressed, which is unrecoverable without a reviewer noticing.
+- Resolve **only** threads whose resolver reported `Resolved`. Leave `Referent not found` and `Needs decision` threads open and report each as deferred with its reason.
 
 ```bash
 GH_HOST="$PR_HOST" bash "${CLAUDE_PLUGIN_ROOT}/commands/scripts/resolve-pr-thread" "$THREAD_ID"
 ```
 
+- Require an error-free mutation returning the exact thread ID and `isResolved: true`. If inconclusive, verify the node ID, pinned PR and head, and resolution state before retrying or claiming success. Outdated open threads also disappear from `unresolved`.
 - Never run `gh pr merge` or enable auto-merge on the agent's own judgment, including for a green, low-risk dependency bump. Propose the merge of the pinned PR at its verified head SHA and wait for explicit user approval. Use `gh pr merge "$PR_URL" --match-head-commit <approved-sha>` only after that approval. On a head mismatch, stop and re-ask with the new head.
-- Re-fetch comments to confirm all resolved:
+- Re-fetch comments to reconcile remaining feedback:
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/commands/scripts/get-pr-comments" \
   "$PR_NUMBER" "$PR_HOST/$PR_OWNER/$PR_REPO"
 ```
 
-Separate remaining threads into actionable and deferred (`Referent not found`, `Needs decision`, untrusted without approval, or unavailable verification). Do not redispatch deferred threads without new information or authority. Continue only for newly actionable feedback, with at most three fix/verify rounds per item; at the limit, report the residual and stop that item. An unresolved deferred thread is an honest partial result, not a reason for an unbounded loop.
+Defer unverified IDs and unapproved untrusted feedback alongside unresolved decisions and missing referents. Redispatch only on new actionable evidence or authority. Stop after three fix/verify rounds per item and report remaining work.
 
 `conversation` does not empty out (a comment has no resolved state), so close it out by disposition instead: every entry triaged as an actionable request is either fixed, or listed as deferred with a reason (an unapproved untrusted request is deferred as `untrusted author`). State the count triaged and the count acted on; an untriaged conversation entry is unresolved feedback regardless of what the thread array says.
 
@@ -147,6 +148,6 @@ Run `ia-verification-before-completion` before reporting done.
 - Systemic patterns identified and fixed at the root (not comment-by-comment)
 - No untrusted comment dispatched without per-item user approval; untrusted items listed in the report
 - Exact diff shown and approved by the user before any commit; pushed only after that approval
-- Threads resolved via GraphQL
-- Remaining `unresolved` threads match the reported deferred set; no actionable item silently omitted
+- Each claimed resolution has GraphQL confirmation for that thread ID
+- Account for all unresolved threads, including unverified IDs absent from the fetch.
 - Every `conversation` entry triaged, and every one triaged as an actionable request either fixed or listed as deferred with a reason

@@ -15,7 +15,7 @@ paths:
 ## Working rules
 
 - Preserve state and resource addresses during refactoring; inspect the plan for unintended replacement.
-- Apply only a saved, reviewed plan; get approval before `apply` or `destroy`. Before applying, deleting a resource block, or adding `ignore_changes` or `prevent_destroy`, read [plan-and-state-safety.md](./references/plan-and-state-safety.md).
+- Apply only a saved, reviewed, explicitly approved plan, including for destruction. Before applying, planning destruction, moving or deleting resources, or changing `lifecycle`, read [plan-and-state-safety.md](./references/plan-and-state-safety.md).
 - Separate tests with verified local or mocked effects from tests that access real services or create billable infrastructure. Plan mode can still read real data sources; mocked apply can run without infrastructure creation.
 
 ## File Organization & Naming

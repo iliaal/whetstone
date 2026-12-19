@@ -35,7 +35,7 @@ Clearing or evicting a pool entry releases the pool's reference; the allocation 
 
 ## Zero-copy buffer slicing
 
-`bytes::Bytes` for zero-copy slicing of shared immutable buffers: network parsers, frame decoders, protocol handlers. `BytesMut` for building buffers that `split_to` / `split_off` into `Bytes` without reallocation. Prefer `Bytes` over `Arc<Vec<u8>>` when slicing is the dominant access pattern.
+Prefer `bytes::Bytes` over `Arc<Vec<u8>>` for frequent zero-copy slices. Build frames in `BytesMut`. Both `split_to(n)` and `split_off(n)` return `BytesMut`. After checking `n <= buf.len()`, use `buf.split_to(n).freeze()` to hand off the prefix as immutable `Bytes` without copying the payload. The suffix stays in `buf`.
 
 ## Vectored writes
 

@@ -33,12 +33,13 @@ Rules mirror the layered architecture from `ia-nodejs-backend`:
 #[derive(Clone)]
 pub struct AppState {
     pub db: sqlx::PgPool,
+    pub users: Arc<UserService>,
     pub http: reqwest::Client,
     pub config: Arc<Config>,
 }
 ```
 
-`Clone` is cheap because the expensive members are `Arc` inside. Inject with `State<AppState>` extractor; don't use globals or `OnceCell`.
+Construct the application's `UserService` once with a clone of the shared pool. Its `find` and `create` methods take `&self`. Inject `State<AppState>` in handlers so each clone shares the service, pool, HTTP client, and configuration. Keep this state out of globals and `OnceCell`.
 
 ## Error Type
 
@@ -192,13 +193,14 @@ tokio::select! {
     res = &mut server => res?,
     _ = signalled_rx => match tokio::time::timeout(DRAIN_BUDGET, &mut server).await {
         Ok(res) => res?,
-        Err(_) => tracing::warn!("drain budget exceeded; dropping in-flight requests"),
+        Err(_) => tracing::warn!("HTTP drain deadline expired"),
     },
 }
 ```
 
-- Drain in-flight requests up to a budget (30s typical), then hard-exit. The budget starts when the signal fires, not at startup; on timeout, returning from `main` shuts down the runtime, which cancels the remaining connection tasks.
-- Close DB pools and flush telemetry *after* the server returns, before `main` exits.
+- The 30-second budget starts at the shutdown signal and limits only the wait for HTTP draining. Connection tasks can still run after the timeout.
+- Reserve time within the process shutdown deadline to cancel remaining work, close database pools, and flush telemetry. Bound each step by the remaining time and report incomplete cleanup.
+- Returning from `main` can block on running `spawn_blocking` jobs. With an explicitly owned runtime, use `Runtime::shutdown_timeout` outside the async context to bound the wait. Blocking jobs can continue afterward. For a hard process deadline, configure a supervisor to enforce it and test with a stalled worker.
 
 ## Testing
 

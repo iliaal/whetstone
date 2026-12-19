@@ -32,3 +32,11 @@
 {"prompt": "Refactor the middleware to remove duplication.", "expect": true, "source": "audit-2026-10-25"}
 {"prompt": "Simplify this, keep the behavior identical:\n\nfunction isActive($u) {\n    if ($u->status === 'active') {\n        return true;\n    } else {\n        return false;\n    }\n}", "expect": true, "source": "multiline-matcher-2026-10-31"}
 {"prompt": "Audit the decoder for memory-safety bugs.\n\nCheck the cleanup path after a bailout.\nCite file:line for each finding and include the vulnerable code.", "expect": false, "source": "multiline-matcher-2026-10-31"}
+{"prompt":"Remove AI slop from this code","expect":true,"source":"audit-2026-12-19"}
+{"prompt":"Improve readability of this parser","expect":true,"source":"audit-2026-12-19"}
+{"prompt":"Declutter src/invoice.php","expect":true,"source":"audit-2026-12-19"}
+{"prompt":"Improve code readability","expect":true,"source":"audit-2026-12-19"}
+{"prompt":"Remove AI slop from this blog draft","expect":false,"source":"audit-2026-12-19"}
+{"prompt":"Improve readability of this essay","expect":false,"source":"audit-2026-12-19"}
+{"prompt":"Declutter my inbox","expect":false,"source":"audit-2026-12-19"}
+{"prompt":"Reduce complexity in the onboarding guide","expect":false,"source":"audit-2026-12-19"}

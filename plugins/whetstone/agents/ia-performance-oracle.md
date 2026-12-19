@@ -107,7 +107,7 @@ Default thresholds (calibrate per project):
 - Memory usage must be bounded and predictable
 - Background jobs should process items in batches when dealing with collections
 
-When the project uses k6, check required business outcomes and payload structure alongside HTTP status and latency. Gate business-check results and any custom application-error metrics with thresholds justified by the project's contract and SLO. [Failed k6 checks alone do not produce a failed exit status](https://grafana.com/docs/k6/latest/using-k6/checks/). In the test environment, deliberately return an HTTP 200 response with a missing required field or failed business operation. Verify that the CI invocation exits nonzero for that response and passes after restoring the valid response. Keep the failing business metric visible in the report.
+When the project uses k6, check required business outcomes and payload structure alongside HTTP status and latency. Gate business-check results and any custom application-error metrics with thresholds justified by the project's contract and SLO. [Failed k6 checks alone do not produce a failed exit status](https://grafana.com/docs/k6/latest/using-k6/checks/). In the test environment, return enough HTTP 200 responses with missing required fields or failed business operations to breach the configured threshold. Verify that the business metric causes a nonzero CI exit. Restore valid responses and verify a passing run. Keep the failing business metric visible in the report.
 
 ## Detection Patterns
 

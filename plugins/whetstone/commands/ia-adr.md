@@ -14,7 +14,7 @@ Create, list, or update ADRs in the repository's ADR directory (auto-detected; d
 
 - **Empty** (no argument): scan the detected ADR directory and present existing ADRs as a numbered list with status, title, and date. Then ask: "Create a new ADR? Provide a title."
 - **`list`**: same as empty: scan and list existing ADRs. Do not create anything.
-- **A short title** (≤8 words): create a new ADR with that title. Ask the user to pick a format (Y-statement, Lightweight, Full MADR, RFC, Deprecation) using the **AskUserQuestion tool** before generating.
+- **A short title** (≤8 words): create a new ADR with that title after format selection in Step 2.
 - **A longer topic or question** (>8 words): treat as context for a Full MADR or RFC. Extract the decision subject from the input, confirm the extracted title with the user, then proceed.
 - **`deprecate <NNNN>`**: create a Deprecation ADR for the referenced ADR number. Read the original ADR first to capture its context.
 
@@ -31,7 +31,7 @@ Create, list, or update ADRs in the repository's ADR directory (auto-detected; d
 
 ### 2. Choose format
 
-Ask which format fits the decision, using the **AskUserQuestion tool**:
+For a new ADR, use `AskUserQuestion` to offer Y-statement, Lightweight, Full MADR, and More formats. For More formats, offer RFC and Deprecation. Skip the menu when the caller specified the format, including `deprecate <NNNN>`. Return after listing existing ADRs unless the caller requests creation.
 
 | Format | When to use | Size |
 |--------|------------|------|
@@ -43,7 +43,7 @@ Ask which format fits the decision, using the **AskUserQuestion tool**:
 
 ### 3. Gather context
 
-Ask about, using the **AskUserQuestion tool**:
+Ask in chat for any missing context.
 - What decision was made (or needs to be made)
 - What alternatives were considered
 - What constraints drove the choice

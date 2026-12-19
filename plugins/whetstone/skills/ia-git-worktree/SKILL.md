@@ -17,9 +17,9 @@ description: >-
 - Verify dependencies resolve first-party code from the intended worktree.
 - Keep merge, push, and cleanup within user authorization; report the exact exercised checkout and resulting commit.
 
-## Always use the manager script
+## Create managed branches
 
-Never call `git worktree add` directly; always use the `worktree-manager.sh` script.
+Create managed branches with `worktree-manager.sh`. For disposable detached checkouts, follow `ia-verification-before-completion` through cleanup.
 
 The manager handles setup:
 1. Copies `.env`, `.env.local`, `.env.test`, etc. from the main checkout, only when the base is the default branch or a local branch that already contains the fetched commit (a branch that exists only on `origin` gets none); it never overwrites or follows an existing file or symlink in the new tree

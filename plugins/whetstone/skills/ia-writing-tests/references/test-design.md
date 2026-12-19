@@ -107,7 +107,7 @@ When the wrapper itself is the subject, run its real serialization and assert on
 
 ### Tests expose bugs, not the reverse
 
-If a test uncovers broken or buggy behavior, fix the source code; never adjust the test to match incorrect behavior. A test that passes against a bug is worse than no test at all.
+If a test exposes a defect, preserve the assertion against the intended behavior. Fix production code only when authorized. For tests-only work, report the reproducer and failing assertion without changing the implementation.
 
 ### Test edge cases
 

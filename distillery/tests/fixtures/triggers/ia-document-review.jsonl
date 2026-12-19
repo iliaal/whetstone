@@ -19,3 +19,9 @@
 {"prompt":"Review the specification for gaps before implementation.","expect":true,"source":"audit-2026-10-11-misfires"}
 {"prompt":"Audit these design documents for completeness.","expect":true,"source":"audit-2026-10-11-misfires"}
 {"prompt": "Review the branch.\n\nChange: the plan rows now skip the gate.", "expect": false, "source": "multiline-matcher-2026-10-31"}
+{"prompt":"Review the proposed plans","expect":true,"source":"audit-2026-12-19"}
+{"prompt":"Check these ADRs for clarity","expect":true,"source":"audit-2026-12-19"}
+{"prompt":"Review the documentation","expect":true,"source":"audit-2026-12-19"}
+{"prompt":"review planner.py","expect":false,"source":"audit-2026-12-19"}
+{"prompt":"review planet parser","expect":false,"source":"audit-2026-12-19"}
+{"prompt":"Check planner.py for completeness","expect":false,"source":"audit-2026-12-19"}

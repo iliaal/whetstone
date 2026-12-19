@@ -74,7 +74,9 @@ A creation with `--no-env` or an untrusted base runs the last command with check
 
 A narrow `remote.origin.fetch` refspec can leave remote-tracking refs frozen even after an explicit branch fetch succeeds. `FETCH_HEAD` is also shared between linked checkouts, so another fetch can overwrite it. The manager uses its own private destination, pins that SHA, removes its ref, and verifies the created checkout against the SHA. It does not assume `origin/<base>` was updated. For separate claims about remote-tracking history, check `git config --get-all remote.origin.fetch` and fetch an explicit destination refspec first.
 
-Known gap: the script does not distinguish "stale-base contamination" (another session advanced local `<base>` past the remote base with unrelated commits) from "forgot-to-branch" (the user's own unpushed commits on local `<base>` that were meant for a feature branch); it always prefers the fetched remote commit when the fetch succeeds. To carry unpushed local commits on `<base>` forward into the new branch instead, branch manually: `git worktree add <path> -b <branch> <base>`.
+### Start from unpushed local commits
+
+If the task requires local commits, inspect the intended branch for unrelated work. Pin the full local SHA with `git rev-parse --verify "refs/heads/$base^{commit}"`. Stop if resolution fails. With the session ID set, pass that SHA as the manager's base using `create --no-env <new-branch> <full-sha>`. Before editing, verify the new tree belongs to this session and its `git rev-parse HEAD` equals the pinned SHA. Stop on any mismatch.
 
 ---
 

@@ -19,8 +19,8 @@ Build with `-Wall -Wextra -Wpedantic -Wshadow -Wconversion` and treat warnings a
 
 - Lock through an RAII guard, never a bare `lock()`/`unlock()` pair; an early return or a throw between them leaves the mutex held. `std::lock_guard` for a plain scope, `std::unique_lock` when the lock must be deferred, moved, or handed to a condition variable, `std::shared_lock` for reader access.
 - **Name the guard.** `std::lock_guard<std::mutex>{m};` is a temporary that locks and unlocks before the next statement runs, leaving everything after it unguarded, and it compiles silently under `-Wall -Wextra -Wshadow`. `std::lock_guard<std::mutex>(m);` is worse-looking but harmless: it parses as a declaration of a variable named `m` and fails to compile. Only `std::lock_guard<std::mutex> guard{m};` locks for the scope.
-- Take multiple mutexes with one `std::scoped_lock(a, b)` (C++17), which applies a deadlock-avoidance algorithm. Two sequential guards impose a lock order that a second call site can invert.
-- Always pass a predicate: `cv.wait(lock, [&]{ return ready; })`. A bare `wait` returns on spurious wakeup and on a notify that raced ahead of the waiter.
+- Take multiple mutexes with `std::scoped_lock guard{a, b};` (C++17) for deadlock avoidance. Two sequential guards impose a lock order that a second call site can invert.
+- Protect the condition with the same mutex and use `cv.wait(lock, [&]{ return ready; })`. A bare wait can wake spuriously or block indefinitely after missing an earlier notification.
 - Never call unknown code (a user callback, a virtual, an observer notification) while holding a lock. The callee may take another lock, re-enter, or block, and none of that is visible at the call site.
 - A `mutex` member makes a class non-copyable and non-movable; decide whether the type is meant to be either before adding one.
 

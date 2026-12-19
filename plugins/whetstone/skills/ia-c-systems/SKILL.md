@@ -37,7 +37,7 @@ Do not skip this gate. Established C codebases sanction idioms these rules would
 |---|---|
 | Tab indentation | php-src and its extensions, Linux kernel |
 | `goto cleanup` / `goto err` | Kernel, OpenSSL, curl, php-src: the dominant multi-resource release idiom |
-| Macros containing `return` | `RETURN_*`/`RETVAL_*` in PHP extensions, `Py_RETURN_*` in CPython |
+| Macros containing `return` | `RETURN_*` in PHP extensions, `Py_RETURN_*` in CPython |
 | Project status types | `zend_result`, `CURLcode`, `int` plus `errno`: do not invent a parallel enum beside one |
 
 Never widen a scoped task into a repo-wide restyle because adjacent untouched C predates a rule here.

@@ -40,7 +40,7 @@ Treat each target independently:
 - The metadata source is the nearest enclosing manifest (the one in its own directory; otherwise walk up to the repo root).
 - A nested `README.md` links to the effective context file for its intended harness in the **same directory**, not the root one. For Codex, link `AGENTS.override.md` when it takes precedence over the sibling `AGENTS.md`.
 - When CLAUDE.md symlinks are in use (optional; see [Claude Code compatibility](./init-agents.md#claude-code-compatibility)), each `AGENTS.md` gets its sibling `CLAUDE.md` symlink in the **same** directory (`ln -s AGENTS.md CLAUDE.md`, run from that directory). Match the repo's existing convention; keep existing symlinks unless the user asks to remove them. Under the default setting, a root `CLAUDE.md` symlink means every package `AGENTS.md` needs its own sibling symlink or import, or it does not load.
-- `CONTRIBUTING.md` is checked per directory; apply the merge advisory from the Update CONTRIBUTING section of SKILL.md.
+- Check `CONTRIBUTING.md` per directory and apply the [Update CONTRIBUTING merge advisory](./documentation-workflows.md#update-contributing).
 
 Process deepest-first or root-first consistently, and report results grouped by path.
 
