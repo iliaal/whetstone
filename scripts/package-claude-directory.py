@@ -133,6 +133,10 @@ def apply_patches(stage: Path, patches: list[Path]) -> None:
 
 def validate(stage: Path, manifest: dict, removed_names: set[str]) -> list[str]:
     problems = []
+    removed_patterns = [
+        (name, re.compile(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])"))
+        for name in removed_names
+    ]
     files = sorted(p for p in stage.rglob("*") if p.is_file())
     for path in files:
         relative = path.relative_to(stage).as_posix()
@@ -159,8 +163,8 @@ def validate(stage: Path, manifest: dict, removed_names: set[str]) -> list[str]:
             for needle in manifest["forbidden_text"]:
                 if needle in line:
                     problems.append(f"{relative}:{lineno}: mentions {needle}")
-            for name in removed_names:
-                if re.search(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])", line):
+            for name, pattern in removed_patterns:
+                if name in line and pattern.search(line):
                     problems.append(f"{relative}:{lineno}: mentions omitted file {name}")
         if path.suffix == ".md":
             for target in LINK.findall(text):
