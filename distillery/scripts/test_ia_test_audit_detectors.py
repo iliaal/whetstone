@@ -412,7 +412,7 @@ class DetectorCliTests(unittest.TestCase):
             ["test.rs:2 top_level", "test.rs:6 indented", "test.rs:11 doc_between", "test.rs:13 same_line"],
         )
 
-    def test_rust_doc_comments_are_walked_past_without_matching_should_panic(self):
+    def test_rust_scans_past_comments_with_three_or_more_slashes(self):
         self.write(
             "doc_comments.rs",
             "/// Avoid #[should_panic] here.\n"
@@ -463,6 +463,13 @@ class DetectorCliTests(unittest.TestCase):
             "    //// c\n"
             "    #[test]\n"
             "    fn real_above_four_slash() { run(); }\n"
+            "    ///// Avoid #[should_panic] here.\n"
+            "    #[test]\n"
+            "    fn five_slash_literal() { run(); }\n"
+            "    #[should_panic]\n"
+            "    ///// c\n"
+            "    #[test]\n"
+            "    fn real_above_five_slash() { run(); }\n"
             "}\n",
         )
         result = self.run_detector("weak_negatives.py", "doc_comments.rs")
@@ -473,6 +480,8 @@ class DetectorCliTests(unittest.TestCase):
                 "doc_comments.rs:6 col0_real_above_doc",
                 "doc_comments.rs:14 indented_real_above_literal_doc",
                 "doc_comments.rs:18 indented_real_above_expected_doc",
+                "doc_comments.rs:47 real_above_four_slash",
+                "doc_comments.rs:54 real_above_five_slash",
             ],
         )
 
@@ -486,16 +495,16 @@ class DetectorCliTests(unittest.TestCase):
 
         def leading(text, offset):
             # Attribute lines above the test as str.splitlines() splits the text
-            # before it, skipping outer `///` doc lines (`///` not followed
-            # by `/`) and an unterminated indentation-only part of the test's
-            # own line. `//`, `//!` and `////` lines stop the walk.
+            # before it, skipping lines with three or more leading slashes and
+            # an unterminated indentation-only part of the test's own line.
+            # `//` and `//!` lines stop the walk.
             prior = text[:offset].splitlines(keepends=True)
             if prior and prior[-1] == prior[-1].splitlines()[0] and not prior[-1].strip():
                 prior.pop()
             out = []
             for line in reversed(prior):
                 stripped = line.strip()
-                if stripped.startswith("///") and not stripped.startswith("////"):
+                if stripped.startswith("///"):
                     continue
                 if not stripped.startswith("#["):
                     break
