@@ -85,8 +85,14 @@ def test_aggregate_reports_keep_history_after_decoder_limits(tmp_path, monkeypat
             pytest.skip("integer conversion limit disabled or unavailable")
         value = b"9" * (limit + 1)
     else:
-        depth = sys.getrecursionlimit() + 1
+        depth = 10_000
         value = b"[" * depth + b"0" + b"]" * depth
+        try:
+            json.loads(value)
+        except RecursionError:
+            pass
+        else:
+            pytest.skip("JSON decoder accepts 10,000 nested arrays")
 
     folder = tmp_path / "eval" / "skill-a"
     folder.mkdir(parents=True)
