@@ -2561,12 +2561,11 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
         if not project_dir.is_dir():
             continue
 
-        for f in project_dir.glob("*.jsonl"):
-            session_files.append(f)
-
+        # Directory iteration is filesystem-dependent. Use path order within
+        # each project so the same transcripts produce identical snapshots.
+        session_files.extend(sorted(project_dir.glob("*.jsonl"), key=str))
         # Subagent traces — inside <session-id>/subagents/
-        for f in project_dir.glob("*/subagents/*.jsonl"):
-            subagent_files.append(f)
+        subagent_files.extend(sorted(project_dir.glob("*/subagents/*.jsonl"), key=str))
 
     all_files = chain(((path, False) for path in session_files),
                       ((path, True) for path in subagent_files))
