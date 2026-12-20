@@ -2762,7 +2762,7 @@ def _iter_aggregate_report_rows(sessions_file):
                 continue
             try:
                 row = json.loads(line.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError):
+            except (ValueError, RecursionError):
                 continue
             if not isinstance(row, dict):
                 continue

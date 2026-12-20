@@ -1,6 +1,7 @@
 """Historical rows that cannot contribute to aggregate reports are ignored."""
 
 import json
+import sys
 
 import pytest
 
@@ -73,6 +74,39 @@ def test_aggregate_reports_keep_valid_history_next_to_bad_rows(
     total = 3 if include_stale else 2
     count = expected["total_examples"] if kind == "misfires" else expected["outcomes"][0]["injected"]
     assert count == total
+
+
+@pytest.mark.parametrize("failure", ["int-limit", "recursion-limit"])
+@pytest.mark.parametrize("kind", ["misfires", "outcomes"])
+def test_aggregate_reports_keep_history_after_decoder_limits(tmp_path, monkeypatch, failure, kind):
+    if failure == "int-limit":
+        limit = getattr(sys, "get_int_max_str_digits", lambda: 0)()
+        if not limit:
+            pytest.skip("integer conversion limit disabled or unavailable")
+        value = b"9" * (limit + 1)
+    else:
+        depth = sys.getrecursionlimit() + 1
+        value = b"[" * depth + b"0" + b"]" * depth
+
+    folder = tmp_path / "eval" / "skill-a"
+    folder.mkdir(parents=True)
+    (tmp_path / "skills").mkdir()
+    monkeypatch.setattr(distiller, "EVAL_DATA_DIR", folder.parent)
+    monkeypatch.setattr(distiller, "PLUGIN_DIR", tmp_path)
+    monkeypatch.setattr(distiller, "_load_skill_manifest", lambda: {})
+    (folder / "sessions.jsonl").write_bytes(
+        b'{"project":"widgets","signal":"positive"}\n'
+        b'{"project":"widgets","signal":"positive","unused":' + value + b"}\n"
+        b'{"project":"widgets","signal":"negative"}\n'
+    )
+
+    if kind == "misfires":
+        report = distiller.analyze_misfires(min_examples=2)
+        assert report["total_examples"] == report["misfires"][0]["injected"] == 2
+    else:
+        report = distiller.analyze_outcomes(min_examples=2)
+        outcome, = report["outcomes"]
+        assert (outcome["injected"], outcome["negative"]) == (2, 1)
 
 
 @pytest.mark.parametrize("include_stale", [False, True])
