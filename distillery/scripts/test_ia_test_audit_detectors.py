@@ -443,6 +443,79 @@ class DetectorCliTests(unittest.TestCase):
             ["test.rs:2 top_level", "test.rs:6 indented", "test.rs:11 doc_between", "test.rs:13 same_line"],
         )
 
+    def test_rust_scans_past_comments_with_three_or_more_slashes(self):
+        self.write(
+            "doc_comments.rs",
+            "/// Avoid #[should_panic] here.\n"
+            "#[test]\n"
+            "fn col0_doc_only() { run(); }\n"
+            "#[should_panic]\n"
+            "/// doc\n"
+            "#[test]\n"
+            "fn col0_real_above_doc() { run(); }\n"
+            "mod tests {\n"
+            "    /// Avoid #[should_panic] here.\n"
+            "    #[test]\n"
+            "    fn indented_doc_only() { run(); }\n"
+            "    #[should_panic]\n"
+            "    /// Avoid #[should_panic] here.\n"
+            "    #[test]\n"
+            "    fn indented_real_above_literal_doc() { run(); }\n"
+            "    #[should_panic]\n"
+            '    /// expected = "boom"\n'
+            "    #[test]\n"
+            "    fn indented_real_above_expected_doc() { run(); }\n"
+            '    #[should_panic(expected = "boom")]\n'
+            "    /// doc\n"
+            "    #[test]\n"
+            "    fn expected_attr_above_doc() { run(); }\n"
+            '    #[should_panic(expected = "boom")]\n'
+            "    /// Avoid #[should_panic] here.\n"
+            "    #[test]\n"
+            "    fn expected_attr_above_literal_doc() { run(); }\n"
+            "    // Avoid #[should_panic] here.\n"
+            "    #[test]\n"
+            "    fn plain_comment_literal() { run(); }\n"
+            "    #[should_panic]\n"
+            "    // c\n"
+            "    #[test]\n"
+            "    fn real_above_plain_comment() { run(); }\n"
+            "    //! Avoid #[should_panic] here.\n"
+            "    #[test]\n"
+            "    fn inner_doc_literal() { run(); }\n"
+            "    #[should_panic]\n"
+            "    //! inner\n"
+            "    #[test]\n"
+            "    fn real_above_inner_doc() { run(); }\n"
+            "    //// Avoid #[should_panic] here.\n"
+            "    #[test]\n"
+            "    fn four_slash_literal() { run(); }\n"
+            "    #[should_panic]\n"
+            "    //// c\n"
+            "    #[test]\n"
+            "    fn real_above_four_slash() { run(); }\n"
+            "    ///// Avoid #[should_panic] here.\n"
+            "    #[test]\n"
+            "    fn five_slash_literal() { run(); }\n"
+            "    #[should_panic]\n"
+            "    ///// c\n"
+            "    #[test]\n"
+            "    fn real_above_five_slash() { run(); }\n"
+            "}\n",
+        )
+        result = self.run_detector("weak_negatives.py", "doc_comments.rs")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            [line.split("  [")[0] + " " + line.split("]  ")[1].split(" ")[0] for line in result.stdout.splitlines()],
+            [
+                "doc_comments.rs:6 col0_real_above_doc",
+                "doc_comments.rs:14 indented_real_above_literal_doc",
+                "doc_comments.rs:18 indented_real_above_expected_doc",
+                "doc_comments.rs:47 real_above_four_slash",
+                "doc_comments.rs:54 real_above_five_slash",
+            ],
+        )
+
     def test_weak_negative_line_numbers_and_rust_attributes_match_a_rescan_per_test(self):
         import importlib.util
         import random
@@ -452,14 +525,19 @@ class DetectorCliTests(unittest.TestCase):
         spec.loader.exec_module(detector)
 
         def leading(text, offset):
-            # Lines above the test as str.splitlines() splits the text before it,
-            # minus an unterminated indentation-only part of the test's own line.
+            # Attribute lines above the test as str.splitlines() splits the text
+            # before it, skipping lines with three or more leading slashes and
+            # an unterminated indentation-only part of the test's own line.
+            # `//` and `//!` lines stop the walk.
             prior = text[:offset].splitlines(keepends=True)
             if prior and prior[-1] == prior[-1].splitlines()[0] and not prior[-1].strip():
                 prior.pop()
             out = []
             for line in reversed(prior):
-                if not line.strip().startswith(("#[", "///")):
+                stripped = line.strip()
+                if stripped.startswith("///"):
+                    continue
+                if not stripped.startswith("#["):
                     break
                 out.append(line)
             return out
@@ -485,7 +563,26 @@ class DetectorCliTests(unittest.TestCase):
 
         rng = random.Random(11)
         breaks = ("\n", "\n", "\n", "\r\n", "\r", "\x0c", "\u2028", "")
-        rs_parts = ("#[test]", "#[should_panic]", "#[ignore]", "/// d", "fn x", "let a = 1;", "  ", "\t", "")
+        rs_parts = (
+            "#[test]",
+            "#[should_panic]",
+            '#[should_panic(expected = "boom")]',
+            "#[ignore]",
+            "/// d",
+            "/// Avoid #[should_panic] here.",
+            '/// expected = "boom"',
+            "// c",
+            "// Avoid #[should_panic] here.",
+            "//! inner",
+            "//! Avoid #[should_panic] here.",
+            "//// c",
+            "//// Avoid #[should_panic] here.",
+            "fn x",
+            "let a = 1;",
+            "  ",
+            "\t",
+            "",
+        )
         js_parts = ('test("a", () => {});', 'it("b", () => {', "});", "x = 1;", "  ", "")
         php_parts = ("function testA() {", "/** @test */ function b() {", "}", "#[Test]", "it('c', fn() =>", "  ", "")
         for _ in range(400):
