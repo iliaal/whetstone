@@ -2754,6 +2754,34 @@ def _check_skill_relevance(task_input, skill_keywords, threshold=2, *, tokenize=
     return len(overlap) >= threshold, len(overlap)
 
 
+def _iter_aggregate_report_rows(sessions_file):
+    """Stream only history rows that both aggregate reports can consume."""
+    with sessions_file.open("rb") as history:
+        for line in history:
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                continue
+            if not isinstance(row, dict):
+                continue
+            if row.get("signal", "ambiguous") not in ("positive", "negative", "ambiguous"):
+                continue
+            if not isinstance(row.get("task_input", ""), str) or not isinstance(row.get("project", "_unknown"), str):
+                continue
+            if any(row.get(field) is not None and not isinstance(row[field], str)
+                   for field in ("skill_version", "model_id")):
+                continue
+            injected = row.get("injected_skills", [])
+            if not isinstance(injected, list) or any(
+                not isinstance(item, dict) or not isinstance(item.get("skill"), str)
+                for item in injected
+            ):
+                continue
+            yield row
+
+
 def _iter_misfire_rows():
     """Yield harvested rows with their owner skill without buffering prior rows."""
     for skill_dir in sorted(EVAL_DATA_DIR.iterdir()):
@@ -2762,11 +2790,8 @@ def _iter_misfire_rows():
         sessions_file = skill_dir / "sessions.jsonl"
         if not sessions_file.exists():
             continue
-        with open(sessions_file) as f:
-            for line in f:
-                line = line.strip()
-                if line:
-                    yield skill_dir.name, json.loads(line)
+        for row in _iter_aggregate_report_rows(sessions_file):
+            yield skill_dir.name, row
 
 
 def analyze_misfires(min_examples=30, include_stale=False):
@@ -2911,24 +2936,19 @@ def analyze_outcomes(min_examples=5, include_stale=False):
             continue
         skill_name = skill_dir.name
         rules = None if include_stale else _staleness_rules(skill_name, manifest)
-        with open(sessions_file) as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                ex = json.loads(line)
-                if not include_stale:
-                    content_stale, _, model_stale = _example_staleness(ex, rules)
-                    if content_stale or model_stale:
-                        stale_count += 1
-                        continue
-                signal = ex.get("signal", "ambiguous")
-                project = ex.get("project", "_unknown")
-                if not include_stale and project in _PRE_RENAME_PROJECT_PATHS:
+        for ex in _iter_aggregate_report_rows(sessions_file):
+            if not include_stale:
+                content_stale, _, model_stale = _example_staleness(ex, rules)
+                if content_stale or model_stale:
                     stale_count += 1
                     continue
-                skill_project[skill_name][project][signal] += 1
-                skill_global[skill_name][signal] += 1
+            signal = ex.get("signal", "ambiguous")
+            project = ex.get("project", "_unknown")
+            if not include_stale and project in _PRE_RENAME_PROJECT_PATHS:
+                stale_count += 1
+                continue
+            skill_project[skill_name][project][signal] += 1
+            skill_global[skill_name][signal] += 1
 
     if stale_count:
         print(f"  Filtered {stale_count} stale examples (use --include-stale to include)", file=sys.stderr)
