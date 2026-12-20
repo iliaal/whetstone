@@ -2,6 +2,7 @@
 """Regression tests for comparison CLI discovery and filtering (stdlib only)."""
 
 import json
+import os
 import runpy
 from pathlib import Path
 import shutil
@@ -219,6 +220,19 @@ class BlockScalarTests(unittest.TestCase):
                         ), {"description": expected, "name": "sibling"})
 
 
+class ReportWriteTests(unittest.TestCase):
+    def test_failed_replacement_leaves_previous_report_and_cleans_temp(self):
+        write_report = runpy.run_path(str(SCRIPT))["write_report"]
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "report.md"
+            path.write_bytes(b"old report")
+            with patch.object(Path, "replace", side_effect=OSError("fixture replacement failure")):
+                with self.assertRaisesRegex(OSError, "fixture replacement failure"):
+                    write_report(path, "new report")
+            self.assertEqual(path.read_bytes(), b"old report")
+            self.assertEqual(list(path.parent.iterdir()), [path])
+
+
 class RepositoryDiscoveryTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -357,6 +371,36 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("No cached external catalog.", result.stderr)
                 self.assertFalse((self.checkout / ".compare-cache").exists())
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and sys.getfilesystemencoding() == "utf-8",
+                         "requires Linux UTF-8 filename decoding")
+    def test_report_only_renders_non_utf8_filename_from_scan(self):
+        repo = self.root / "external"
+        name = os.fsdecode(b"legacy-\xff")
+        self.write(repo, f"agents/{name}.md")
+        self.write(repo, "agents/résumé.md")
+        scan = subprocess.run(
+            [sys.executable, str(self.script), str(repo), "--catalog"],
+            cwd=self.root, capture_output=True, timeout=10,
+        )
+        self.assertEqual(scan.returncode, 0, scan.stderr)
+        cache = self.checkout / ".compare-cache/external.json"
+        original_cache = cache.read_bytes()
+        self.assertIn(name, [row["name"] for row in json.loads(original_cache)["components"]])
+
+        output = self.root / "report.md"
+        output.write_bytes(b"old report")
+        output.chmod(0o640)
+        self.run_cli("--report-only", "--output", output)
+        cached_report = output.read_text(encoding="utf-8")
+        self.assertIn(r"| agent | legacy-\udcff |", cached_report)
+        self.assertIn("| agent | résumé |", cached_report)
+        self.assertEqual(cache.read_bytes(), original_cache)
+        self.assertEqual(output.stat().st_mode & 0o777, 0o640)
+
+        self.run_cli(repo, "--output", output)
+        fresh_report = output.read_text(encoding="utf-8")
+        self.assertEqual(fresh_report.splitlines()[3:], cached_report.splitlines()[3:])
 
     def run_cli(self, *args):
         result = subprocess.run(
