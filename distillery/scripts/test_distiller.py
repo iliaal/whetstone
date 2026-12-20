@@ -832,6 +832,40 @@ class TestRecordCheckBudget:
         assert stratum["assistant_turns"]["mean"] == 6.0
         assert distiller.check_budget("foo")["status"] == "ok"
 
+    @pytest.mark.parametrize("mode", ["--record", "--check"])
+    @pytest.mark.parametrize(("field", "value"), [
+        pytest.param(None, None, id="null-row"),
+        pytest.param(None, ["Read"], id="array-row"),
+        pytest.param(None, "Read", id="string-row"),
+        pytest.param("agent_type", ["Read"], id="array-agent"),
+        pytest.param("agent_type", 4, id="numeric-agent"),
+        pytest.param("skill_version", ["Read"], id="array-version"),
+        pytest.param("skill_version", None, id="null-version-is-stale"),
+        pytest.param("model_id", ["Read"], id="array-model"),
+        pytest.param("model_id", {"name": "claude-opus-5-5"}, id="object-model"),
+        pytest.param("assistant_turns", ["Read"], id="array-turns"),
+        pytest.param("assistant_turns", None, id="null-turns"),
+        pytest.param("assistant_turns", float("inf"), id="nonfinite-turns"),
+    ])
+    def test_budget_commands_skip_invalid_rows(self, capsys, monkeypatch, mode, field, value):
+        bad = value if field is None else dict(self._row(91), **{field: value})
+        # Null agent/model values are supported by older snapshots.
+        good = dict(self._row("7", agent=None), model_id=None, tools_used="['Read']")
+        self._write_sessions("foo", [bad, good])
+        self._write_baseline({"": self._stratum(7, n=1)})
+        monkeypatch.setattr(sys, "argv", ["distiller.py", "budget", "foo", mode, "--min-samples=1"])
+        with pytest.raises(SystemExit) as exc:
+            distiller.main()
+        assert exc.value.code == 0
+        if mode == "--record":
+            result = json.loads((self.eval_dir / "foo" / "budget.json").read_text())
+            assert result["strata"] == {"": self._stratum(7, n=1)}
+        else:
+            (report,) = json.loads(capsys.readouterr().out)["skills"]
+            assert report["status"] == "ok"
+            assert [(row["agent_type"], row["current_sample_size"])
+                    for row in report["strata"]] == [("", 1)]
+
     def test_budget_reads_mixed_history_without_changing_strata(self, capsys):
         rows = [
             self._row(4, agent=None),

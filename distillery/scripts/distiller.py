@@ -3098,9 +3098,13 @@ def _iter_budget_sessions(skill_name, manifest):
         for line in f:
             if not line.strip():
                 continue
-            try:
-                row = json.loads(line)
-            except json.JSONDecodeError:
+            row = _session_record(line)
+            if row is None:
+                continue
+            # Older snapshots can omit these fields or store null. Wrong types
+            # cannot identify a version, model, or agent stratum.
+            if any(value is not None and not isinstance(value, str)
+                   for value in (row.get("skill_version"), row.get("model_id"), row.get("agent_type"))):
                 continue
             stale_flags = (row.get("content_stale"), row.get("pattern_stale"), row.get("model_stale"))
             if any(str(flag).lower() == "true" for flag in stale_flags):
@@ -3129,7 +3133,7 @@ def _compute_budget_strata(sessions):
             continue
         try:
             turns_sample = int(raw)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             continue
         turns, tool_variety = groups[row.get("agent_type") or ""]
         turns.append(turns_sample)
