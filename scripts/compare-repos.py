@@ -18,7 +18,8 @@ external catalog and the list of repositories scanned. Legacy component-only
 caches still load but cannot identify zero-component repositories; scan again
 to restore that inventory. Older scripts require a fresh scan after switching
 back because they cannot read the new external cache. Report-only mode still
-rescans Whetstone and refreshes `ours.json`, even if the external cache is missing.
+rescans Whetstone and refreshes `ours.json` once the external cache loads. A
+missing or invalid external cache leaves both the local catalog and report alone.
 
 Usage:
     # Compare all repos in a directory
@@ -45,7 +46,9 @@ import json
 import math
 import os
 import re
+import stat
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -565,8 +568,6 @@ def save_catalog(components: list[Component], cache_path: Path, *,
 
 def load_catalog(cache_path: Path) -> tuple[list[Component], list[str] | None]:
     """Load component catalog from JSON cache."""
-    if not cache_path.exists():
-        return [], None
     data = json.loads(cache_path.read_text())
     scanned_repos = None
     if isinstance(data, dict):
@@ -579,20 +580,56 @@ def load_catalog(cache_path: Path) -> tuple[list[Component], list[str] | None]:
         data = data.get("components")
     if not isinstance(data, list):
         raise ValueError(f"Catalog components must be a JSON array: {cache_path}")
-    return [
-        Component(
-            kind=d["kind"],
-            name=d["name"],
-            repo=d["repo"],
-            path=d["path"],
-            description=d.get("description", ""),
-            keywords=d.get("keywords", []),
-            line_count=d.get("line_count", 0),
-            has_references=d.get("has_references", False),
-            reference_files=d.get("reference_files", []),
-        )
-        for d in data
-    ], scanned_repos
+    components = []
+    for index, row in enumerate(data, start=1):
+        if not isinstance(row, dict):
+            raise ValueError(f"Catalog component {index} must be an object")
+        for name in ("kind", "name", "repo", "path"):
+            if not isinstance(row.get(name), str):
+                raise ValueError(f"Catalog component {index}: {name} must be a string")
+        if row["kind"] not in ("skill", "agent"):
+            raise ValueError(f"Catalog component {index}: kind must be skill or agent")
+        description = row.get("description", "")
+        keywords = row.get("keywords", [])
+        line_count = row.get("line_count", 0)
+        has_references = row.get("has_references", False)
+        reference_files = row.get("reference_files", [])
+        if not isinstance(description, str):
+            raise ValueError(f"Catalog component {index}: description must be a string")
+        if type(line_count) is not int or line_count < 0:
+            raise ValueError(f"Catalog component {index}: line_count must be a non-negative integer")
+        if not isinstance(has_references, bool):
+            raise ValueError(f"Catalog component {index}: has_references must be a boolean")
+        for name, values in (("keywords", keywords), ("reference_files", reference_files)):
+            if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
+                raise ValueError(f"Catalog component {index}: {name} must be an array of strings")
+        components.append(Component(
+            kind=row["kind"], name=row["name"], repo=row["repo"], path=row["path"],
+            description=description, keywords=keywords, line_count=line_count,
+            has_references=has_references, reference_files=reference_files,
+        ))
+    return components, scanned_repos
+
+
+def write_report(path: Path, report: str) -> None:
+    """Encode before opening output, then replace a completed report."""
+    # Linux filenames can round-trip through JSON with surrogateescape.
+    # Display those bytes as escapes without changing ordinary Unicode.
+    data = report.replace("\n", os.linesep).encode("utf-8", errors="backslashreplace")
+    path = path.resolve()
+    try:
+        mode = path.stat().st_mode
+    except FileNotFoundError:
+        mode = None
+    if mode is not None and not stat.S_ISREG(mode):
+        raise OSError(f"Report output is not a regular file: {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent) as directory:
+        temporary = Path(directory) / "report"
+        temporary.write_bytes(data)
+        if mode is not None:
+            temporary.chmod(stat.S_IMODE(mode))
+        temporary.replace(path)
 
 
 # ---------------------------------------------------------------------------
@@ -649,20 +686,23 @@ def main() -> None:
 
     filter_kind = {"skills": "skill", "agents": "agent"}.get(args.type) if args.type else None
 
+    scanned_repo_names: list[str] | None = None
+    if args.report_only:
+        external_cache = CACHE_DIR / "external.json"
+        try:
+            external_components, scanned_repo_names = load_catalog(external_cache)
+        except FileNotFoundError:
+            print("No cached external catalog. Run without --report-only first.", file=sys.stderr)
+            sys.exit(1)
+        except (OSError, ValueError) as exc:
+            parser.error(f"Cannot reuse external catalog: {exc}. Run without --report-only to rebuild it.")
+
     print("Scanning our plugin...", file=sys.stderr)
     our_components = scan_repo(PLUGIN_ROOT.parent.parent)
     print(f"  Found {len(our_components)} components", file=sys.stderr)
     save_catalog(our_components, CACHE_DIR / "ours.json")
 
-    scanned_repo_names: list[str] | None = None
-
-    if args.report_only:
-        external_cache = CACHE_DIR / "external.json"
-        if not external_cache.exists():
-            print("No cached external catalog. Run without --report-only first.", file=sys.stderr)
-            sys.exit(1)
-        external_components, scanned_repo_names = load_catalog(external_cache)
-    else:
+    if not args.report_only:
         repo_paths: list[Path] = []
         for r in args.repos:
             p = Path(r).resolve()
@@ -759,12 +799,10 @@ def main() -> None:
     if args.output:
         out_path = Path(args.output)
     else:
-        REPORT_DIR.mkdir(parents=True, exist_ok=True)
         date_str = datetime.now().strftime("%Y-%m-%d")
         out_path = REPORT_DIR / f"comparison-{date_str}.md"
 
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(report)
+    write_report(out_path, report)
     print(f"\nReport written to {out_path}", file=sys.stderr)
 
     our_skills = len([c for c in our_components if c.kind == "skill"])
