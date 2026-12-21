@@ -3115,6 +3115,7 @@ def _iter_budget_sessions(skill_name, manifest):
     sessions_path = EVAL_DATA_DIR / skill_name / "sessions.jsonl"
     if not sessions_path.exists():
         return
+    rules = _staleness_rules(skill_name, manifest)
     with open(sessions_path) as f:
         for line in f:
             if not line.strip():
@@ -3130,7 +3131,7 @@ def _iter_budget_sessions(skill_name, manifest):
             stale_flags = (row.get("content_stale"), row.get("pattern_stale"), row.get("model_stale"))
             if any(str(flag).lower() == "true" for flag in stale_flags):
                 continue
-            if manifest and any(_is_example_stale(row, skill_name, manifest).values()):
+            if rules is not None and any(_example_staleness(row, rules)):
                 continue
             yield row
 
