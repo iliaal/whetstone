@@ -611,6 +611,11 @@ def load_catalog(cache_path: Path) -> tuple[list[Component], list[str] | None]:
     return components, scanned_repos
 
 
+def catalog_text(text: str) -> str:
+    """Escape legacy filesystem bytes in display text, not in cached fields."""
+    return text.encode("utf-8", errors="backslashreplace").decode("utf-8")
+
+
 def write_report(path: Path, report: str) -> None:
     """Encode before opening output, then replace a completed report."""
     # Linux filenames can round-trip through JSON with surrogateescape.
@@ -774,9 +779,9 @@ def main() -> None:
             if filter_kind and c.kind != filter_kind:
                 continue
             kind_marker = "S" if c.kind == "skill" else "A"
-            print(f"[{kind_marker}] {c.repo}/{c.name} ({c.line_count} lines)")
+            print(catalog_text(f"[{kind_marker}] {c.repo}/{c.name} ({c.line_count} lines)"))
             if c.description:
-                print(f"    {c.description[:100]}")
+                print(catalog_text(f"    {c.description[:100]}"))
         return
 
     external_by_repo: dict[str, list[Component]] = {}

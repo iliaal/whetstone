@@ -379,28 +379,59 @@ class RepositoryDiscoveryTests(unittest.TestCase):
         name = os.fsdecode(b"legacy-\xff")
         self.write(repo, f"agents/{name}.md")
         self.write(repo, "agents/résumé.md")
-        scan = subprocess.run(
-            [sys.executable, str(self.script), str(repo), "--catalog"],
-            cwd=self.root, capture_output=True, timeout=10,
-        )
-        self.assertEqual(scan.returncode, 0, scan.stderr)
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8:strict"}
+
+        def run_strict(*args):
+            result = subprocess.run(
+                [sys.executable, str(self.script), *map(str, args)],
+                cwd=self.root, env=env, capture_output=True, encoding="utf-8", timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout
+
+        scan = run_strict(repo, "--catalog")
+        self.assertIn(r"[A] external/legacy-\udcff", scan)
+        self.assertIn("[A] external/résumé", scan)
         cache = self.checkout / ".compare-cache/external.json"
         original_cache = cache.read_bytes()
         self.assertIn(name, [row["name"] for row in json.loads(original_cache)["components"]])
+        self.assertEqual(run_strict("--report-only", "--catalog"), scan)
+        self.assertEqual(cache.read_bytes(), original_cache)
 
         output = self.root / "report.md"
         output.write_bytes(b"old report")
         output.chmod(0o640)
-        self.run_cli("--report-only", "--output", output)
+        run_strict("--report-only", "--output", output)
         cached_report = output.read_text(encoding="utf-8")
         self.assertIn(r"| agent | legacy-\udcff |", cached_report)
         self.assertIn("| agent | résumé |", cached_report)
         self.assertEqual(cache.read_bytes(), original_cache)
         self.assertEqual(output.stat().st_mode & 0o777, 0o640)
 
-        self.run_cli(repo, "--output", output)
+        run_strict(repo, "--output", output)
         fresh_report = output.read_text(encoding="utf-8")
         self.assertEqual(fresh_report.splitlines()[3:], cached_report.splitlines()[3:])
+
+    @unittest.skipUnless(sys.getfilesystemencoding() == "utf-8" and os.name == "posix",
+                         "requires UTF-8 filename decoding with surrogateescape")
+    def test_strict_catalog_and_report_render_legacy_cached_skill_description(self):
+        description = "Résumé " + os.fsdecode(b"legacy-\xff")
+        payload = [{"kind": "skill", "name": "review", "repo": "archive",
+                    "path": "skills/review/SKILL.md", "description": description}]
+        data = json.dumps(payload)
+        self.write(self.checkout, ".compare-cache/external.json", data)
+        output = self.root / "report.md"
+        for args in (("--catalog",), ("--output", str(output))):
+            with self.subTest(args=args):
+                result = subprocess.run(
+                    [sys.executable, str(self.script), "--report-only", *args],
+                    cwd=self.root, env={**os.environ, "PYTHONIOENCODING": "utf-8:strict"},
+                    capture_output=True, encoding="utf-8", timeout=10,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                rendered = result.stdout if args == ("--catalog",) else output.read_text("utf-8")
+                self.assertIn(r"Résumé legacy-\udcff", rendered)
+        self.assertEqual((self.checkout / ".compare-cache/external.json").read_text(), data)
 
     def run_cli(self, *args):
         result = subprocess.run(
