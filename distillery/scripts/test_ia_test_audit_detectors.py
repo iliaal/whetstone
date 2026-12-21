@@ -994,6 +994,64 @@ class DetectorCliTests(unittest.TestCase):
         self.assertEqual(report["groups"], [])
         self.assertTrue(report["input_complete"])
 
+    def test_python_tests_in_every_statement_list_are_scanned(self):
+        import ast
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("weak_negatives", SCRIPTS / "weak_negatives.py")
+        detector = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(detector)
+
+        # The def search walks only these fields. In the running Python's AST
+        # they are every field that holds a list of statements, except
+        # handlers or match cases.
+        listed = {
+            field
+            for cls in vars(ast).values()
+            if isinstance(cls, type) and issubclass(cls, ast.AST) and cls.__doc__
+            for kind, field in re.findall(r"(\w+)\* (\w+)", cls.__doc__.splitlines()[0])
+            if kind in ("stmt", "excepthandler", "match_case")
+        }
+        self.assertEqual(listed, set(detector.STMT_LIST_FIELDS))
+
+        def t(name, pad):
+            return f"{pad}def test_{name}():\n{pad}    assert r.status_code == 400\n"
+
+        blocks = [
+            t("module", ""),
+            "class Box:\n" + t("class", "    "),
+            "def helper():\n" + t("function", "    "),
+            "if x:\n" + t("if_body", "    ") + "else:\n" + t("if_orelse", "    "),
+            "for i in y:\n" + t("for_body", "    ") + "else:\n" + t("for_orelse", "    "),
+            "while x:\n" + t("while_body", "    ") + "else:\n" + t("while_orelse", "    "),
+            "with x:\n" + t("with", "    "),
+            "try:\n" + t("try_body", "    ") + "except E:\n" + t("try_handler", "    ")
+            + "else:\n" + t("try_orelse", "    ") + "finally:\n" + t("try_finally", "    "),
+            "match x:\n    case 1:\n" + t("match_case", "        "),
+            "async def runner():\n" + t("async_function", "    ")
+            + "    async for i in y:\n" + t("async_for_body", "        ")
+            + "    else:\n" + t("async_for_orelse", "        ")
+            + "    async with x:\n" + t("async_with", "        "),
+        ]
+        if sys.version_info >= (3, 11):
+            blocks.append(
+                "try:\n" + t("trystar_body", "    ") + "except* E:\n" + t("trystar_handler", "    ")
+                + "else:\n" + t("trystar_orelse", "    ") + "finally:\n" + t("trystar_finally", "    ")
+            )
+        source = "\n".join(blocks)
+        tree = ast.parse(source)
+        expected = sorted(
+            n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
+        )
+        self.assertEqual(sorted(f.name for f in detector._functions(tree)), expected)
+        self.assertEqual(source.count("def test_"), len([e for e in expected if e.startswith("test_")]))
+
+        self.write("test_positions.py", source)
+        result = self.run_detector("weak_negatives.py", "test_positions.py")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        found = sorted(re.findall(r"\[status-only\]  (test_\w+)", result.stdout))
+        self.assertEqual(found, [e for e in expected if e.startswith("test_")])
+
 
 if __name__ == "__main__":
     unittest.main()

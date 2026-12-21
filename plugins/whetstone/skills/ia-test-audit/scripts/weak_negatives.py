@@ -160,11 +160,25 @@ def _py_detail_checked(func: ast.AST) -> bool:
     return False
 
 
+STMT_LIST_FIELDS = ("body", "orelse", "finalbody", "handlers", "cases")
+
+
+def _functions(tree: ast.AST):
+    """Yield every def in the tree. A def is a statement, so only statement lists are walked."""
+    todo = [tree]
+    while todo:
+        node = todo.pop()
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            yield node
+        for field in STMT_LIST_FIELDS:
+            todo.extend(getattr(node, field, ()))
+
+
 def scan_python(path: str, text: str) -> list[Hit]:
     tree = ast.parse(text)
     hits: list[Hit] = []
-    for func in ast.walk(tree):
-        if not isinstance(func, ast.FunctionDef | ast.AsyncFunctionDef) or not func.name.startswith("test"):
+    for func in _functions(tree):
+        if not func.name.startswith("test"):
             continue
         status_line = None
         for node in ast.walk(func):
