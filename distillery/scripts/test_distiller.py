@@ -2915,6 +2915,48 @@ class TestHarvestSessions:
         assert result["total_examples"] == expected
         assert (self.eval_dir / "skill-x" / "sessions.jsonl").exists() is bool(expected)
 
+    @pytest.mark.parametrize("project_filter", [None, "dispatch"], ids=["all", "selected"])
+    def test_harvest_snapshot_order_ignores_directory_iteration_order(
+        self, monkeypatch, tmp_path, project_filter,
+    ):
+        project = self.projects / "dispatch"
+        for session, task in (("a", "render an invoice"), ("b", "format a receipt")):
+            _write_subagent_session(
+                self.projects, project.name, session, "worker", ["skill-x"], task=task,
+            )
+            source = _write_subagent_session(
+                tmp_path / "seed", project.name, session, "worker", [], task=task,
+            )
+            (project / f"{session}.jsonl").write_bytes(source.read_bytes())
+
+        original_glob = Path.glob
+        reverse = False
+
+        def ordered_glob(path, pattern, *args, **kwargs):
+            entries = original_glob(path, pattern, *args, **kwargs)
+            if path == project and pattern in {"*.jsonl", "*/subagents/*.jsonl"}:
+                return iter(sorted(entries, key=str, reverse=reverse))
+            return entries
+
+        monkeypatch.setattr(Path, "glob", ordered_glob)
+
+        def snapshot():
+            result = distiller.harvest_sessions(
+                project_filter=project_filter, include_stale=True,
+            )
+            assert result["total_examples"] == 4
+            paths = [self.eval_dir / skill / "sessions.jsonl"
+                     for skill in ("_unattributed", "skill-x")]
+            return tuple(path.read_bytes() for path in paths)
+
+        first = snapshot()
+        for content in first:
+            assert [json.loads(line)["task_input"] for line in content.splitlines()] == [
+                "render an invoice", "format a receipt",
+            ]
+        reverse = True
+        assert snapshot() == first
+
     def test_harvest_classifies_by_transcript_location(self):
         projects = ["-home-dev-main", "-home-dev-subagents-demo", "subagents"]
         for project in projects:
