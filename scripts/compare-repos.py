@@ -545,8 +545,7 @@ def generate_report(
 
 def save_catalog(components: list[Component], cache_path: Path, *,
                  scanned_repos: list[str] | None = None) -> None:
-    """Save component catalog to JSON cache."""
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    """Replace the JSON cache only after the complete catalog has been written."""
     data = []
     for c in components:
         data.append({
@@ -563,7 +562,8 @@ def save_catalog(components: list[Component], cache_path: Path, *,
     payload = data if scanned_repos is None else {
         "version": 1, "scanned_repos": scanned_repos, "components": data,
     }
-    cache_path.write_text(json.dumps(payload, indent=2))
+    data_bytes = json.dumps(payload, indent=2).replace("\n", os.linesep).encode("utf-8")
+    _replace_output(cache_path, data_bytes, label="Catalog")
 
 
 def load_catalog(cache_path: Path) -> tuple[list[Component], list[str] | None]:
@@ -621,17 +621,23 @@ def write_report(path: Path, report: str) -> None:
     # Linux filenames can round-trip through JSON with surrogateescape.
     # Display those bytes as escapes without changing ordinary Unicode.
     data = report.replace("\n", os.linesep).encode("utf-8", errors="backslashreplace")
+    _replace_output(path, data, label="Report")
+
+
+def _replace_output(path: Path, data: bytes, *, label: str) -> None:
+    """Publish a complete sibling file, preserving the existing file mode."""
     path = path.resolve()
     try:
         mode = path.stat().st_mode
     except FileNotFoundError:
         mode = None
     if mode is not None and not stat.S_ISREG(mode):
-        raise OSError(f"Report output is not a regular file: {path}")
+        raise OSError(f"{label} output is not a regular file: {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as directory:
-        temporary = Path(directory) / "report"
-        temporary.write_bytes(data)
+        temporary = Path(directory) / "output"
+        if temporary.write_bytes(data) != len(data):
+            raise OSError(f"Incomplete {label.lower()} write: {path}")
         if mode is not None:
             temporary.chmod(stat.S_IMODE(mode))
         temporary.replace(path)
