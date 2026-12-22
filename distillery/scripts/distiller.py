@@ -2494,8 +2494,8 @@ def _build_eval_example(parsed_session):
     return example
 
 
-def _write_harvest_snapshot(path, examples):
-    """Publish one complete JSONL snapshot without truncating the previous one."""
+def _write_snapshot(path, chunks, *, prefix, suffix):
+    """Publish a complete UTF-8 snapshot without truncating the previous one."""
     # Keep writing through any existing symlink, as the direct writer did.
     destination = path.resolve()
     try:
@@ -2507,17 +2507,24 @@ def _write_harvest_snapshot(path, examples):
     try:
         with tempfile.NamedTemporaryFile(
             mode="w", encoding="utf-8", dir=destination.parent,
-            prefix=".sessions-", suffix=".jsonl", delete=False,
+            prefix=prefix, suffix=suffix, delete=False,
         ) as handle:
             temporary = Path(handle.name)
-            for example in examples:
-                handle.write(json.dumps(example) + "\n")
+            for chunk in chunks:
+                if handle.write(chunk) != len(chunk):
+                    raise OSError(f"Incomplete write for {path}")
         if mode is not None:
             temporary.chmod(mode)
         temporary.replace(destination)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+
+
+def _write_harvest_snapshot(path, examples):
+    """Publish one complete JSONL snapshot without truncating the previous one."""
+    _write_snapshot(path, (json.dumps(example) + "\n" for example in examples),
+                    prefix=".sessions-", suffix=".jsonl")
 
 
 def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, include_stale=False):
@@ -3266,7 +3273,8 @@ def record_budget(skill_name, min_samples=BUDGET_MIN_BASELINE_SAMPLES):
     }
     out_path = EVAL_DATA_DIR / skill_name / "budget.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, indent=2) + "\n")
+    _write_snapshot(out_path, (json.dumps(payload, indent=2) + "\n",),
+                    prefix=".budget-", suffix=".json")
     print(f"Recorded budget for {skill_name}:")
     for key, metrics in recorded.items():
         print(f"  {key or '<none>'}: assistant_turns mean={metrics['assistant_turns']['mean']} "

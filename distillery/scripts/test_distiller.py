@@ -832,6 +832,75 @@ class TestRecordCheckBudget:
         assert stratum["assistant_turns"]["mean"] == 6.0
         assert distiller.check_budget("foo")["status"] == "ok"
 
+    @pytest.mark.parametrize("failure", ["replace", "short-write"])
+    def test_record_failed_write_preserves_baseline(self, monkeypatch, failure):
+        self._write_sessions("foo", [self._row(9) for _ in range(20)])
+        self._write_baseline({"opus-medium": self._stratum(5)})
+        baseline = self.eval_dir / "foo" / "budget.json"
+        previous = baseline.read_bytes()
+        attempts = []
+
+        if failure == "replace":
+            def cannot_replace(staging, destination):
+                assert destination == baseline
+                assert baseline.read_bytes() == previous
+                assert json.loads(staging.read_text())["strata"]["opus-medium"]["assistant_turns"]["mean"] == 9
+                attempts.append(staging)
+                raise OSError("simulated replace failure")
+
+            monkeypatch.setattr(Path, "replace", cannot_replace)
+        else:
+            # The original direct writer can also leave a partial baseline.
+            direct_write = Path.write_text
+
+            def short_direct_write(path, text, *args, **kwargs):
+                if path == baseline:
+                    return direct_write(path, text[:len(text) // 2], *args, **kwargs)
+                return direct_write(path, text, *args, **kwargs)
+
+            monkeypatch.setattr(Path, "write_text", short_direct_write)
+            named_temporary_file = tempfile.NamedTemporaryFile
+
+            def short_writer(*args, **kwargs):
+                handle = named_temporary_file(*args, **kwargs)
+                write = handle.write
+
+                def short_write(text):
+                    assert baseline.read_bytes() == previous
+                    attempts.append(Path(handle.name))
+                    return write(text[:len(text) // 2])
+
+                handle.write = short_write
+                return handle
+
+            monkeypatch.setattr(distiller.tempfile, "NamedTemporaryFile", short_writer)
+
+        monkeypatch.setattr(sys, "argv", ["distiller.py", "budget", "foo", "--record"])
+        try:
+            with pytest.raises(OSError):
+                distiller.main()
+        finally:
+            assert baseline.read_bytes() == previous
+        assert len(attempts) == 1
+        assert not attempts[0].exists()
+        assert baseline.read_bytes() == previous
+        assert sorted(p.name for p in baseline.parent.iterdir()) == ["budget.json", "sessions.jsonl"]
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX symlink and mode fixture")
+    def test_record_preserves_baseline_symlink_and_target_mode(self, tmp_path):
+        self._write_sessions("foo", [self._row(9) for _ in range(20)])
+        baseline = self.eval_dir / "foo" / "budget.json"
+        target = tmp_path / "saved-budget.json"
+        target.write_text("{}")
+        target.chmod(0o640)
+        baseline.symlink_to(target)
+
+        assert distiller.record_budget("foo") == 0
+        assert baseline.is_symlink()
+        assert stat.S_IMODE(target.stat().st_mode) == 0o640
+        assert json.loads(target.read_text())["strata"]["opus-medium"]["assistant_turns"]["mean"] == 9
+        assert distiller.check_budget("foo")["status"] == "ok"
+
     @pytest.mark.parametrize("mode", ["--record", "--check"])
     @pytest.mark.parametrize(("field", "value"), [
         pytest.param(None, None, id="null-row"),
