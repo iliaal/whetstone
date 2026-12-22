@@ -233,6 +233,102 @@ class ReportWriteTests(unittest.TestCase):
             self.assertEqual(list(path.parent.iterdir()), [path])
 
 
+class CatalogWriteTests(unittest.TestCase):
+    def setUp(self):
+        module = runpy.run_path(str(SCRIPT))
+        self.save_catalog = module["save_catalog"]
+        self.load_catalog = module["load_catalog"]
+        self.component = module["Component"](
+            kind="skill", name="review", repo="external", path="skills/review/SKILL.md",
+            description="Review café changes.", keywords=["review"], line_count=17,
+            has_references=True, reference_files=["references/check.md"],
+        )
+
+    def test_cache_refresh_preserves_old_catalog_after_partial_write(self):
+        # Reuse the real old catalog, not a sentinel that could never be loaded.
+        for scanned_repos in (None, ["external", "empty"]):
+            for filename in ("ours.json", "external.json"):
+                with self.subTest(scanned_repos=scanned_repos, filename=filename):
+                    with tempfile.TemporaryDirectory() as root:
+                        path = Path(root) / filename
+                        self.save_catalog([self.component], path, scanned_repos=scanned_repos)
+                        before = path.read_bytes()
+                        original_write = Path.write_bytes
+
+                        def partial_write(target, data, *args, **kwargs):
+                            prefix = data[:12]
+                            if isinstance(prefix, str):
+                                prefix = prefix.encode("utf-8")
+                            original_write(target, prefix)
+                            raise OSError("fixture incomplete cache write")
+
+                        with (patch.object(Path, "write_text", partial_write),
+                              patch.object(Path, "write_bytes", partial_write)):
+                            with self.assertRaisesRegex(OSError, "incomplete cache write"):
+                                self.save_catalog([], path, scanned_repos=scanned_repos)
+                        self.assertEqual(path.read_bytes(), before)
+                        rows, names = self.load_catalog(path)
+                        self.assertEqual([row.name for row in rows], ["review"])
+                        self.assertEqual(names, scanned_repos)
+                        self.assertEqual(list(path.parent.iterdir()), [path])
+
+    def test_short_write_never_replaces_report_or_catalog(self):
+        write_report = runpy.run_path(str(SCRIPT))["write_report"]
+        for label, writer in (
+            ("report", lambda path: write_report(path, "new report")),
+            ("catalog", lambda path: self.save_catalog([self.component], path)),
+        ):
+            with self.subTest(label=label):
+                with tempfile.TemporaryDirectory() as root:
+                    path = Path(root) / "output"
+                    path.write_bytes(b"previous output")
+                    original_write = Path.write_bytes
+
+                    def short_write(target, data):
+                        return original_write(target, data[:1])
+
+                    with patch.object(Path, "write_bytes", short_write):
+                        with self.assertRaisesRegex(OSError, f"Incomplete {label} write"):
+                            writer(path)
+                    self.assertEqual(path.read_bytes(), b"previous output")
+                    self.assertEqual(list(path.parent.iterdir()), [path])
+
+    def test_failed_catalog_replacement_leaves_previous_file(self):
+        for scanned_repos in (None, ["external"]):
+            with self.subTest(scanned_repos=scanned_repos):
+                with tempfile.TemporaryDirectory() as root:
+                    path = Path(root) / "external.json"
+                    self.save_catalog([self.component], path, scanned_repos=scanned_repos)
+                    before = path.read_bytes()
+                    with patch.object(Path, "replace", side_effect=OSError("fixture replacement failure")):
+                        with self.assertRaisesRegex(OSError, "replacement failure"):
+                            self.save_catalog([], path, scanned_repos=scanned_repos)
+                    self.assertEqual(path.read_bytes(), before)
+                    self.assertEqual(list(path.parent.iterdir()), [path])
+
+    def test_successful_catalog_refresh_preserves_format_and_file_mode(self):
+        for scanned_repos in (None, ["external", "empty"]):
+            with self.subTest(scanned_repos=scanned_repos):
+                with tempfile.TemporaryDirectory() as root:
+                    path = Path(root) / "nested" / "external.json"
+                    self.save_catalog([self.component], path, scanned_repos=scanned_repos)
+                    before = path.read_bytes()
+                    if os.name != "nt":
+                        path.chmod(0o640)
+                    self.save_catalog([self.component], path, scanned_repos=scanned_repos)
+                    self.assertEqual(path.read_bytes(), before)
+                    self.save_catalog([], path, scanned_repos=scanned_repos)
+                    payload = [] if scanned_repos is None else {
+                        "version": 1, "scanned_repos": scanned_repos, "components": [],
+                    }
+                    self.assertEqual(path.read_bytes(), json.dumps(payload, indent=2)
+                                     .replace("\n", os.linesep).encode("utf-8"))
+                    self.assertEqual(self.load_catalog(path), ([], scanned_repos))
+                    if os.name != "nt":
+                        self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+                    self.assertEqual(list(path.parent.iterdir()), [path])
+
+
 class RepositoryDiscoveryTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
