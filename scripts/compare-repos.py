@@ -178,7 +178,7 @@ def scan_skills_dir(skills_dir: Path, repo_name: str) -> list[Component]:
         if not skill_md.exists():
             continue
 
-        text = skill_md.read_text(errors="replace")
+        text = skill_md.read_text(encoding="utf-8", errors="replace")
         fm = parse_frontmatter(text)
         lines = text.splitlines()
 
@@ -213,7 +213,7 @@ def scan_agents_dir(agents_dir: Path, repo_name: str) -> list[Component]:
     for item in sorted(agents_dir.rglob("*.md")):
         if not item.is_file():
             continue
-        text = item.read_text(errors="replace")
+        text = item.read_text(encoding="utf-8", errors="replace")
         fm = parse_frontmatter(text)
         lines = text.splitlines()
 
