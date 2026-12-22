@@ -866,7 +866,15 @@ class TestRecordCheckBudget:
             assert [(row["agent_type"], row["current_sample_size"])
                     for row in report["strata"]] == [("", 1)]
 
-    def test_budget_reads_mixed_history_without_changing_strata(self, capsys):
+    def test_budget_reads_mixed_history_without_changing_strata(self, capsys, monkeypatch):
+        prepared = []
+        prepare = distiller._staleness_rules
+
+        def track(skill_name, manifest):
+            prepared.append(skill_name)
+            return prepare(skill_name, manifest)
+
+        monkeypatch.setattr(distiller, "_staleness_rules", track)
         rows = [
             self._row(4, agent=None),
             self._row(8, ("Read", "Edit"), agent=None),
@@ -883,6 +891,7 @@ class TestRecordCheckBudget:
         with (self.eval_dir / "foo" / "sessions.jsonl").open("a") as stream:
             stream.write("\nnot json\n")
         assert distiller.record_budget("foo", min_samples=1) == 0
+        assert prepared == ["foo"]
         baseline = json.loads((self.eval_dir / "foo" / "budget.json").read_text())
         assert baseline["strata"] == {
             "": {"sample_size": 2, "assistant_turns": {"mean": 6.0, "p50": 6.0, "p95": 7.8},
@@ -891,9 +900,28 @@ class TestRecordCheckBudget:
         }
         capsys.readouterr()
         assert distiller.check_budget_cli("foo", min_samples=1) == 0
+        assert prepared == ["foo", "foo"]
         (result,) = json.loads(capsys.readouterr().out)["skills"]
         assert [(s["agent_type"], s["current_sample_size"], s["status"])
                 for s in result["strata"]] == [("", 2, "ok"), ("quick", 1, "ok")]
+
+    @pytest.mark.parametrize("empty", [True, False], ids=["empty", "only-rejected"])
+    def test_budget_without_eligible_rows_does_not_read_manifest_versions(self, empty, capsys):
+        manifest_path = distiller.MANIFEST_PATH
+        manifest = json.loads(manifest_path.read_text())
+        manifest["skills"]["foo"]["content_changed"] = 7
+        manifest_path.write_text(json.dumps(manifest))
+        rows = [None, dict(self._row(4), model_id=[]),
+                dict(self._row(8), content_stale=True)]
+        self._write_sessions("foo", [] if empty else rows)
+        self._write_baseline({"opus-medium": self._stratum(7)})
+        baseline = self.eval_dir / "foo" / "budget.json"
+        original = baseline.read_bytes()
+
+        assert distiller.check_budget("foo") == {"status": "no_data"}
+        assert distiller.record_budget("foo") == 1
+        assert "No fresh sessions" in capsys.readouterr().err
+        assert baseline.read_bytes() == original
 
     def test_record_distinguishes_missing_samples_from_no_fresh_rows(self, capsys):
         self._write_sessions("foo", [{"turn_count": 9, "skill_version": "1.0.0"}])
