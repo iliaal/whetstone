@@ -536,6 +536,39 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                 cache = self.checkout / ".compare-cache/external.json"
                 self.assertEqual(json.loads(cache.read_text())["components"][0]["description"], expected)
 
+    def test_catalog_reads_utf8_markdown_independent_of_locale(self):
+        repo = self.root / "external"
+        inputs = {
+            "skills/review/SKILL.md": "Résumé de révision — 東京",
+            "agents/quality/reviewer.md": "Révision du code — 北京",
+        }
+        for relative, description in inputs.items():
+            path = repo / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(f"---\ndescription: {description}\n---\n".encode() + b"Legacy \xff")
+        env = {
+            **os.environ, "LC_ALL": "C", "PYTHONUTF8": "0",
+            "PYTHONCOERCECLOCALE": "0", "PYTHONIOENCODING": "utf-8:strict",
+        }
+        for source in ([str(repo)], ["--report-only"]):
+            result = subprocess.run(
+                [sys.executable, str(self.script), "--catalog", *source],
+                cwd=self.root, env=env, capture_output=True, encoding="utf-8", timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for description in inputs.values():
+                with self.subTest(source=source, description=description):
+                    self.assertIn("    " + description + "\n", result.stdout)
+            output = self.root / "report.md"
+            report = subprocess.run(
+                [sys.executable, str(self.script), "--output", str(output), *source],
+                cwd=self.root, env=env, capture_output=True, encoding="utf-8", timeout=10,
+            )
+            self.assertEqual(report.returncode, 0, report.stderr)
+            text = output.read_text(encoding="utf-8")
+            for description in inputs.values():
+                self.assertIn(description, text)
+
     def test_inline_descriptions_keep_existing_catalog_text(self):
         repo = self.root / "inline"
         for value, expected in (("Review changes.", "Review changes."),
