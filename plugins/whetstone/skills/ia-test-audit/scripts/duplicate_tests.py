@@ -55,7 +55,8 @@ Python (ast):
   - `pytest.mark.parametrize` expands into cases (at most 64): argument names are replaced
     by each case's values and `if`/ternary tests that become constant are folded, so a
     plain test can match one case. Cases of one function are siblings and never paired.
-    Non-literal argvalues stay symbolic parameters.
+    Non-literal argvalues stay symbolic parameters, and a class or `pytestmark` table is
+    not expanded; the text of such a table is part of the signature.
   - Module-level constants bound to literals are substituted, so `approvals=NAMED` and the
     same dict literal compare equal. A keyword equal to a same-module helper's default is
     dropped; defaults come from the signature, or from a literal dict the helper merges
@@ -93,11 +94,13 @@ line breaks in JS). A statement is an assertion when it starts with `assert*!` (
 `->assert*` and supertest `.expect(` chains are split so the call before them is the action.
 An assertion whose argument calls something other than a known query or reader
 (`assertTrue($this->policy->view($user))`) is also recorded as an action. Data-driven
-tests (PHPUnit data providers and parameters, Pest `->with()`, `it.each` tables, rstest
-cases) carry their data source in the signature. Literals are kept for exact kinds and
-abstracted for PARAMETRIZE. Limits: no fixture, `beforeEach`/`setUp`, helper-default, or
-constant resolution; no case expansion (a dataset or table is one unit); statements are
-compared as token strings, so reordered setup or an extracted helper hides a duplicate.
+tests carry their data source in the signature: PHPUnit parameters with `DataProvider*` and
+`TestWith*` attributes or their annotations, Pest `->with()` on the test or its `describe()`,
+`it.each`, `describe.each`, and `describe.for` tables, and rstest and `test_case` cases.
+Literals are kept for exact kinds and abstracted for PARAMETRIZE. Limits: no fixture,
+`beforeEach`/`setUp`, helper-default, or constant resolution; no case expansion (a dataset
+or table is one unit); statements are compared as token strings, so reordered setup or an
+extracted helper hides a duplicate.
 """
 
 from __future__ import annotations
@@ -1200,36 +1203,47 @@ def python_execution_state(marks: list[ast.expr]) -> tuple[str | None, str | Non
     return None, expected_failure
 
 
+def parametrize_table(mark: ast.expr) -> tuple[ast.expr, ast.expr | None] | None:
+    """(argnames, argvalues) of a `parametrize` mark, given by position or keyword; else None."""
+    if not isinstance(mark, ast.Call) or not dotted(mark.func).endswith("parametrize"):
+        return None
+    options = {kw.arg: kw.value for kw in mark.keywords}
+    names = mark.args[0] if mark.args else options.get("argnames")
+    return names and (names, mark.args[1] if len(mark.args) > 1 else options.get("argvalues"))
+
+
+def table_text(table: tuple[ast.expr, ast.expr | None]) -> str:
+    return "=".join(text_of(node) for node in table if node)
+
+
 def parametrize_cases(
     func: ast.FunctionDef | ast.AsyncFunctionDef, constants: dict[str, ast.expr]
-) -> tuple[list[tuple[str, dict[str, ast.expr], list[ast.expr]]], set[str], set[str], bool]:
-    """Return (cases, expanded names, symbolic names, parametrized?)."""
+) -> tuple[list[tuple[str, dict[str, ast.expr], list[ast.expr]]], set[str], list[str], bool]:
+    """Return (cases, expanded names, text of the tables left symbolic, parametrized?)."""
     cases: list[tuple[str, dict[str, ast.expr], list[ast.expr]]] = [("", {}, [])]
     expanded: set[str] = set()
-    symbolic: set[str] = set()
+    symbolic: list[str] = []
     parametrized = False
     for deco in func.decorator_list:
-        if not isinstance(deco, ast.Call) or not dotted(deco.func).endswith("parametrize") or not deco.args:
+        table = parametrize_table(deco)
+        if table is None:
             continue
         parametrized = True
-        names_node = deco.args[0]
+        names_node, values_node = table
         ok, names_value = literal(names_node)
         if not ok:
+            symbolic.append(table_text(table))
             continue
         if isinstance(names_value, str):
             names = [n.strip() for n in names_value.split(",") if n.strip()]
         else:
             names = [str(n) for n in names_value]
-        values_node = deco.args[1] if len(deco.args) > 1 else None
-        for kw in deco.keywords:
-            if kw.arg == "argvalues":
-                values_node = kw.value
         if isinstance(values_node, ast.Name) and values_node.id in constants:
             values_node = constants[values_node.id]
         ids_node = next((kw.value for kw in deco.keywords if kw.arg == "ids"), None)
         ids_ok, ids_value = literal(ids_node) if ids_node is not None else (False, None)
         if not isinstance(values_node, ast.List | ast.Tuple):
-            symbolic.update(names)
+            symbolic.append(table_text(table))
             continue
         rows: list[tuple[str, dict[str, ast.expr], list[ast.expr]]] = []
         for index, element in enumerate(values_node.elts):
@@ -1249,7 +1263,7 @@ def parametrize_cases(
             elif isinstance(element, ast.Tuple | ast.List) and len(element.elts) == len(names):
                 values = list(element.elts)
             else:
-                symbolic.update(names)
+                symbolic.append(table_text(table))
                 rows = []
                 break
             if label is None and ids_ok and isinstance(ids_value, list | tuple) and index < len(ids_value):
@@ -1406,10 +1420,12 @@ def scan_python(path: str, text: str, part: int = 0, parts: int = 1) -> list[Uni
         for deco in func.decorator_list:
             if isinstance(deco, ast.Call) and dotted(deco.func).endswith("usefixtures"):
                 fixtures += [str(v) for ok, v in map(literal, deco.args) if ok]
-        del symbolic  # symbolic names stay ordinary parameters in `fixtures`
         # Fixtures are scoped: one defined in this file, or else in the directory's conftest chain.
         scope = str(Path(path).parent)
         fixture_keys = tuple(sorted(f"{f}@{path if f in local_fixtures else scope}" for f in fixtures))
+        # Names from a symbolic, class, or module table stay parameters in `fixtures`; the table is the input.
+        inherited = [table_text(t) for t in map(parametrize_table, inherited_marks) if t]
+        fixture_keys += (*symbolic, *inherited)
         base = [collapse(clone(stmt)) for stmt in func.body]
         for label, subst, case_marks in cases:
             try:
@@ -1688,9 +1704,10 @@ def rust_tests(toks: list[Tok]) -> list[Found]:
                 if head.split("::")[-1] in ("test", "rstest", "test_case") or head == "quickcheck":
                     is_test = True
                     params |= head.split("::")[-1] in ("rstest", "test_case") or "case" in head
-                if head in ("case", "test_case", "values") or head.split("::")[-1] == "test_case":
+                # rstest cases may be named (`#[case::empty("")]`) or listed in `#[rstest(n, case(1))]`.
+                if path[:1] == ["case"] or head.split("::")[-1] in ("rstest", "test_case"):
                     params = True
-                    cases.append(tok_text(toks[j + 2 : end]))
+                    cases.append(tok_text(toks[j + 2 + len(path) : end]))
                 j = end + 1
             while j < len(toks) and toks[j].text in ("pub", "async", "unsafe", "const", "(", "crate", ")"):
                 j += 1
@@ -1710,8 +1727,38 @@ def rust_tests(toks: list[Tok]) -> list[Found]:
     return out
 
 
+PHP_MODIFIERS = {"public", "protected", "private", "static", "final", "abstract"}
+PHP_DATA_ATTRIBUTES = {
+    "DataProvider", "DataProviderClosure", "DataProviderExternal", "TestWith", "TestWithJson",
+}  # fmt: skip
+PHP_DATA_TAG = re.compile(r"@dataProvider\s+[\w:\\.-]+|@testWith\s+(?:(?!\*/|\n[\s*]*@).)*", re.DOTALL)
+
+
+def declaration_start(toks: list[Tok], i: int) -> int:
+    """Index of the first attribute or modifier of the function declared at `i`."""
+    depth = 0
+    while i and (depth or toks[i - 1].text in PHP_MODIFIERS or toks[i - 1].text in ("]", "#")):
+        i -= 1
+        depth += (toks[i].text in OPEN.values()) - (toks[i].text in OPEN)
+    return i
+
+
+def pest_datasets(toks: list[Tok], i: int) -> list[str]:
+    """Arguments of each `->with(...)` in the call chain that starts at `i`."""
+    found = []
+    while i + 1 < len(toks) and toks[i].text == "->":
+        name, i = toks[i + 1].text, i + 2
+        if i < len(toks) and toks[i].text == "(":
+            close = match_close(toks, i)
+            if name == "with":
+                found.append(tok_text(toks[i : close + 1]))
+            i = close + 1
+    return found
+
+
 def php_tests(toks: list[Tok], raw: list[Tok], path: str) -> list[Found]:
     out: list[Found] = []
+    suites: list[tuple[int, list[str]]] = []  # Pest describe() blocks: end index, datasets
     comments_before: dict[int, str] = {}
     sig_index = 0
     for t in raw:
@@ -1724,27 +1771,35 @@ def php_tests(toks: list[Tok], raw: list[Tok], path: str) -> list[Found]:
         t = toks[i]
         if t.text == "function" and i + 1 < len(toks) and toks[i + 1].kind == "id":
             name = toks[i + 1].text
-            back = toks[max(0, i - 12) : i]
-            attr = any(b.text == "Test" for b in back) and any(b.text == "#[" or b.text == "#" for b in back)
-            doc = any("@test" in comments_before.get(k, "") for k in range(max(0, i - 6), i + 1))
-            if name.startswith("test") or attr or doc:
+            start = declaration_start(toks, i)
+            attributes = [
+                (k, toks[k].text.rsplit("\\", 1)[-1])
+                for k in range(start, i)
+                if toks[k].kind == "id" and toks[k + 1].text != "::"  # not the argument `Test::class`
+            ]
+            comment = "\n".join(comments_before.get(k, "") for k in range(start, i + 1))
+            if name.startswith("test") or any(a == "Test" for _, a in attributes) or "@test" in comment:
                 body_open = find_open(toks, i + 2)
                 if body_open > 0:
                     close = match_close(toks, body_open)
                     params_close = match_close(toks, i + 2) if toks[i + 2].text == "(" else i + 2
                     params = tok_text(toks[i + 3 : params_close])
-                    wide = toks[max(0, i - 40) : i]
                     providers = [
-                        wide[k + 2].text
-                        for k in range(len(wide) - 2)
-                        if wide[k].text in ("DataProvider", "TestWith")
+                        f"{a} {tok_text(toks[k + 1 : match_close(toks, k + 1) + 1])}"
+                        for k, a in attributes
+                        if a in PHP_DATA_ATTRIBUTES
                     ]
-                    comment = " ".join(comments_before.get(k, "") for k in range(max(0, i - 40), i + 1))
-                    providers += re.findall(r"@dataProvider\s+(\w+)", comment)
+                    providers += [
+                        " ".join(re.sub(r"\n\s*\*", " ", tag).split()) for tag in PHP_DATA_TAG.findall(comment)
+                    ]
                     key = f"{path}::{params}::{','.join(providers)}" if params else ""
                     out.append(Found(name, toks[i + 1].line, toks[body_open + 1 : close], bool(params), key))
                     i = close + 1
                     continue
+        if t.text == "describe" and i + 1 < len(toks) and toks[i + 1].text == "(":
+            close = match_close(toks, i + 1)
+            if datasets := pest_datasets(toks, close + 1):
+                suites.append((close, datasets))
         if (
             t.kind == "id"
             and t.text in ("it", "test")
@@ -1765,17 +1820,11 @@ def php_tests(toks: list[Tok], raw: list[Tok], path: str) -> list[Found]:
                 else:
                     body_open = find_open(toks, params_close + 1)
                     body = toks[body_open + 1 : match_close(toks, body_open)] if body_open > 0 else []
-                chained = (
-                    call_close + 3 < len(toks)
-                    and toks[call_close + 1].text == "->"
-                    and toks[call_close + 2].text == "with"
-                )
-                key = (
-                    tok_text(toks[call_close + 3 : match_close(toks, call_close + 3) + 1]) if chained else ""
-                )
-                out.append(
-                    Found(toks[i + 2].text[1:-1], t.line, body, chained, f"{path}::{key}" if chained else "")
-                )
+                datasets = pest_datasets(toks, call_close + 1)
+                chained = bool(datasets)
+                datasets += [text for end, texts in suites if i < end for text in texts]
+                key = f"{path}::{' '.join(datasets)}" if datasets else ""
+                out.append(Found(toks[i + 2].text[1:-1], t.line, body, chained, key))
                 i = call_close + 1
                 continue
         i += 1
@@ -1789,6 +1838,7 @@ def js_tests(toks: list[Tok]) -> list[Found]:
     out: list[Found] = []
     i = 0
     skipped_suite_end = -1
+    suites: list[tuple[int, str]] = []  # describe.each/describe.for blocks: end index, table
     while i < len(toks):
         t = toks[i]
         if (
@@ -1799,13 +1849,14 @@ def js_tests(toks: list[Tok]) -> list[Found]:
             j, params, table = i + 1, False, ""
             inactive = "skip" if t.text in ("xit", "xtest", "xdescribe") else None
             expected_failure = None
-            while j + 1 < len(toks) and toks[j].text == "." and toks[j + 1].text in JS_MODIFIERS:
+            modifiers = JS_MODIFIERS | {"for"} if t.text == "describe" else JS_MODIFIERS
+            while j + 1 < len(toks) and toks[j].text == "." and toks[j + 1].text in modifiers:
                 modifier = toks[j + 1].text
                 if modifier in ("skip", "todo"):
                     inactive = modifier
                 if modifier in ("fails", "failing"):
                     expected_failure = modifier
-                if modifier == "each":
+                if modifier in ("each", "for"):
                     params = True
                     j += 2
                     if j < len(toks) and toks[j].text == "(":
@@ -1820,6 +1871,8 @@ def js_tests(toks: list[Tok]) -> list[Found]:
             if t.text in ("describe", "xdescribe"):
                 if inactive == "skip" and j < len(toks) and toks[j].text == "(":
                     skipped_suite_end = max(skipped_suite_end, match_close(toks, j))
+                if table and j < len(toks) and toks[j].text == "(":
+                    suites.append((match_close(toks, j), table))
                 i = j
                 continue
             if j + 1 < len(toks) and toks[j].text == "(" and toks[j + 1].kind == "str":
@@ -1859,6 +1912,7 @@ def js_tests(toks: list[Tok]) -> list[Found]:
                                     end += 1
                                 body = toks[k:end]
                 if body or inactive:
+                    table = " ".join([table, *(text for end, text in suites if i < end)]).strip()
                     out.append(Found(
                         toks[j + 1].text[1:-1], t.line, body, params, table, inactive, expected_failure,
                     ))
@@ -2047,8 +2101,8 @@ def token_units(path: str, text: str, lang: str) -> list[Unit]:
                 for k, t in enumerate(body[:-2])
             )
         ) or bool(shared and any(t.kind == "id" and t.text in shared for t in body))
-        if stateful and not key:
-            key = f"{path}::state"
+        if stateful:
+            key = f"{path}::state {key}"
         stmts = split_statements(body, lang)
         pieces = [piece for stmt in stmts for piece in classify(stmt, lang)]
         names = local_names([p for _, p in pieces], lang)

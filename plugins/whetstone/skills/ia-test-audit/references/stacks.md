@@ -118,10 +118,10 @@ pin, not the message text.
 
 | Stack | Resolved | Not resolved |
 |---|---|---|
-| Python | fixture parameters, `parametrize` cases (a plain test can match one case), module constants, same-module helper defaults, observation bindings | conftest fixture bodies, imported helpers and constants, `setUp` state |
+| Python | fixture parameters, `parametrize` cases (a plain test can match one case), module constants, same-module helper defaults, observation bindings | class-level and `pytestmark` `parametrize` cases (the table's text is compared), conftest fixture bodies, imported helpers and constants, `setUp` state |
 | Rust | `let` locals; `#[rstest]`/`#[test_case]` attributes as the data source | helper bodies; each parametrized fn is one unit |
-| PHP | `$variables`; `->assert*` chains split from the request; data provider name and parameters as the data source | `setUp`, `$this->` properties (a stateful body pairs only within its own file), provider rows |
-| JS/TS | `const`/`let`/`var` locals; `it.each` tables as the data source; explicit skips and todos excluded from groups | `beforeEach`, module-level mocks, reordered statements, conditional skips |
+| PHP | `$variables`; `->assert*` chains split from the request; data providers, `TestWith` rows, Pest `->with()` datasets, and parameters as the data source | `setUp`, `$this->` properties (a stateful body pairs only within its own file), rows built by a provider method |
+| JS/TS | `const`/`let`/`var` locals; `it.each` and `describe.each` tables as the data source; explicit skips and todos excluded from groups | `beforeEach`, module-level mocks, reordered statements, conditional skips |
 
 The status, polarity, harness, and clique gates apply to every stack. Two refinements are
 Python only: literals that select what to read are not counted as signal, and a test whose
