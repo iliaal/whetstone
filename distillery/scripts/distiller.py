@@ -2824,12 +2824,10 @@ def analyze_misfires(min_examples=30, include_stale=False):
         "irrelevant_task_samples": [],
     })
 
-    # Load skill keywords for relevance checking
-    skill_keywords_cache = {}
-    for skill_dir in (PLUGIN_DIR / "skills").iterdir():
-        skill_file = skill_dir / "SKILL.md"
-        if skill_file.exists():
-            skill_keywords_cache[skill_dir.name] = _extract_skill_keywords(skill_file.read_text())
+    # Match stored owner names exactly, but read a SKILL.md only when an
+    # eligible history row needs its relevance keywords.
+    skill_paths = {skill_dir.name: skill_dir / "SKILL.md"
+                   for skill_dir in (PLUGIN_DIR / "skills").iterdir()}
 
     # Harvest copies the same prompt to each injected skill's file. Reuse its
     # tokens only for co-injections, and do not retain large prompts.
@@ -2837,10 +2835,18 @@ def analyze_misfires(min_examples=30, include_stale=False):
 
     total_examples = 0
     stale_count = 0
+    previous_owner = None
+    rules = None
+    keywords = None
     for owner_skill, ex in _iter_misfire_rows():
+        # The iterator groups rows by owner directory.
+        if owner_skill != previous_owner:
+            rules = None if include_stale else _staleness_rules(owner_skill, manifest)
+            keywords = None
+            previous_owner = owner_skill
         if not include_stale:
-            staleness = _is_example_stale(ex, owner_skill, manifest)
-            if staleness["pattern_stale"] or staleness["model_stale"]:
+            _, pattern_stale, model_stale = _example_staleness(ex, rules)
+            if pattern_stale or model_stale:
                 stale_count += 1
                 continue
         total_examples += 1
@@ -2865,7 +2871,10 @@ def analyze_misfires(min_examples=30, include_stale=False):
             stats["negative"] += 1
 
         # Check relevance against the owner skill's keywords
-        keywords = skill_keywords_cache.get(owner_skill, set())
+        if keywords is None:
+            skill_file = skill_paths.get(owner_skill)
+            keywords = (_extract_skill_keywords(skill_file.read_text())
+                        if skill_file is not None and skill_file.exists() else set())
         if keywords:
             tokenize = cached_task_keywords if len(injected) > 1 and len(task_input) <= 512 else _task_keywords
             is_rel, _ = _check_skill_relevance(task_input, keywords, tokenize=tokenize)
