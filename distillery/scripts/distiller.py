@@ -2760,8 +2760,8 @@ def _check_skill_relevance(task_input, skill_keywords, threshold=2, *, tokenize=
     return len(overlap) >= threshold, len(overlap)
 
 
-def _iter_aggregate_report_rows(sessions_file):
-    """Decode history rows and validate fields common to both reports."""
+def _iter_report_history_rows(sessions_file):
+    """Decode history rows and validate fields shared by reports and diagnosis."""
     with sessions_file.open("rb") as history:
         for line in history:
             if not line.strip():
@@ -2788,7 +2788,7 @@ def _iter_misfire_rows():
         sessions_file = skill_dir / "sessions.jsonl"
         if not sessions_file.exists():
             continue
-        for row in _iter_aggregate_report_rows(sessions_file):
+        for row in _iter_report_history_rows(sessions_file):
             if not isinstance(row.get("task_input", ""), str):
                 continue
             injected = row.get("injected_skills", [])
@@ -2942,7 +2942,7 @@ def analyze_outcomes(min_examples=5, include_stale=False):
             continue
         skill_name = skill_dir.name
         rules = None if include_stale else _staleness_rules(skill_name, manifest)
-        for ex in _iter_aggregate_report_rows(sessions_file):
+        for ex in _iter_report_history_rows(sessions_file):
             project = ex.get("project", "_unknown")
             if not isinstance(project, str):
                 continue
@@ -3471,20 +3471,19 @@ def _diagnose_load(skill_name, max_examples, include_stale):
 
     negatives = []
     stale_count = 0
-    with open(sessions_path) as f:
-        for line in f:
-            line = line.strip()
-            if not line:
+    for ex in _iter_report_history_rows(sessions_path):
+        if ex.get("signal") != "negative":
+            continue
+        # Missing fields in older snapshots retain the prompt's existing defaults.
+        if any(not isinstance(ex.get(field, ""), str)
+               for field in ("task_input", "agent_output", "session_id")):
+            continue
+        if not include_stale:
+            staleness = _is_example_stale(ex, skill_name, manifest)
+            if staleness["content_stale"] or staleness["model_stale"]:
+                stale_count += 1
                 continue
-            ex = json.loads(line)
-            if ex.get("signal") != "negative":
-                continue
-            if not include_stale:
-                staleness = _is_example_stale(ex, skill_name, manifest)
-                if staleness["content_stale"] or staleness["model_stale"]:
-                    stale_count += 1
-                    continue
-            negatives.append(ex)
+        negatives.append(ex)
 
     if stale_count:
         print(f"  Filtered {stale_count} stale negative examples (use --include-stale to include)", file=sys.stderr)
