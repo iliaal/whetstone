@@ -188,6 +188,172 @@ class DetectorCliTests(unittest.TestCase):
             {"skipped copy": "skip", "nested copy": "skipped suite", "pending": "todo"},
         )
 
+    def redundant_pairs(self, name, source):
+        """Test names of each REDUNDANT group in one file, asserting that both tests were found."""
+        self.write(name, source)
+        result = self.run_detector("duplicate_tests.py", name, "--json", "--jobs", "1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["tests"], 2, source)
+        return [[m["test"] for m in g["members"]] for g in report["groups"] if g["kind"] == "REDUNDANT"]
+
+    def assert_data_source_separates(self, name, template, one, other):
+        """The template's two tests are duplicates with one data source and distinct with two."""
+        for second, count in ((one, 1), (other, 0)):
+            with self.subTest(first=one, second=second):
+                source = template.replace("@ONE@", one).replace("@TWO@", second)
+                self.assertEqual(len(self.redundant_pairs(name, source)), count, source)
+
+    def test_python_tables_that_are_not_expanded_still_separate_tests(self):
+        body = "    result = run(n)\n    assert result.ok\n"
+        functions = f"import pytest\n@ONE@\ndef test_a(n):\n{body}\n@TWO@\ndef test_b(n):\n{body}"
+        for one, other in (
+            ("('n', SMALL)", "('n', LARGE)"),
+            ("('n', rows(1))", "('n', rows(2))"),
+            ("(NAMES, [1])", "(NAMES, [2])"),
+            ("(*SMALL)", "(*LARGE)"),
+            ("('n, m', [PAIR])", "('n, m', [OTHER])"),
+            ("(argnames='n', argvalues=[1])", "(argnames='n', argvalues=[2])"),
+        ):
+            mark = "@pytest.mark.parametrize"
+            self.assert_data_source_separates("test_fn.py", functions, mark + one, mark + other)
+        method = "    def test_a(self, n):\n        result = run(n)\n        assert result.ok\n"
+        self.assert_data_source_separates(
+            "test_class.py",
+            f"import pytest\n@pytest.mark.parametrize('n', [@ONE@])\nclass TestA:\n{method}\n"
+            f"@pytest.mark.parametrize('n', [@TWO@])\nclass TestB:\n{method}",
+            "1",
+            "2",
+        )
+        self.assert_data_source_separates(
+            "test_mark.py",
+            f"import pytest\nclass TestA:\n    pytestmark = pytest.mark.parametrize('n', @ONE@)\n{method}\n"
+            f"class TestB:\n    pytestmark = pytest.mark.parametrize('n', @TWO@)\n{method}",
+            "[1]",
+            "[2]",
+        )
+
+    def test_rstest_named_and_listed_cases_separate_tests(self):
+        body = "{ let r = run(n); assert!(r.ok); }"
+        self.assert_data_source_separates(
+            "named.rs",
+            f"#[rstest]\n#[case::first(@ONE@)]\nfn a(#[case] n: u32) {body}\n"
+            f"#[rstest]\n#[case::second(@TWO@)]\nfn b(#[case] n: u32) {body}\n",
+            "1",
+            "2",
+        )
+        listed = f"#[@ONE@]\nfn a(n: u32) {body}\n#[@TWO@]\nfn b(n: u32) {body}\n"
+        self.assert_data_source_separates("listed.rs", listed, "rstest(n, case(1))", "rstest(n, case(2))")
+        self.assert_data_source_separates("test_case.rs", listed, "test_case(1)", "test_case(2)")
+
+    def test_phpunit_data_sources_separate_tests(self):
+        body = "{ $r = run($n); $this->assertTrue($r->ok()); }"
+        template = (
+            f"<?php class T extends TestCase {{\n    @ONE@\n    public function testA(int $n): void {body}\n"
+            f"    @TWO@\n    public function testB(int $n): void {body}\n}}\n"
+        )
+        shared = "\n    ".join(f"#[TestWith([{n}])]" for n in range(10, 30))
+        for one, other in (
+            ("#[DataProvider('rows')]", "#[DataProvider('other')]"),
+            ("#[DataProvider(methodName: 'rows')]", "#[DataProvider(methodName: 'other')]"),
+            (r"#[\PHPUnit\Framework\Attributes\DataProvider('rows')]",
+             r"#[\PHPUnit\Framework\Attributes\DataProvider('other')]"),
+            ("#[DataProviderExternal(Rows::class, 'rows')]", "#[DataProviderExternal(Rows::class, 'other')]"),
+            ("#[DataProviderClosure(static fn () => [[1]])]", "#[DataProviderClosure(static fn () => [[2]])]"),
+            ("#[TestWith([1])]", "#[TestWith([2])]"),
+            ("#[TestWith([1]), TestWith([3])]", "#[TestWith([1]), TestWith([4])]"),
+            (f"#[TestWith([1])]\n    {shared}", f"#[TestWith([2])]\n    {shared}"),
+            ("#[TestWithJson('[1]')]", "#[TestWithJson('[2]')]"),
+            ("/** @dataProvider rows */", "/** @dataProvider other */"),
+            ("/** @dataProvider Rows::rows */", "/** @dataProvider Rows::other */"),
+            ("/** @testWith [1] */", "/** @testWith [2] */"),
+            ("/**\n     * @testWith [1]\n     *           [3]\n     * @group x\n     */",
+             "/**\n     * @testWith [1]\n     *           [4]\n     * @group x\n     */"),
+        ):  # fmt: skip
+            self.assert_data_source_separates("DataTest.php", template, one, other)
+        relaid = template.replace("@ONE@", "/** @testWith [1]\n     *    [2]\n     * @group x\n     */")
+        relaid = relaid.replace("@TWO@", "/**\n     * @testWith\n     * [1]\n     * [2] */")
+        self.assertEqual(self.redundant_pairs("DataTest.php", relaid), [["testA", "testB"]])
+
+    def test_phpunit_test_markers_belong_to_their_own_method(self):
+        rows = "\n    ".join(f"#[TestWith([{n}])]" for n in range(5))
+        self.write(
+            "MarkerTest.php",
+            "<?php class T extends TestCase {\n"
+            f"    #[Test]\n    {rows}\n    public function farMarker(int $n): void {{ $this->assertTrue(run($n)); }}\n"
+            r"    #[\PHPUnit\Framework\Attributes\Test]" "\n    public function qualifiedMarker(): void { $this->go(); }\n"
+            "    private function helperOfMarker(): void {}\n"
+            "    #[UsesClass(Test::class)]\n    private function otherMarker(): void {}\n"
+            "    /** @test */\n    public function documentedMarker(): void { $this->go(); }\n"
+            "    private function lastMarker(): void {}\n}\n",
+        )  # fmt: skip
+        result = self.run_detector("duplicate_tests.py", "MarkerTest.php", "--explain", "Marker")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            re.findall(r"^MarkerTest\.php:\d+  (\w+)", result.stdout, re.MULTILINE),
+            ["farMarker", "qualifiedMarker", "documentedMarker"],
+            result.stdout,
+        )
+
+    def test_pest_dataset_chains_separate_tests(self):
+        body = "function (int $n) { $r = run($n); expect($r->ok())->toBeTrue(); })"
+        for chain in ("->with(@)", "->group('x')->with(@)", "->only->with(@)", "->with([9])->with(@)"):
+            one, two = chain.replace("@", "@ONE@"), chain.replace("@", "@TWO@")
+            self.assert_data_source_separates(
+                "PestTest.php", f"<?php uses(T::class);\nit('a', {body}{one};\nit('b', {body}{two};\n", "[1]", "[2]"
+            )
+        grouped = f"<?php uses(T::class);\nit('a', {body}->group('x')->with([1]);\nit('b', {body}->group('y')->with([1]);\n"
+        self.assertEqual(self.redundant_pairs("GroupTest.php", grouped), [["a", "b"]])
+        self.assert_data_source_separates(
+            "SuiteTest.php",
+            f"<?php uses(T::class);\ndescribe('x', function () {{ it('a', {body}; }})->with(@ONE@);\n"
+            f"describe('y', function () {{ it('b', {body}; }})->with(@TWO@);\n",
+            "[1]",
+            "[2]",
+        )
+
+    def test_javascript_suite_tables_separate_tests(self):
+        def suites(call):
+            nested = "{ it('t', () => { const r = run(n); expect(r.ok).toBe(true); }); }"
+            return "".join(f"{call.replace('@', x)}('{x}', (n) => {nested});\n" for x in ("@ONE@", "@TWO@"))
+
+        for call in ("describe.each(@)", "describe.for(@)", "describe.only.each(@)"):
+            self.assert_data_source_separates("suite.test.js", suites(call), "[1]", "[2]")
+        self.assert_data_source_separates("suite.test.js", suites("describe.each`n\n${@}`"), "1", "2")
+        case = "('t', (n) => { const r = run(n); expect(r.ok).toBe(true); });\n"
+        self.assert_data_source_separates("case.test.js", f"it.each(@ONE@){case}it.each(@TWO@){case}", "[1]", "[2]")
+        table = "describe.each([1])('s', (n) => { it.each([5])('t', (m) => { expect(run(n, m)).toBe(1); }); });"
+        nested = f"{table}\ndescribe('plain', () => {{ {table} }});\n"
+        self.assertEqual(self.redundant_pairs("nested.test.js", nested), [["t", "t"]])
+
+    def test_unfinished_data_sources_do_not_stop_the_scan(self):
+        php_test = "test('a', function () { expect(run(1))->toBe(2); })"
+        for name, source in (
+            ("open.php", "] function testA() { $this->assertTrue(run(1)); }"),
+            ("chain.php", f"<?php ; {php_test}->"),
+            ("with.php", f"<?php ; {php_test}->with"),
+            ("describe.php", f"<?php ; {php_test}; describe"),
+            ("suite.js", "test('a', () => { expect(run(1)).toBe(2); });\ndescribe.each([1])"),
+            ("modifier.js", "test('a', () => { expect(run(1)).toBe(2); });\ndescribe."),
+        ):
+            with self.subTest(source=source):
+                self.write(name, source)
+                result = self.run_detector("duplicate_tests.py", name, "--json", "--jobs", "1")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["tests"], 1)
+
+    def test_tables_do_not_pair_stateful_tests_across_files(self):
+        source = (
+            "let state;\nbeforeEach(() => { state = make(); });\n"
+            "describe.each([1])('s', (n) => { it('t', () => { state.run(n); expect(state.ok).toBe(true); }); });\n"
+        )
+        self.write("a.test.js", source)
+        self.write("b.test.js", source)
+        result = self.run_detector("duplicate_tests.py", "*.test.js", "--json", "--jobs", "1", "--cross-file")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual((report["tests"], report["groups"]), (2, []))
+
     def test_duplicate_detector_keeps_execution_states_separate(self):
         py_body = "    result = run('fixture payload')\n    assert result == 'expected'\n"
         self.write(
