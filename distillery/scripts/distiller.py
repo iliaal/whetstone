@@ -2338,15 +2338,14 @@ def _parse_session(jsonl_path, *, is_subagent=False):
     if not turns:
         return None
 
-    # Extract project name from path
-    # ~/.claude/projects/<project-name>/session-id.jsonl
-    # ~/.claude/projects/<project-name>/session-id/subagents/agent-xxx.jsonl
-    project = ""
+    # The discovery layout fixes the project position relative to the trace.
+    # CLAUDE_CONFIG_DIR can itself be nested under a directory named projects,
+    # and project/session directory names can also be "projects".
     parts = jsonl_path.parts
-    for i, p in enumerate(parts):
-        if p == "projects" and i + 1 < len(parts):
-            project = parts[i + 1]
-            break
+    project_offset = 4 if is_subagent else 2
+    project = (parts[-project_offset]
+               if len(parts) > project_offset and parts[-project_offset - 1] == "projects"
+               else "")
 
     # Injected skills arrive as a SubagentStart hook_additional_context
     # attachment (5.1.0+) or, in older traces, as a header prepended to the
