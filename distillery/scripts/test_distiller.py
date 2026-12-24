@@ -2305,6 +2305,7 @@ class TestDiagnoseParsing:
         r = distiller._diagnose_parse("x", self._resp([{}]), [1], [1], [1])
         assert len(r["schema_violations"]) == 1
         assert r["schema_violations"][0]["index"] == 0
+        assert r["findings"] == []
 
     def test_fenced_response_parsed(self):
         findings = [{"category": "other", "smallest_failing_decision": "cause unclear",
@@ -2317,6 +2318,132 @@ class TestDiagnoseParsing:
     def test_unparseable_returns_error(self):
         r = distiller._diagnose_parse("x", "totally not json", [1, 2], [1], [1])
         assert "error" in r
+
+
+    @staticmethod
+    def _valid():
+        return {"category": "weak_output", "smallest_failing_decision": "template missing",
+                "frequency": "1 of 1", "example_cases": [1],
+                "proposed_edit": {"file": "SKILL.md", "change": "add template"},
+                "deferred_reason": ""}
+
+    def test_valid_findings_remain_ordered_with_original_violation_indices(self):
+        good = self._valid()
+        deferred = {"category": "other", "smallest_failing_decision": "cause unclear",
+                    "deferred_reason": "need more evidence"}
+        first = {**good, "category": "wrong_trigger"}
+        report = distiller._diagnose_parse("x", self._resp([
+            deferred, None, good, first]), [1], [1], [1])
+        assert report["findings"] == [first, good, deferred]
+        assert [v["index"] for v in report["schema_violations"]] == [1]
+
+    @pytest.mark.parametrize("value", [None, 3, [], {"unexpected": True}])
+    @pytest.mark.parametrize("field", ["category", "smallest_failing_decision",
+                                        "frequency", "deferred_reason"])
+    def test_wrong_typed_finding_field_is_skipped(self, field, value):
+        good = self._valid()
+        bad = {**good, field: value}
+        report = distiller._diagnose_parse("x", self._resp([good, bad, good]), [1], [1], [1])
+        assert report["findings"] == [good, good]
+        assert [v["index"] for v in report["schema_violations"]] == [1]
+        assert field in " ".join(report["schema_violations"][0]["issues"])
+
+    @pytest.mark.parametrize("value", [None, 3, [], "not an edit"])
+    def test_wrong_typed_edit_object_is_skipped(self, value):
+        good = self._valid()
+        report = distiller._diagnose_parse("x", self._resp([
+            {**good, "proposed_edit": value}, good]), [1], [1], [1])
+        assert report["findings"] == [good]
+        assert report["schema_violations"][0]["index"] == 0
+        assert "proposed_edit" in " ".join(report["schema_violations"][0]["issues"])
+
+    @pytest.mark.parametrize("value", [None, 3, [], {"nested": "string"}])
+    @pytest.mark.parametrize("field", ["file", "change"])
+    def test_wrong_typed_edit_field_is_skipped(self, field, value):
+        good = self._valid()
+        bad = {**good, "proposed_edit": {**good["proposed_edit"], field: value}}
+        report = distiller._diagnose_parse("x", self._resp([good, bad]), [1], [1], [1])
+        assert report["findings"] == [good]
+        assert report["schema_violations"][0]["index"] == 1
+        assert "proposed_edit." + field in " ".join(report["schema_violations"][0]["issues"])
+
+    @pytest.mark.parametrize("value", [None, 3, [], "finding"])
+    def test_wrong_typed_finding_is_skipped(self, value):
+        good = self._valid()
+        report = distiller._diagnose_parse("x", self._resp([value, good]), [1], [1], [1])
+        assert report["findings"] == [good]
+        assert report["schema_violations"][0]["index"] == 0
+
+    @pytest.mark.parametrize("value", [None, 3, {}, "1", [None], [[1]], [True]])
+    def test_wrong_typed_example_cases_is_skipped(self, value):
+        good = self._valid()
+        report = distiller._diagnose_parse("x", self._resp([
+            {**good, "example_cases": value}, good]), [1], [1], [1])
+        assert report["findings"] == [good]
+        assert report["schema_violations"][0]["index"] == 0
+        assert "example_cases" in " ".join(report["schema_violations"][0]["issues"])
+
+    @pytest.mark.parametrize("value", [None, 3, [], {}])
+    def test_non_text_response_is_error(self, value):
+        report = distiller._diagnose_parse("x", value, [1], [1], [1])
+        assert report["error"] == "Diagnosis response must be text"
+
+    @pytest.mark.parametrize("value", [None, 3, [], "analysis"])
+    def test_non_object_analysis_is_error(self, value):
+        report = distiller._diagnose_parse("x", json.dumps(value), [1], [1], [1])
+        assert "error" in report
+
+    @pytest.mark.parametrize("value", [None, 3, {}, "not a list"])
+    def test_non_array_findings_is_error(self, value):
+        report = distiller._diagnose_parse("x", self._resp(value), [1], [1], [1])
+        assert "error" in report
+
+    @pytest.mark.parametrize("value", [None, 3, [], {}])
+    def test_non_string_summary_is_error(self, value):
+        report = distiller._diagnose_parse("x", self._resp([], summary=value), [1], [1], [1])
+        assert "error" in report
+
+    @pytest.mark.parametrize("format_result,malformed_report", [
+        (False, "mixed"), (False, "shape"), (False, "syntax"), (False, "non-text"),
+        (True, "mixed"), (True, "shape"), (True, "syntax"),
+    ])
+    def test_cli_returns_structured_failure_and_keeps_valid_findings(
+            self, tmp_path, monkeypatch, capsys, format_result, malformed_report):
+        skill = tmp_path / "SKILL.md"
+        skill.write_text("# Widget calibration\nCalibrate widgets.\n")
+        monkeypatch.setattr(distiller, "_find_skill_path", lambda _: skill)
+        monkeypatch.setattr(distiller, "_load_skill_manifest", lambda: {})
+        monkeypatch.setattr(distiller, "EVAL_DATA_DIR", tmp_path)
+        _write_session_examples(tmp_path, "widget", [
+            {"signal": "negative", "task_input": "Calibrate widget", "session_id": "s1"}])
+        good = self._valid()
+        response = {
+            "mixed": self._resp([good, {"category": [], "proposed_edit": {"file": None}}, good]),
+            "shape": self._resp(None),
+            "syntax": "not JSON",
+            "non-text": None,
+        }[malformed_report]
+        judge = mock.Mock(return_value={"status": "ok", "response": response})
+        monkeypatch.setattr(distiller, "_claude_cli_request", judge)
+        argv = ["distiller.py", "diagnose-negatives", "widget", "--include-stale"]
+        if format_result:
+            path = tmp_path / "response.json"
+            path.write_text(response)
+            argv += ["--format-result", "--response", "@" + str(path)]
+        monkeypatch.setattr(sys, "argv", argv)
+        with pytest.raises(SystemExit) as exc:
+            distiller.main()
+        assert exc.value.code == 2
+        captured = capsys.readouterr()
+        report = json.loads(captured.out)
+        assert judge.call_count == int(not format_result)
+        if malformed_report != "mixed":
+            assert "error" in report
+        else:
+            assert report["findings"] == [good, good]
+            assert [v["index"] for v in report["schema_violations"]] == [1]
+            if not format_result:
+                assert "Schema violations" in captured.err
 
 
 class TestMalformedSessionText:
