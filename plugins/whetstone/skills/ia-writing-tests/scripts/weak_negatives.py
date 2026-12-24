@@ -52,6 +52,7 @@ def expand(patterns: list[str]) -> list[str]:
 
 
 Hit = tuple[str, int, str, str, str]
+KINDS = ("status-only", "or-alternative", "bare-throw", "should-panic")
 
 GENERIC_ERRORS = {
     "Exception",
@@ -160,6 +161,13 @@ def _py_detail_checked(func: ast.AST) -> bool:
     return False
 
 
+def _expects_generic(node: ast.AST) -> bool:
+    """A tuple of exception types is as weak as its most generic member."""
+    if isinstance(node, ast.Tuple):
+        return any(_expects_generic(item) for item in node.elts)
+    return ast.unparse(node).split(".")[-1] in GENERIC_ERRORS
+
+
 STMT_LIST_FIELDS = ("body", "orelse", "finalbody", "handlers", "cases")
 
 
@@ -199,10 +207,10 @@ def scan_python(path: str, text: str) -> list[Hit]:
                     call = item.context_expr
                     if (
                         isinstance(call, ast.Call)
-                        and ast.unparse(call.func).endswith("raises")
+                        and ast.unparse(call.func).endswith(("raises", "assertRaises"))
                         and not any(k.arg == "match" for k in call.keywords)
                         and call.args
-                        and ast.unparse(call.args[0]).split(".")[-1] in GENERIC_ERRORS
+                        and _expects_generic(call.args[0])
                     ):
                         var = item.optional_vars
                         used = var is not None and any(
@@ -213,6 +221,11 @@ def scan_python(path: str, text: str) -> list[Hit]:
                         )
                         if not used:
                             hits.append((path, node.lineno, "bare-throw", func.name, ast.unparse(call)[:140]))
+            # raises(X, f) as a statement drops the exception, and its keywords go to f, match= included.
+            if isinstance(node, ast.Expr) and isinstance(call := node.value, ast.Call):
+                name = ast.unparse(call.func).split(".")[-1]
+                if name in ("raises", "assertRaises") and len(call.args) > 1 and _expects_generic(call.args[0]):
+                    hits.append((path, node.lineno, "bare-throw", func.name, ast.unparse(call)[:140]))
         if status_line is not None and not _py_detail_checked(func):
             hits.append(
                 (path, status_line, "status-only", func.name, "status/exit code is the only refusal evidence")
@@ -272,7 +285,7 @@ def scan_js(path: str, text: str) -> list[Hit]:
 PHP_START = re.compile(
     r"function\s+(?P<name>test\w*)\s*\("
     r"|(?:#\[Test\]|@test)[\s\S]{0,200}?function\s+(?P<name2>\w+)\s*\("
-    r"|^\s*(?:it|test)\s*\(\s*(['\"])(?P<name3>.+?)\3",
+    r"|^[^\S\n]*(?:it|test)\s*\(\s*(['\"])(?P<name3>.+?)\3",
     re.MULTILINE,
 )
 PHP_STATUS = re.compile(
@@ -366,7 +379,7 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("patterns", nargs="+", help="globs of test files (** allowed)")
-    parser.add_argument("--kind", action="append", help="only report these kinds")
+    parser.add_argument("--kind", action="append", choices=KINDS, help="only report these kinds")
     args = parser.parse_args()
 
     pattern_files = [(pattern, expand([pattern])) for pattern in args.patterns]

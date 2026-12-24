@@ -55,6 +55,84 @@ class DetectorCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("[bare-throw]", result.stdout)
 
+    def weak_rows(self, name, source):
+        """(line, kind, test) of each weak_negatives hit in one file."""
+        self.write(name, source)
+        result = self.run_detector("weak_negatives.py", name)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = re.findall(r"^[^:\n]+:(\d+)  \[([\w-]+)\]  (.+?)  -- ", result.stdout, re.MULTILINE)
+        return [(int(line), kind, test) for line, kind, test in rows]
+
+    def test_pest_hits_name_the_line_of_the_test(self):
+        body = "function () { $this->get('/x')->assertForbidden(); });\n"
+        source = f"<?php\n\nit('a', {body}\n\n    test('b', {body}\t\r\nit('c', {body}"
+        self.assertEqual(
+            self.weak_rows("ATest.php", source),
+            [(3, "status-only", "a"), (6, "status-only", "b"), (8, "status-only", "c")],
+        )
+
+    def test_generic_python_raises_forms_are_candidates(self):
+        for statement, count in (
+            ("with pytest.raises(ValueError): f()", 1),
+            ("with pytest.raises((KeyError, ValueError)): f()", 1),
+            ("with pytest.raises((AppError, (OtherError, builtins.ValueError))): f()", 1),
+            ("with pytest.raises((AppError, OtherError)): f()", 0),
+            ("with pytest.raises((KeyError, ValueError), match='x'): f()", 0),
+            ("pytest.raises(ValueError, f)", 1),
+            ("raises((AppError, ValueError), f, 1)", 1),
+            ("pytest.raises(ValueError, f, match='x')", 1),
+            ("pytest.raises(AppError, f)", 0),
+            ("pytest.raises(ValueError)", 0),
+            ("pytest.raises(ValueError, f).match('x')", 0),
+            ("error = pytest.raises(ValueError, f)", 0),
+            ("with self.assertRaises(ValueError): f()", 1),
+            ("with self.assertRaises(AppError): f()", 0),
+            ("with self.assertRaisesRegex(ValueError, 'x'): f()", 0),
+            ("self.assertRaises(ValueError, f)", 1),
+            ("self.assertRaisesRegex(ValueError, 'x', f)", 0),
+            ("self.assertRaises(ValueError)", 0),
+            ("check(ValueError, f)", 0),
+        ):
+            with self.subTest(statement=statement):
+                rows = self.weak_rows("test_a.py", f"def test_a(self):\n    {statement}\n")
+                self.assertEqual(rows, [(2, "bare-throw", "test_a")] * count)
+        source = "def test_a(self):\n    with self.assertRaises(ValueError) as caught:\n        f()\n    check(caught)\n"
+        self.assertEqual(self.weak_rows("test_a.py", source), [])
+
+    def test_detectors_refuse_an_unknown_kind(self):
+        body = "    with pytest.raises(ValueError): f()\n"
+        self.write("test_a.py", f"def test_a():\n{body}\ndef test_b():\n{body}")
+        for script, found, others in (
+            ("weak_negatives.py", "bare-throw", ("status-only", "or-alternative", "should-panic")),
+            ("duplicate_tests.py", "REDUNDANT", ("SUBSUMED", "FOLD", "PARAMETRIZE")),
+        ):
+            with self.subTest(script=script):
+                kept = self.run_detector(script, "test_a.py", "--kind", found, "--kind", others[0])
+                self.assertEqual(kept.returncode, 0, kept.stderr)
+                self.assertIn(found, kept.stdout)
+                for kind in others:
+                    dropped = self.run_detector(script, "test_a.py", "--kind", kind)
+                    self.assertEqual(dropped.returncode, 0, dropped.stderr)
+                    self.assertNotIn(found, dropped.stdout)
+                unknown = self.run_detector(script, "test_a.py", "--kind", f"{found}x")
+                self.assertEqual((unknown.returncode, unknown.stdout), (2, ""))
+                self.assertIn(f"invalid choice: '{found}x'", unknown.stderr)
+
+    def test_duplicate_groups_are_reported_strongest_first(self):
+        def test(name, *checks):
+            return f"def {name}():\n    r = {name[5:-1]}('{name[5:-1]}')\n" + "".join(f"    assert {c}\n" for c in checks)
+
+        self.write(
+            "test_a.py",
+            test("test_fold1", "r.a == 'one'", "r.b == 'two'") + test("test_fold2", "r.a == 'one'", "r.c == 'six'")
+            + test("test_sub1", "r.a == 'one'") + test("test_sub2", "r.a == 'one'", "r.b == 'two'")
+            + test("test_same1", "r.a == 'one'") + test("test_same2", "r.a == 'one'"),
+        )  # fmt: skip
+        result = self.run_detector("duplicate_tests.py", "test_a.py", "--json", "--jobs", "1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        kinds = [group["kind"] for group in json.loads(result.stdout)["groups"]]
+        self.assertEqual(kinds, ["REDUNDANT", "SUBSUMED", "FOLD"])
+
     def test_missing_glob_and_unsupported_only_input_are_not_clean_scans(self):
         self.write("notes.txt", "test definitions are not in a supported language")
         for script in ("weak_negatives.py", "duplicate_tests.py"):
@@ -971,6 +1049,16 @@ class DetectorCliTests(unittest.TestCase):
                 "app.py:4  price {price} exceeds the configured ceiling",
             ],
         )
+
+    def test_guard_pins_reads_backtick_strings_in_every_javascript_extension(self):
+        for extension in ("js", "jsx", "ts", "tsx", "mjs", "cjs", "mts", "cts"):
+            with self.subTest(extension=extension):
+                self.write(f"app.{extension}", "throw new Error(`token has expired: ${name}`);\n")
+                self.write(f"test.{extension}", "expect(run).toThrow(`token has expired: abc`);\n")
+                pinned = self.run_detector("guard_pins.py", "--src", f"app.{extension}", "--tests", f"test.{extension}")
+                self.assertIn("1 distinct guard literals in 1 source files; 0 contain", pinned.stdout)
+                alone = self.run_detector("guard_pins.py", "--src", f"app.{extension}")
+                self.assertIn("1 distinct guard literals in 1 source files; 1 contain", alone.stdout)
 
     def test_guard_pins_requires_template_fragments_in_order_without_overlap(self):
         self.write(
