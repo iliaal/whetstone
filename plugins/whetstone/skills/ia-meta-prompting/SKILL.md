@@ -15,7 +15,7 @@ Use a command only when the user asks for it, in these words or their own; sever
 | Command | Add |
 |---|---|
 | `/adversarial`, `/argue` | The strongest case against the answer, blind spots included |
-| `/verify`, `/check` | Test the claim and each premise under it against sources or code; say which were wrong and correct the answer |
+| `/verify`, `/check`, `/verify-think` | Test the claim and each premise under it against sources or code; say which were wrong and correct the answer |
 | `/premortem` | It has already failed: what caused it, how it would have shown, what prevents it |
 | `/edge`, `/break` | Concrete inputs, states, and timings that break it |
 | `/assumptions` | What the question takes for granted, and what changes if it is false |
