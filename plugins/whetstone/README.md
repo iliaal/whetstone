@@ -8,7 +8,7 @@ AI-powered development tools that get smarter with every use. Make each unit of 
 |-----------|-------|
 | Agents | 18 |
 | Commands | 19 |
-| Skills | 29 |
+| Skills | 28 |
 | Hooks | 4 |
 | MCP Servers | 1 |
 
@@ -105,7 +105,7 @@ All workflow commands use the `ia-` prefix to avoid collisions with built-in com
 | [`ia-c-systems`](skills/ia-c-systems/SKILL.md) | C11+ systems code, memory safety, sanitizers, native extensions |
 | [`ia-cpp-systems`](skills/ia-cpp-systems/SKILL.md) | C++17+ RAII and ownership, API/ABI boundaries, CMake tooling |
 | [`ia-nodejs-backend`](skills/ia-nodejs-backend/SKILL.md) | Node.js backend patterns: Express/Fastify, TypeScript, validation |
-| [`ia-php-laravel`](skills/ia-php-laravel/SKILL.md) | Modern PHP 8.4 and Laravel patterns, PHPUnit testing |
+| [`ia-php-laravel`](skills/ia-php-laravel/SKILL.md) | Modern PHP 8.4/8.5 and Laravel patterns, PHPUnit testing |
 | [`ia-python-services`](skills/ia-python-services/SKILL.md) | Python CLI tools, async parallelism, FastAPI services |
 | [`ia-rust-systems`](skills/ia-rust-systems/SKILL.md) | Rust CLI tools, axum services, async concurrency, and Cargo workspaces |
 | [`ia-terraform`](skills/ia-terraform/SKILL.md) | Terraform/OpenTofu configuration, modules, testing, state |
@@ -125,7 +125,7 @@ All workflow commands use the `ia-` prefix to avoid collisions with built-in com
 |-------|-------------|
 | [`ia-code-review`](skills/ia-code-review/SKILL.md) | Two-stage code reviews with severity-ranked findings |
 | [`ia-receiving-code-review`](skills/ia-receiving-code-review/SKILL.md) | Process review feedback critically: verify, push back, no blind agreement |
-| [`ia-debugging`](skills/ia-debugging/SKILL.md) | Systematic root-cause debugging with anti-rationalization patterns |
+| [`ia-debugging`](skills/ia-debugging/SKILL.md) | Reproduce, prove the cause, and fix it wherever the same mistake occurs |
 | [`ia-verification-before-completion`](skills/ia-verification-before-completion/SKILL.md) | Fresh verification evidence before any completion claim |
 | [`ia-planning`](skills/ia-planning/SKILL.md) | Software implementation planning with file persistence |
 
@@ -134,7 +134,7 @@ All workflow commands use the `ia-` prefix to avoid collisions with built-in com
 | Skill | Description |
 |-------|-------------|
 | [`ia-brainstorming`](skills/ia-brainstorming/SKILL.md) | Explore requirements and approaches through dialogue |
-| [`ia-document-review`](skills/ia-document-review/SKILL.md) | Improve documents through structured self-review |
+| [`ia-document-review`](skills/ia-document-review/SKILL.md) | Check a document against the code and against itself |
 | [`ia-git-worktree`](skills/ia-git-worktree/SKILL.md) | Manage Git worktrees for parallel development |
 | [`ia-md-docs`](skills/ia-md-docs/SKILL.md) | Manages project documentation: AGENTS.md, README.md |
 | [`ia-writing`](skills/ia-writing/SKILL.md) | Prose editing, rewriting, and humanizing text |
@@ -143,7 +143,7 @@ All workflow commands use the `ia-` prefix to avoid collisions with built-in com
 
 | Skill | Description |
 |-------|-------------|
-| [`ia-meta-prompting`](skills/ia-meta-prompting/SKILL.md) | Enhanced reasoning patterns via slash commands |
+| [`ia-meta-prompting`](skills/ia-meta-prompting/SKILL.md) | Slash commands that ask for one kind of scrutiny |
 | [`ia-reflect`](skills/ia-reflect/SKILL.md) | Session retrospective and skill audit |
 
 ### Multi-Agent Orchestration

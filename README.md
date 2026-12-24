@@ -141,9 +141,9 @@ Skills are instructions selected for the task. They guide procedures and identif
 
 | Skill | Description |
 |-------|------------|
-| [ia-react-frontend](plugins/whetstone/skills/ia-react-frontend/SKILL.md) | Decision tree routing most "should I use an effect?" questions to non-effect solutions. Separates state tools by purpose (Zustand for client, React Query for server, nuqs for URL). Enforces React 19 patterns, App Router server/client boundaries, and flags that Server Actions are public endpoints. For React, Next.js, and Vitest/RTL testing. |
-| [ia-nodejs-backend](plugins/whetstone/skills/ia-nodejs-backend/SKILL.md) | Strict layered architecture (routes > services > repos) with no cross-layer HTTP imports. Contract-first API design using Zod schemas as the single source of truth. Requires production patterns such as circuit breakers and load shedding. For Express, Fastify, Hono, or NestJS backends. |
-| [ia-python-services](plugins/whetstone/skills/ia-python-services/SKILL.md) | Mandates modern tooling (uv, ruff, ty) over legacy equivalents. Structured concurrency via `asyncio.TaskGroup`, idempotent background jobs, and structured JSON logging with correlation IDs via `contextvars`. For Python CLI tools, FastAPI services, async workers, or new project setup. |
+| [ia-react-frontend](plugins/whetstone/skills/ia-react-frontend/SKILL.md) | The React failures that types and unit tests miss: a stored choice that outlives a refetch, late answers, two submissions at once, loading/failed/empty as three states, dates, cache keys, focus, and Server Actions as public endpoints. For React, Next.js, Tailwind classes, and locale files. |
+| [ia-nodejs-backend](plugins/whetstone/skills/ia-nodejs-backend/SKILL.md) | The server failures a plain read misses: who may call an endpoint, outcomes that are unknown rather than failed, repeated requests, conditional writes, coercion, limits, and shutdown. For HTTP APIs, Lambda handlers, workers, Express, Fastify, Hono, NestJS, tRPC, or Bun. |
+| [ia-python-services](plugins/whetstone/skills/ia-python-services/SKILL.md) | The Python failures a plain read misses: patterns and prompts against real input, results dropped after the first one, cleanup that throws, async cancellation, retries, and step order. For services, workers, CLIs, asyncio, FastAPI, parsers, and LLM pipelines. |
 | [ia-php-laravel](plugins/whetstone/skills/ia-php-laravel/SKILL.md) | `declare(strict_types=1)` everywhere, PHPStan level 8+, fat models / thin controllers, Form Requests with `toDto()`, event-driven side effects. Prevents N+1 by disabling lazy loading in dev. Defaults to feature tests through the full HTTP stack. For Laravel codebases. |
 | [ia-rust-systems](plugins/whetstone/skills/ia-rust-systems/SKILL.md) | The traps that compile and pass clippy: `unsafe` contracts, `Send`/`Sync` bounds, environment variables in edition 2024, eager arguments, blocking calls in async code. References for Tokio, axum services, CLIs, CI, and performance. For applications, services, and libraries. |
 | [ia-c-systems](plugins/whetstone/skills/ia-c-systems/SKILL.md) | Repo conventions outrank the skill, so it defers on tabs, `goto cleanup`, and macros that return. Names the traps that survive a green sanitizer run, with separate references for memory safety, correctness, ABI, build proof, and PHP extension C. For C11 and later, native extensions, and systems code. |
@@ -155,7 +155,7 @@ Skills are instructions selected for the task. They guide procedures and identif
 | Skill | Description |
 |-------|------------|
 | [ia-postgresql](plugins/whetstone/skills/ia-postgresql/SKILL.md) | BIGINT GENERATED ALWAYS AS IDENTITY over SERIAL, TIMESTAMPTZ over TIMESTAMP, indexes on every FK (Postgres doesn't auto-create them). Includes an unindexed FK detection query and mandates `EXPLAIN (ANALYZE, BUFFERS)` before any optimization claim. For schema design, query tuning, RLS, or partitioning. |
-| [ia-terraform](plugins/whetstone/skills/ia-terraform/SKILL.md) | Specific file organization, `for_each` over `count` to prevent recreation on reordering, remote state with locking, `moved` blocks for renames, and four-tier testing (validate > tflint > plan tests > integration). For Terraform or OpenTofu. |
+| [ia-terraform](plugins/whetstone/skills/ia-terraform/SKILL.md) | The failures that `validate` and a clean plan miss: values changed outside Terraform, replacements, apply order, colliding names, silent alarms, access, and secrets in state. Applies only a reviewed, approved, saved plan. For Terraform or OpenTofu. |
 | [ia-linux-bash-scripting](plugins/whetstone/skills/ia-linux-bash-scripting/SKILL.md) | `set -Eeuo pipefail` as foundation, EXIT traps for cleanup, `printf` over `echo`, arrays over eval, `local` separated from assignment. Production templates for atomic writes, retry with backoff, and script locking. For any Bash script meant for production. |
 
 ### Testing & quality
@@ -164,7 +164,7 @@ Skills are instructions selected for the task. They guide procedures and identif
 |-------|------------|
 | [ia-writing-tests](plugins/whetstone/skills/ia-writing-tests/SKILL.md) | Writing tests and auditing existing ones with one question: which plausible wrong implementation would still pass? A table of inputs that hide a bug, rules for replacing dependencies, and what CI really enforces. Ships stdlib-only detector scripts for auditing a whole suite. |
 | [ia-code-review](plugins/whetstone/skills/ia-code-review/SKILL.md) | Checks specification compliance before code quality, tracks selected-file coverage, and ranks findings by severity and evidence. Selects deep review when 3+ risk signals apply. Reports suggested action routes without editing during review-only work. For PR reviews and code audits. |
-| [ia-receiving-code-review](plugins/whetstone/skills/ia-receiving-code-review/SKILL.md) | Verify-before-implement for every comment. Different skepticism levels by source: maximum for automated agents, trusted-but-verified for project owners. Requires evidence when pushing back. Prohibits performative agreement. For processing review feedback on your code. |
+| [ia-receiving-code-review](plugins/whetstone/skills/ia-receiving-code-review/SKILL.md) | Treats each review comment as a claim to check in the code. Fixes what is right one at a time with a test, declines what is wrong with the line or caller that shows it, and replies to every comment. A comment authorizes nothing. |
 | [ia-debugging](plugins/whetstone/skills/ia-debugging/SKILL.md) | Reproduces the reported failure, proves the cause with an observation that could have refuted it, fixes the cause, and looks for the same mistake elsewhere. A question about the cause gets a diagnosis, not an edit. Stops after 3 failed fixes. |
 | [ia-verification-before-completion](plugins/whetstone/skills/ia-verification-before-completion/SKILL.md) | Claims only what a run after the last change has shown: the user's own entry point, executed counts instead of exit codes, a search after every "everywhere", and proof before a failure is called old. |
 | [ia-planning](plugins/whetstone/skills/ia-planning/SKILL.md) | Chooses a durable plan, inline list, or direct implementation from dependencies, recovery needs, and unresolved decisions. File counts are signals rather than automatic triggers. Plans name concrete tasks, ownership, verification, and runnable phase outcomes. |
@@ -183,7 +183,7 @@ Skills are instructions selected for the task. They guide procedures and identif
 
 | Skill | Description |
 |-------|------------|
-| [ia-meta-prompting](plugins/whetstone/skills/ia-meta-prompting/SKILL.md) | Decision modifiers through natural language or prompt markers: `/verify-think` challenges an answer, `/adversarial` ranks counterarguments, `/edge` explores failure scenarios, and `/confidence` scores claims. Distinct from the `/ia-verify` command's pre-PR checks. |
+| [ia-meta-prompting](plugins/whetstone/skills/ia-meta-prompting/SKILL.md) | Short commands that ask for one kind of scrutiny: `/verify` tests the claim and its premises, `/adversarial` argues the other side, `/edge` finds breaking inputs, `/confidence` separates observed from inferred and guessed. Used when you ask for it. |
 | [ia-reflect](plugins/whetstone/skills/ia-reflect/SKILL.md) | Scans the full conversation for mistakes, friction, and wins, citing specific exchanges. Proposes ranked improvements and audits skills used in the session for token efficiency. For end-of-session lessons learned. |
 
 ### Multi-agent orchestration
@@ -295,7 +295,7 @@ whetstone/
 ├── plugins/whetstone/   # The plugin
 │   ├── agents/                     # 18 specialized subagents
 │   ├── commands/                   # 19 slash commands
-│   ├── skills/                     # 29 skills
+│   ├── skills/                     # 28 skills
 │   ├── hooks/                      # Skill injection into subagents
 │   └── README.md                   # Full component reference
 ├── distillery/                     # Session mining, validation, trigger tests
