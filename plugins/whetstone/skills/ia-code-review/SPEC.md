@@ -2,7 +2,7 @@
 
 ## Intent
 
-`ia-code-review` is a `discipline`-class skill (an engineering practice not tied to one stack). It performs severity-ranked review, including outcome-integrity checks that catch weakened gates, golden regeneration, policy bypasses, demo hard-coding, and process work presented as feature delivery.
+`ia-code-review` is a `discipline`-class skill (an engineering practice not tied to one stack). Find the defects a change introduces, each with a traced trigger. Use when reviewing a pull request, merge request, branch, diff, or pasted patch, or auditing code quality, also when it looks quick. For the multi-agent workflow use the ia-review command (/ia-review in Claude Code); for feedback received, ia-receiving-code-review.
 
 ## Scope
 
@@ -33,7 +33,7 @@ Out of scope:
 Authoritative sources:
 
 - `SKILL.md`: runtime instructions and reference routing.
-- `references/*.md`: bundled supplementary content (20 file(s)).
+- `references/*.md`: bundled supplementary content (11 file(s)).
 - `distillery/tests/fixtures/triggers/ia-code-review.jsonl`: positive and negative trigger phrasings under regression test.
 - `plugins/whetstone/hooks/skill-patterns.sh`: regex pattern that fires this skill.
 - `distillery/.eval-data/ia-code-review/`: harvested session examples (when present).
@@ -50,7 +50,7 @@ Data that must not be stored in this skill or its references:
 |---|---|---|
 | Trigger fixtures | complete | distillery/tests/fixtures/triggers/ia-code-review.jsonl (>=5 should_trigger, >=5 should_not_trigger) |
 | Hook regex pattern | complete | plugins/whetstone/hooks/skill-patterns.sh (`SKILL_PATTERNS[ia-code-review]`) |
-| Reference architecture | complete | 20 file(s) under references/ |
+| Reference architecture | complete | 11 file(s) under references/ |
 | File coverage contract | complete | `SKILL.md` Coverage gate + `references/scope-resolution.md` Review coverage ledger |
 | Reviewer trust boundary | complete | `references/reviewer-trust-boundary.md` + `references/deep-review.md` specialist prompts |
 | Deterministic stack routing | complete | `references/language-profiles.md` routing precedence + `references/deep-review.md` route map |

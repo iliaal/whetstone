@@ -113,8 +113,8 @@ packet. Tool configuration establishes availability only.
 
 When approval is missing, name the provider, files, and whether the packet
 includes full file bodies, diff hunks, logs, or fixtures. Identify any project
-restrictions that apply to the proposed contents. Ask through the channel the
-main skill establishes (`AskUserQuestion` in Claude Code, `request_user_input` in
+restrictions that apply to the proposed contents. Ask through the harness's
+question channel (`AskUserQuestion` in Claude Code, `request_user_input` in
 Codex, numbered options in chat as the fallback).
 An answer that auto-continued on idle, or a result saying the user may be away
 or nobody answered, is not consent: send nothing, report the dispatch as

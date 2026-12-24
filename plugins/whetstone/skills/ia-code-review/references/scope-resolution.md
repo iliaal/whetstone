@@ -2,7 +2,8 @@
 
 Git/`gh` plumbing for setting up a review: deriving the comparison range for a
 branch review, and fetching prior discussion before raising findings. The core
-file-selection fallback chain stays in the main skill; this covers the two
+file-selection fallback chain is in
+[scope-and-mode-selection.md](./scope-and-mode-selection.md); this covers the two
 detailed cases.
 
 Contents: [working-tree safety](#working-tree-safety-never-reorganize-the-users-checkout-to-review) · [mutable inputs](#freeze-mutable-review-inputs) · [branch base](#base-branch-resolution-for-branch-reviews) · [coverage ledger](#review-coverage-ledger) · [prior discussions](#fetching-existing-pr-discussions)
@@ -77,7 +78,7 @@ Keep the original checkout intact. Local evidence capture grants no egress.
 ## Base-branch resolution for branch reviews
 
 When the target is a branch, resolve its comparison base and head before file
-selection. Apply the main skill's local file-selection fallbacks only to local
+selection. Apply the local file-selection fallbacks only to local
 work.
 
 For exact-object reviews, disable Git replacement objects for every Git invocation
@@ -233,18 +234,15 @@ After resolving the comparison range, freeze the original changed-file universe 
 Tests excluded from deep-review size signals are still part of the universe and
 remain selectable. Keep deletion-only changes selectable so removal regressions
 can be reviewed against the old side. Exclude only paths outside explicit user
-scope, or paths in the main skill's declared lockfile, minified/bundled,
-vendored, and generated categories; all four are review noise that an explicit
+scope, or lockfiles and minified/bundled, vendored, and generated files; all four are review noise that an explicit
 user scope may bring back. Record the concrete reason; never silently drop an
 oversized or unreadable selected file; mark it failed.
 
 **A credential-bearing path is not excluded here.** This ledger governs local
 review, and a tracked `.env`, key, or `.netrc` is precisely where a
 committed-secret finding lives; dropping it from `selected` would make that
-class unreviewable. Keep the path selected, review it, and report any finding
-under the secret-redaction rule in
-[report-and-integration.md](./report-and-integration.md): cite `file:line` and
-describe the pattern, never reproduce the value. The unconditional exclusion of
+class unreviewable. Keep the path selected, review it, and in the report cite
+`file:line` and describe the pattern, never reproduce the value. The unconditional exclusion of
 these paths applies to *external dispatch only*; the hard-exclusion list in
 [external-review-subprocess.md](./external-review-subprocess.md) keeps them out
 of any packet that leaves the machine.
