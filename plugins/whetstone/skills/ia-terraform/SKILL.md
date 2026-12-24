@@ -29,4 +29,4 @@ Follow each changed resource through each case below that applies.
 - **Access.** Wildcards in actions, resources, or principals; an OIDC trust without an exact subject; public ingress; a bucket reachable around its CDN.
 - **Secrets.** `sensitive = true` only hides output; the value is still in state and saved plans. Prefer a write-only argument (`*_wo`, Terraform 1.11+) or a value set outside Terraform.
 
-Check with the repository's own commands, at least `terraform fmt -check` and `terraform validate`. `terraform test` really creates resources unless the run uses `command = plan` or mocks every provider, and an unknown `-filter` file can pass with no test run. S3 state locking uses `use_lockfile`; `dynamodb_table` is deprecated.
+Check with the repository's own commands, at least `terraform fmt -check` and `terraform validate`. `terraform test` really creates resources unless the run uses `command = plan` or mocks every provider, and an unknown `-filter` file can pass with no test run. S3 state locking uses `use_lockfile`; Terraform deprecates `dynamodb_table`; OpenTofu still supports it.

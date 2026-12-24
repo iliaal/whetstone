@@ -4,7 +4,7 @@
 
 - **Go in where production goes in.** If a parser or normalizer upstream was fixed, a test that builds the finished object with its constructor never runs the fix. Feed the raw input.
 - **Every setup step needs a counterpart in production.** A seeder or factory default that nothing in production provides hides the first-request failure.
-- **Containers.** A change inside a container type needs a case whose keys, size, or contents force the other internal representation; sequential keys and short strings take the packed one.
+- **Containers.** A change inside a container type needs a case whose keys, size, or contents force the other internal representation; sequential keys and short strings take the packed or inline one.
 - **Captured responses.** Replace credentials and tokens before saving, keep related fields consistent, recompute checksums, and note which coverage is lost.
 - **State left by an earlier run.** If counts are too high locally and right on a fresh database, use a disposable database per run. A clean multiple alone does not prove leftovers: a join that fans out gives one too. Reset or delete only what this run created, and stop if you cannot tell.
 
@@ -24,7 +24,7 @@ If client and server are tested separately, both suites can be green and incompa
 
 - Wait for a condition with a deadline, not for a duration. The condition must not be able to match while the producer is still writing.
 - Test a delay policy through an injected clock: the requested delay, its cap, and the order. For complexity, count calls; do not compare times.
-- **Reproduce a race with a hook between the check and the act** that lets the second actor in. Starting threads from a barrier aligns only their start: an unguarded check-then-act broke in 37 of 5,000 rounds in C and in none of 2,000 in Python. With the guard removed, the test must fail every time.
+- **Reproduce a race with a hook between the check and the act** that lets the second actor in. Starting threads from a barrier aligns only their start: an unguarded check-then-act then fails only now and then, or never. With the guard removed, the test must fail every time.
 - For merged requests, hold the first result, let a second caller with the same key arrive later, then release. Test a call after completion separately.
 - If tests pass alone and fail together, keep the failing order and bisect the predecessors together with the victim in one process.
 - A flaky test is a defect in the test or in the code. Do not retry it to green.
