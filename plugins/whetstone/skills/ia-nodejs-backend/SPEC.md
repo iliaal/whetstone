@@ -2,7 +2,7 @@
 
 ## Intent
 
-`ia-nodejs-backend` is a `language`-class skill (stack-specific patterns and idioms). Node.js backend patterns: layered architecture, TypeScript, validation, error handling, security, deployment. Use when building REST APIs, Express/Fastify/Hono/NestJS servers, or server-side TypeScript.
+`ia-nodejs-backend` is a `language`-class skill (stack-specific patterns and idioms). Node.js server failure modes that a plain read misses: who may call an endpoint, unknown outcomes, repeated requests, conditional writes, coercion, shutdown. Use when writing, reviewing, or testing server-side JavaScript or TypeScript: HTTP APIs, Lambda handlers, workers, Express, Fastify, Hono, NestJS, tRPC, or Bun servers.
 
 ## Scope
 
@@ -33,7 +33,6 @@ Out of scope:
 Authoritative sources:
 
 - `SKILL.md`: runtime instructions and reference routing.
-- `references/*.md`: bundled supplementary content (7 file(s)).
 - `distillery/tests/fixtures/triggers/ia-nodejs-backend.jsonl`: positive and negative trigger phrasings under regression test.
 - `plugins/whetstone/hooks/skill-patterns.sh`: regex pattern that fires this skill.
 - `distillery/.eval-data/ia-nodejs-backend/`: harvested session examples (when present).
@@ -50,7 +49,7 @@ Data that must not be stored in this skill or its references:
 |---|---|---|
 | Trigger fixtures | complete | distillery/tests/fixtures/triggers/ia-nodejs-backend.jsonl (>=5 should_trigger, >=5 should_not_trigger) |
 | Hook regex pattern | complete | plugins/whetstone/hooks/skill-patterns.sh (`SKILL_PATTERNS[ia-nodejs-backend]`) |
-| Reference architecture | complete | 7 file(s) under references/ |
+| Reference architecture | n/a | no references/ directory |
 | Real-usage signal | <!-- populated by harvest-sessions when sessions exist --> | distillery/.eval-data/ia-nodejs-backend/ (created by harvest-sessions) |
 
 ## Evaluation

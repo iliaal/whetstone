@@ -2,87 +2,27 @@
 name: ia-nodejs-backend
 class: language
 description: >-
-  Node.js backend patterns: layered architecture, TypeScript, validation, error
-  handling, security, observability, logging, metrics, deployment. Use when building REST APIs, REST endpoints, middleware,
-  Express/Fastify/Hono/NestJS/Koa servers, tRPC procedures, Bun servers, or server-side TypeScript.
+  Node.js server failure modes that a plain read misses: who may call an endpoint, unknown
+  outcomes, repeated requests, conditional writes, coercion, shutdown. Use when writing,
+  reviewing, or testing server-side JavaScript or TypeScript: HTTP APIs, Lambda handlers,
+  workers, Express, Fastify, Hono, NestJS, tRPC, or Bun servers.
 paths:
-  - "**/*.ts"
-  - "**/*.js"
   - "**/*.mjs"
   - "**/*.cjs"
 ---
 
-# Node.js Backend
+# Node.js backend
 
-**Verify before implementing**: For framework-specific APIs (Express 5, Fastify 5, Node.js 22+ built-ins), look up current, version-matched official docs before writing code. Prefer Context7 (`query-docs`) when available. Otherwise use available web tools to read the framework's official documentation, or the [Node.js API docs](https://nodejs.org/api/) for Node.js built-ins. Training data may lag current releases.
+The repository's own framework, structure, and test runner decide form. Check version-dependent behavior in the installed package.
 
-## Working rules
+Follow each changed endpoint and job through each case below that applies.
 
-- Validate request and third-party data before use; keep response serialization and error envelopes explicit.
-- Preserve caller-visible contracts and authorization when adding resilience or fallbacks.
-- Bound concurrency, set timeouts, and avoid blocking production request paths.
-- Verify actual resource identity before parsing or caching a reused client's result.
-- Exercise operational telemetry and failure paths, not successful return codes alone.
-
-## Architecture
-
-```
-src/
-├── routes/          # HTTP: parse request, call service, format response
-├── middleware/       # Auth, validation, rate limiting, logging
-├── services/        # Business logic (no HTTP types)
-├── repositories/    # Data access only (queries, ORM)
-├── config/          # Env, DB pool, constants
-└── types/           # Shared TypeScript interfaces
-```
-
-- Routes never contain business logic
-- Services never import Request/Response
-- Repositories never throw HTTP errors
-- Dependencies point inward only (Clean Architecture rule): routes -> services -> repositories. Never the reverse.
-- For scripts/prototypes: single file is fine; ask "will this grow?"
-
-
-## TypeScript Rules
-
-- Use `import type { }` for type-only imports; eliminates runtime overhead
-- Prefer `interface` for object shapes (2-5x faster type resolution than intersections)
-- Prefer `unknown` over `any`; forces explicit narrowing
-- Use `z.infer<typeof Schema>` as single source of truth; never duplicate types and schemas
-- Minimize `as` assertions; use type guards instead
-- Add explicit return types to exported functions (faster declaration emit)
-- Untyped package? `declare module 'pkg' { const v: unknown; export default v; }` in `types/ambient.d.ts`
-
-
-## Discipline
-
-- Simplicity first: every change as simple as possible, impact minimal code
-- Only touch what's necessary; avoid introducing unrelated changes
-- No hacky workarounds: if a fix feels wrong, step back and implement the clean solution
-- Before adding a new abstraction, verify it appears in 3+ places. If not, inline it.
-- If a fix requires bypassing TypeScript (`as any`, non-null assertions on untrusted data, `// @ts-ignore`), treat it as a design smell and find the typed solution
-
-
-## Verify
-
-- Run the project's configured test command with its existing runner and package manager, including `bun test` for projects that declare it.
-- For TypeScript projects, run the configured type check, such as `tsc --noEmit` when the configuration supports it. Check new TypeScript code for bypasses such as `as any` and `@ts-ignore`.
-- Report any applicable check that could not run and why.
-
-
-## References
-
-- [TypeScript config](./references/typescript-config.md): tsconfig, ESM, branded types, compiler performance
-- [Security](./references/security.md): JWT, password hashing, rate limiting, OWASP
-- [API design patterns](./references/api-design.md): pagination, filtering, sorting, deprecation, idempotency-key claim and retention
-- [Database & production](./references/database-production.md): connection pooling, transactions, Docker, logging
-
-## Task-specific references
-
-Read the relevant reference before implementing or reviewing the matching behavior:
-
-- For framework choice, input validation, API contracts, or errors: [api-boundaries.md](./references/api-boundaries.md).
-- For concurrency, networking, startup, caches, lifecycle cleanup, or telemetry: [async-and-production.md](./references/async-and-production.md).
-- For span kinds, HTTP-status-to-span-status rules, sampling placement, metric cardinality, or telemetry data governance: [observability-tracing.md](./references/observability-tracing.md).
-
-Existing specialized references, when the corresponding topic applies:
+- **Who may call this?** Check the caller's right to this very record on every route. An `Origin` or `Referer` header, an id the client sends, or a value visible in a page or link proves nothing; anyone can send them with curl. Look at what a caller can overwrite, not only at what they can read.
+- **Unknown is not failed.** After a timeout, a reset, or a 5xx, the email may be sent and the payment taken. Only a clear refusal counts as failed. Record the intent before the call, keep "unconfirmed" as its own state, and reconcile before sending again.
+- **The same request again.** Retry it with the same input, and with one detail corrected. A guard whose key contains an editable detail lets the second one through. Build the key from the intent and claim it with one atomic write, not read then write.
+- **Conditional writes.** A failed condition means that someone else changed the row, perhaps in a field that does not matter here. Swallowing it loses this write; retry from fresh data or report it. Check partial success when several writes belong together, and which one is left behind when the next fails.
+- **Reads.** An eventually consistent read or index can miss the write just made. A scan or list call returns pages. Lists arriving late or in another order must not overwrite newer data.
+- **Coercion.** `z.coerce.boolean()` turns `"false"` into `true`. `new Date('2024-02-30')` becomes March 1. Integers above 2^53 lose digits in the driver or in `JSON.parse`. Fastify's default Ajv options turn `null` into `0` or `""`, and with `additionalProperties: false` they drop unknown keys without an error.
+- **Errors.** One rejected promise ends `Promise.all` while the others go on. A promise nobody awaits can end the process, or be frozen when a Lambda returns. Vendor errors carry request headers and tokens; do not log or return them whole.
+- **Limits.** Every outbound call has a timeout shorter than the caller's. Bound body size, concurrency, and buffers (`write()` returning `false` means stop). A slow regex or synchronous loop blocks every request, and a timer cannot interrupt it.
+- **Shutdown.** On SIGTERM stop accepting, finish what runs, then close pools. Kept-alive and WebSocket connections need closing too.
