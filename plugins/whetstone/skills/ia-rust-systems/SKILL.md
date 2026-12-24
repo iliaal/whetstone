@@ -20,7 +20,7 @@ For applications, services, and libraries, not `no_std`. The project's own lints
 - **Environment.** `std::env::set_var` is `unsafe` in edition 2024 and races with every other thread. Keep it out of tests: put the logic into a function that takes the values, and test that.
 - **Files.** Only `ErrorKind::NotFound` means "missing". Never replace a file that exists but cannot be read or parsed.
 - **Eager arguments.** `cond.then_some(&v[..19])` slices before it looks at `cond` and panics. Use `then(|| ...)`. A fixed-width slice of a `str` also panics inside a character.
-- **Unsafe.** Safe code from outside (`len()`, `size_hint()`, `Ord`, `Clone`, closures) may return anything or panic; check bounds and initialization yourself. A `// SAFETY:` comment names the code that enforces each condition. A handle that shares `T` needs `T: Send + Sync` for both `Send` and `Sync`.
+- **Unsafe.** Safe code from outside (`len()`, `size_hint()`, `Ord`, `Clone`, closures) may return anything or panic; check bounds and initialization yourself. A `// SAFETY:` comment names the code that enforces each condition. A handle that shares ownership of `T` (like `Arc`) needs `T: Send + Sync` for both `Send` and `Sync`.
 - **Async.** Blocking calls go to `spawn_blocking`. Queues and spawned tasks need a limit. On shutdown, wait for the tasks.
 - **Lints.** Fix the finding. Where a suppression is right, use `#[expect(lint, reason = "...")]`, which reports itself once it is no longer needed.
 

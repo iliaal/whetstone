@@ -135,6 +135,7 @@ Or centralize via a `ValidatedJson<T>` extractor. When clients need field-level 
 ## Middleware
 
 ```rust
+use axum::http::StatusCode;
 use tower::ServiceBuilder;
 use tower_http::{trace::TraceLayer, timeout::TimeoutLayer, cors::CorsLayer};
 
@@ -154,7 +155,7 @@ pub fn router(state: AppState) -> Router {
 }
 ```
 
-For browser-facing routes, use `ServiceBuilder` order: tracing → CORS → timeout → concurrency limit → auth → handler. (tower's `RateLimitLayer` is not `Clone` and does not fit `Router::layer`.) Keep tracing outside the timeout to observe timed-out requests. Keep CORS outside auth and other layers that return HTTP errors so preflight can complete without credentials and error responses receive CORS headers. Continue authenticating actual application requests.
+For browser-facing routes, use `ServiceBuilder` order: tracing → CORS → timeout → concurrency limit → auth → handler. (tower's `RateLimit` service is not `Clone`, so `RateLimitLayer` does not fit `Router::layer` by itself.) Keep tracing outside the timeout to observe timed-out requests. Keep CORS outside auth and other layers that return HTTP errors so preflight can complete without credentials and error responses receive CORS headers. Continue authenticating actual application requests.
 
 ## Graceful Shutdown
 

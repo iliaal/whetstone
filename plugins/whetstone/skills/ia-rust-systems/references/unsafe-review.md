@@ -191,6 +191,6 @@ pub unsafe extern "C" fn mylib_free_string(p: *mut c_char) {
 
 `unsafe impl<T> Send for Wrapper<T> {}` with no `T: Send` bound is unsound: it lets an `Rc` or other thread-bound value cross threads. For each such impl, check the bounds against how `T` is reached:
 
-- `Send` requires `T: Send` for a type that owns `T`. A handle that shares `T` (like `Arc`, or a wrapper of `*const T` that hands out `&T`) needs `T: Send + Sync` for both impls.
+- `Send` requires `T: Send` for a type that owns `T`. Shared ownership (like `Arc`) needs `T: Send + Sync` for both impls. A borrowed view that only hands out `&T`, like `&T` itself, needs `T: Sync` to be `Send`.
 - `Sync` requires `T: Sync` whenever any `&self` method hands out `&T`, because sharing the wrapper then shares `T`.
 - `Sync` with `T: Send` alone is sound only when every access to `T` goes through `&mut self` or a lock that grants exclusive access, as `Mutex<T>` does.
