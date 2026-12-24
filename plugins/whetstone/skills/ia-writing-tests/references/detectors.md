@@ -1,4 +1,16 @@
-# Detector diagnostics and blind spots
+# Bundled scripts and their blind spots
+
+Run them by their path in this skill's directory, from the root of the audited repository
+(Python 3.11+, standard library only). `duplicate_tests.py` uses all cores unless `--jobs`
+is given.
+
+| Script | What a hit means |
+|---|---|
+| [weak_negatives.py](../scripts/weak_negatives.py) `<test globs>` | A refusal test may accept the wrong refusal |
+| [duplicate_tests.py](../scripts/duplicate_tests.py) `<test globs> --json` | Tests with the same structure |
+| [junit_census.py](../scripts/junit_census.py) `<report.xml> --test-files <glob>` | Skipped or never collected files; PHPUnit tests without assertions |
+| [guard_pins.py](../scripts/guard_pins.py) `--src <glob> --tests <glob>` | Refusal text that no test mentions |
+| [pytest_reach_probe.py](../scripts/pytest_reach_probe.py) | Which guard refused; runs the suite, so use a scratch copy ([stacks.md](./stacks.md)) |
 
 Read before trusting any detector output. The detectors are discovery aids; their
 results never bound the semantic audit.
@@ -39,11 +51,18 @@ syntax. Reconcile omissions with the inventory before proceeding.
   cases, Rust `#[ignore]`, and JS/TS skip, todo, and expected-failure modifiers.
   Check the actual gate for computed marks, conditional skips, and focused tests.
 
+- **Silent losses with exit status 0:** all four static scripts skip directories named
+  `build`, `dist`, `target`, `vendor`, or `coverage`, also inside the test tree; a
+  misspelled `--kind` reports zero candidates; `guard_pins.py` ignores backtick strings
+  in `.mts`/`.cts` and counts everything after the first `#[cfg(test)]` in a Rust file
+  as tests. `weak_negatives.py` misses `pytest.raises(X, f)` and a tuple of exceptions.
+- The reach probe records no reason when stderr is not captured or is merged into stdout.
+
 ## Consolidation leads
 
 Treat REDUNDANT/SUBSUMED/FOLD/PARAMETRIZE detector groups as separate consolidation
 leads, not findings. Inspect setup and contract differences before merging. Preserve
 distinct risks across unit, integration, and end-to-end layers. Report deletions and
 LOC only when deletion or consolidation is part of the requested work. Apply the
-test-deletion bar in [mutation-and-repair.md](./mutation-and-repair.md) before
+test-deletion bar in [suite-audit.md](./suite-audit.md) before
 recommending removal.

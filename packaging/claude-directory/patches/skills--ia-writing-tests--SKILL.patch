@@ -1,0 +1,8 @@
+--- a/skills/ia-writing-tests/SKILL.md
++++ b/skills/ia-writing-tests/SKILL.md
+@@ -46,4 +46,4 @@
+ - Containers, sandboxes, crash recovery, leaking Git or environment settings: [isolation-and-sandbox-traps.md](./references/isolation-and-sandbox-traps.md).
+ - Output that must match another implementation, or a mechanical refactoring: [generated-corpus-techniques.md](./references/generated-corpus-techniques.md).
+ - Timing, races, fixtures, API contracts between two programs: [test-design.md](./references/test-design.md).
+-- Auditing a whole suite: [suite-audit.md](./references/suite-audit.md) for scope, mutation runs, and deleting tests, [stacks.md](./references/stacks.md) for commands per language, [detectors.md](./references/detectors.md) for the bundled scripts.
++- Auditing a whole suite: [suite-audit.md](./references/suite-audit.md) for scope, mutation runs, and deleting tests and [stacks.md](./references/stacks.md) for commands per language.

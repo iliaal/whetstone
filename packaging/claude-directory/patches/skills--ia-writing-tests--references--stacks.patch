@@ -1,5 +1,5 @@
---- a/skills/ia-test-audit/references/stacks.md
-+++ b/skills/ia-test-audit/references/stacks.md
+--- a/skills/ia-writing-tests/references/stacks.md
++++ b/skills/ia-writing-tests/references/stacks.md
 @@ -10,7 +10,7 @@
  Composer project. Never add them as project dependencies without approval.
  

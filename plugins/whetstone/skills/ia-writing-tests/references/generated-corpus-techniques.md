@@ -1,6 +1,6 @@
 # Generated-Corpus Techniques
 
-Cases enumerated by a generator rather than typed by hand, offloaded from the SKILL.md Writing Good Tests section. Reach for these where the behavior under test emerges from a whole table, or where the change is mechanical and the existing suite is the wrong instrument.
+Cases enumerated by a generator rather than typed by hand. Reach for these where the behavior under test emerges from a whole table, or where the change is mechanical and the existing suite is the wrong instrument.
 
 ## A hand-picked corpus for emergent-precedence behavior
 

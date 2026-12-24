@@ -33,7 +33,8 @@ Out of scope:
 Authoritative sources:
 
 - `SKILL.md`: runtime instructions and reference routing.
-- `references/*.md`: bundled supplementary content (10 file(s)).
+- `references/*.md`: bundled supplementary content (8 file(s)).
+- `scripts/*.py`: five standard-library detectors and probes for suite audits (Python 3.11+); CLI tests in `distillery/scripts/test_ia_writing_tests_detectors.py`.
 - `distillery/tests/fixtures/triggers/ia-writing-tests.jsonl`: positive and negative trigger phrasings under regression test.
 - `plugins/whetstone/hooks/skill-patterns.sh`: regex pattern that fires this skill.
 - `distillery/.eval-data/ia-writing-tests/`: harvested session examples (when present).
@@ -50,7 +51,7 @@ Data that must not be stored in this skill or its references:
 |---|---|---|
 | Trigger fixtures | complete | distillery/tests/fixtures/triggers/ia-writing-tests.jsonl (>=5 should_trigger, >=5 should_not_trigger) |
 | Hook regex pattern | complete | plugins/whetstone/hooks/skill-patterns.sh (`SKILL_PATTERNS[ia-writing-tests]`) |
-| Reference architecture | complete | 10 file(s) under references/ |
+| Reference architecture | complete | 8 file(s) under references/ |
 | Discriminating cases and golden integrity | complete | `SKILL.md` Derive test cases, Anti-Patterns, and Verify |
 | Real-usage signal | <!-- populated by harvest-sessions when sessions exist --> | distillery/.eval-data/ia-writing-tests/ (created by harvest-sessions) |
 

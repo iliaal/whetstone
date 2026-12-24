@@ -15,7 +15,7 @@
     "skills/*/SPEC.md",
     "skills/ia-git-worktree/references/workflow-examples.md",
     "skills/ia-git-worktree/references/troubleshooting.md",
-    "skills/ia-test-audit/references/detectors.md"
+    "skills/ia-writing-tests/references/detectors.md"
   ],
   "frontmatter_keys": {
     "skill": [

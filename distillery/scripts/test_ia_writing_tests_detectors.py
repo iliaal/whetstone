@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "plugins" / "whetstone" / "skills" / "ia-test-audit" / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[2] / "plugins" / "whetstone" / "skills" / "ia-writing-tests" / "scripts"
 
 
 class DetectorCliTests(unittest.TestCase):

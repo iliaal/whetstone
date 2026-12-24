@@ -1,6 +1,6 @@
 # Isolation and Sandbox Traps
 
-Checks whose result is decided by the harness, the sandbox, or the surrounding environment rather than by the code under test, moved from the SKILL.md Anti-Patterns section.
+Checks whose result is decided by the harness, the sandbox, or the surrounding environment rather than by the code under test.
 
 ## Bounding a containerized command with an outside `timeout`
 
