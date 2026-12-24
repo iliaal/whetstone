@@ -2,7 +2,7 @@
 
 ## Intent
 
-`ia-react-frontend` is a `language`-class skill (stack-specific patterns and idioms). React architecture patterns, TypeScript, Next.js, hooks, and testing. Use when working with React component structure, state management, Next.js routing, Vitest, React Testing Library, or reviewing React code. For visual design and aesthetic direction, use frontend-design instead.
+`ia-react-frontend` is a `language`-class skill (stack-specific patterns and idioms). React failure modes that types and unit tests miss: choices that outlive a refetch, late answers, cached errors, dates, focus. Use when writing, reviewing, or testing React or Next.js components, hooks, data fetching, Tailwind classes, or locale files. For visual design, use ia-frontend-design.
 
 ## Scope
 
@@ -33,7 +33,6 @@ Out of scope:
 Authoritative sources:
 
 - `SKILL.md`: runtime instructions and reference routing.
-- `references/*.md`: bundled supplementary content (5 file(s)).
 - `distillery/tests/fixtures/triggers/ia-react-frontend.jsonl`: positive and negative trigger phrasings under regression test.
 - `plugins/whetstone/hooks/skill-patterns.sh`: regex pattern that fires this skill.
 - `distillery/.eval-data/ia-react-frontend/`: harvested session examples (when present).
@@ -50,7 +49,7 @@ Data that must not be stored in this skill or its references:
 |---|---|---|
 | Trigger fixtures | complete | distillery/tests/fixtures/triggers/ia-react-frontend.jsonl (>=5 should_trigger, >=5 should_not_trigger) |
 | Hook regex pattern | complete | plugins/whetstone/hooks/skill-patterns.sh (`SKILL_PATTERNS[ia-react-frontend]`) |
-| Reference architecture | complete | 5 file(s) under references/ |
+| Reference architecture | n/a | no references/ directory |
 | Real-usage signal | <!-- populated by harvest-sessions when sessions exist --> | distillery/.eval-data/ia-react-frontend/ (created by harvest-sessions) |
 
 ## Evaluation
