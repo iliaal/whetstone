@@ -74,13 +74,9 @@ Split across multiple posts when the release has two or more clearly distinct th
 
 ## Step 3: Apply writing skill
 
-Invoke the `ia-writing` skill in Edit mode on the drafted post. A post is long-form enough to route through the skill's two-phase audit workflow, so it returns an AUDIT (numbered, each with a quoted snippet and one or more tags) followed by CORRECTED TEXT. Present the audit alongside the corrected draft so the reader can see what was fixed and why.
+Apply the `ia-writing` skill to the drafted post. Present the finished text, and name anything the reader should check.
 
-Resolve every `+H` (high-severity) tag before presenting. A `+H` marks a strong tell or a compound of several, and those are the ones a reader notices. If any remain after the correction pass, run another pass targeting them specifically. `+S` (structural) tags may survive when the structure is deliberate — say which and why rather than silently keeping them.
-
-**Note on changelog-style false agency.** Changelog bullets routinely use concept-as-subject ("Action Routing replaces the Fix-First binary", "feature flags now require…") which the writing skill flags as FALSE-AGENCY. For announcement bullets, accept concept-as-subject when the concept IS the shipped artifact (a skill, a pattern, a rule). Rewrite to actor-first (`you`, `we`, imperative) only when doing so adds clarity — don't force it when the original is already direct.
-
-Always fix: em dashes, AI lexicon (delve, crucial, pivotal, leverage, seamless, robust, etc.), passive voice when an actor exists, and adverb filler (silently, explicitly, absolutely, etc.).
+A feature, a rule, or a skill may be the subject of a bullet ("Action Routing replaces the Fix-First binary") when it is the thing that shipped.
 
 ## Step 4: Present for review
 
