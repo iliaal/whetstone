@@ -1,27 +1,10 @@
-# fix and handoff
+# GitHub feedback and replies
 
-## Implementation Order
+## Load GitHub PR feedback
 
-After triaging all feedback:
+Pin the canonical PR URL, host, repository, number, and current head. For a broad PR review or re-review, read the `ia-code-review` skill's `scope-resolution.md` reference, section **Fetching existing PR discussions**. Use its pinned, paginated reads and join prior inline comments and replies to their GraphQL thread resolution state. Include review bodies and top-level conversation comments. Compare prior fixes to the pinned head even when GitHub marks a thread resolved.
 
-1. **Clarify**: resolve material ambiguity before implementing affected or dependent items. Ask first, then continue clear fixes that are independent as defined in [Handling Unclear Feedback](./feedback-triage.md#handling-unclear-feedback)
-2. **Blocking issues**: fix things that break functionality
-3. **Simple fixes**: quick wins that are clearly correct
-4. **Complex fixes**: changes that need careful implementation
-
-Test after each individual fix, not after implementing everything.
-
-**Classify the fix before patching.** Accepting a finding as correct does not settle how far the fix reaches:
-
-- **In-scope blocker**: same violated invariant, same owner boundary, fixable without changing the task's contract. Fix it now.
-- **Follow-up**: real, but a different bug class, a different owner, or independent cleanup. Leave it out of this fix. File it only when authorized for that destination. Otherwise report the follow-up to the caller. Use [`FP-OUT-OF-SCOPE`](./evidence-and-disagreement.md#disposition-tags-for-declined-suggestions) in the draft reply and name the tracking destination if authorized.
-- **Stop-and-escalate**: needs a new protocol, config, storage, or public-API contract, or a design choice outside the original request. Report it; do not patch. Maps to `ESCALATE` in headless mode.
-
-Scope is defined by the invariant and its owner. File counts and line multipliers are measurements, not stop conditions. Two review-triggered patch cycles that have not converged is itself the signal: pause and reclassify every remaining finding before another edit, and stop when the honest fix is "define the canonical contract first" rather than another local inference layer.
-
-## When Your Pushback Was Wrong
-
-State the correction factually: "Checked this, you're correct because [reason]. Implementing." No extended apology, no self-deprecation; just acknowledge and move on.
+If the reference or any channel is unavailable, name each omitted channel or page and mark the reconciliation partial or failed. Continue evaluating independently verified, explicitly selected feedback within scope. A partial fetch cannot establish that earlier feedback was addressed or that the PR has no unresolved review work.
 
 ## GitHub PR reviews
 
