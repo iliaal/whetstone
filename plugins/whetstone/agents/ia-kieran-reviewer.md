@@ -79,4 +79,4 @@ For the broader review workflow (scope resolution, security patterns, spec compl
 
 ## Report format
 
-Findings follow the `ia-code-review` skill's reporting contract rather than a separate template: the four-tier severity ladder (**Critical** / **Important** / **Medium** / **Minor**), sequential `CR-XXX` identifiers, a measured `file:line` citation with quoted source per finding, and a closing verdict of **Ready to merge**, **Ready with fixes**, or **Not ready**. Optional notes carry the **Nit:** / **Consider:** / **FYI:** prefixes. When the invoking task supplies its own output format, that contract takes precedence.
+Findings follow the `ia-code-review` skill's report section rather than a separate template: most serious first, the four severities (**Critical** / **Important** / **Medium** / **Minor**), and for each finding a `file:line`, what goes wrong and when, and the smallest fix, then a closing verdict of **ready**, **ready with fixes**, or **not ready**. When the invoking task supplies its own output format, that contract takes precedence.

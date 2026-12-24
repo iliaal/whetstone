@@ -1,8 +1,8 @@
 # Security Detection Patterns
 
-Grep-able patterns for the common vulnerability classes. Each entry: what to search for, why it's vulnerable, how to fix. Use during code review (step 4) and security audits.
+Grep-able patterns for the common vulnerability classes. Each entry: what to search for, why it's vulnerable, how to fix. Use during code review and security audits.
 
-**Diff-anchored disabled-protection rule** (diff review only, `ia-code-review` step 4): flag only when the diff turns off a protection (CORS tightened then removed, debug enabled, `@csrf_exempt` added); never-present is architecture advice, not a finding. A full-repo security audit (`ia-security-sentinel`) has no diff to anchor to, so it flags a disabled protection on presence instead.
+**Diff-anchored disabled-protection rule** (diff review only): flag only when the diff turns off a protection (CORS tightened then removed, debug enabled, `@csrf_exempt` added); never-present is architecture advice, not a finding. A full-repo security audit (`ia-security-sentinel`) has no diff to anchor to, so it flags a disabled protection on presence instead.
 
 ## Deployment Entrypoints
 

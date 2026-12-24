@@ -51,10 +51,10 @@ Data that must not be stored in this skill or its references:
 | Trigger fixtures | complete | distillery/tests/fixtures/triggers/ia-code-review.jsonl (>=5 should_trigger, >=5 should_not_trigger) |
 | Hook regex pattern | complete | plugins/whetstone/hooks/skill-patterns.sh (`SKILL_PATTERNS[ia-code-review]`) |
 | Reference architecture | complete | 11 file(s) under references/ |
-| File coverage contract | complete | `SKILL.md` Coverage gate + `references/scope-resolution.md` Review coverage ledger |
+| File coverage contract | complete | `references/scope-and-mode-selection.md` Coverage gate + `references/scope-resolution.md` Review coverage ledger (deep review) |
 | Reviewer trust boundary | complete | `references/reviewer-trust-boundary.md` + `references/deep-review.md` specialist prompts |
 | Deterministic stack routing | complete | `references/language-profiles.md` routing precedence + `references/deep-review.md` route map |
-| Outcome-integrity review | complete | `SKILL.md` Verification-mechanism carve-out and Outcome-integrity lens |
+| Outcome-integrity review | complete | `references/scope-and-mode-selection.md` Verification-mechanism carve-out and Outcome-integrity lens; `SKILL.md` question 6 |
 | Real-usage signal | <!-- populated by harvest-sessions when sessions exist --> | distillery/.eval-data/ia-code-review/ (created by harvest-sessions) |
 
 ## Evaluation
