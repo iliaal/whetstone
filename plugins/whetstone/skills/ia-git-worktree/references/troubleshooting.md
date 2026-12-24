@@ -1,4 +1,18 @@
-# Troubleshooting & Technical Details
+# The manager script
+
+```bash
+M=${CLAUDE_PLUGIN_ROOT}/skills/ia-git-worktree/scripts/worktree-manager.sh   # or the path relative to this skill
+WORKTREE_SESSION_ID=<token> bash "$M" create [--no-env] <branch> <base>
+printf 'y\n' | WORKTREE_SESSION_ID=<token> bash "$M" cleanup <name>
+```
+
+- Choose one unique token and write it in front of **every** call. An `export` does not survive to the next shell call of an agent, and cleanup refuses a tree without the matching token. Never take over another session's token.
+- `cleanup` asks for confirmation; pipe the `y` only when the removal was asked for. Without input it removes nothing and still exits 0, and so does `create` for a directory that exists. Check with `git worktree list`.
+- Name the base without `origin/`: `create x main` fetches; `create x origin/main` uses the possibly old tracking ref. The default base is literally `main`; pass `master` or another name yourself.
+- `create` always makes a new branch in `<root>/.worktrees`. Cleanup keeps the branch, so the same name fails the second time.
+- It copies every `.env*` file except `.env.example` (`.envrc` too) for the default branch or a local branch that contains the fetched commit. `cleanup` then refuses the tree until those ignored files are gone.
+- `--no-env` skips the copies and the checkout hooks. Use it for untrusted code, and never run `copy-env` there.
+- Other commands: `list`, `switch <name>` (prints the path), `copy-env <name>`.
 
 ## Troubleshooting
 
@@ -6,25 +20,17 @@
 
 The script offers to print its path. This does not transfer ownership or change the caller's working directory.
 
-### "Cannot remove worktree: it is the current worktree"
+### "Refusing current or unowned worktree"
 
-Run cleanup with the main checkout as workdir. Obtain its path from `list`; `git rev-parse --show-toplevel` inside a linked checkout returns that linked checkout, not the main one.
+The tree is the current one, or the token does not match. Run cleanup with the main checkout as workdir. Obtain its path from `list`; `git rev-parse --show-toplevel` inside a linked checkout returns that linked checkout, not the main one.
 
 ```bash
 env -C "$main_checkout" bash ${CLAUDE_PLUGIN_ROOT}/skills/ia-git-worktree/scripts/worktree-manager.sh cleanup feature-name
 ```
 
-### Lost in a worktree?
-
-See where you are:
-
-```bash
-bash ${CLAUDE_PLUGIN_ROOT}/skills/ia-git-worktree/scripts/worktree-manager.sh list
-```
-
 ### .env files missing in worktree?
 
-If a worktree was created without .env files (e.g., via raw `git worktree add`, `--no-env`, or a base that is not a local or `origin` branch), copy them only when the tree holds no third-party code; never copy into a PR or fork review tree. Existing files and symlinks in the worktree are skipped, not overwritten; remove a stale copy first to refresh it:
+If a worktree was created without .env files (e.g., via raw `git worktree add`, `--no-env`, or a base that exists only on `origin`), copy them only when the tree holds no third-party code; never copy into a PR or fork review tree. Existing files and symlinks in the worktree are skipped, not overwritten; remove a stale copy first to refresh it:
 
 ```bash
 bash ${CLAUDE_PLUGIN_ROOT}/skills/ia-git-worktree/scripts/worktree-manager.sh copy-env feature-name
@@ -44,7 +50,7 @@ Do not reach for `git worktree prune` to clear a stale entry after a linked work
 
 ### Tree-scanning tests fail with phantom offenders?
 
-A worktree under `.worktrees/` is a full second checkout inside the repository. Git excludes hide it from Git, while a test that walks the tree with `rglob` or `find` still sees it. A hygiene test can therefore report offenders that repeat known-good files under the worktree prefix. Check `git worktree list` before debugging one. Remove only this session's clean trees through the manager or run the suite from a checkout that contains no nested worktree. For parallel suites, create the worktrees outside the repository.
+A worktree under `.worktrees/` is a full second checkout inside the repository. Git excludes hide it from Git, while a test that walks the tree with `rglob` or `find` still sees it. A hygiene test can therefore report offenders that repeat known-good files under the worktree prefix. Check `git worktree list` before debugging one. Remove only this session's clean trees through the manager or run the suite from a checkout that contains no nested worktree. For parallel suites, create the worktrees outside the repository with plain `git worktree add`; the script cannot do that.
 
 ---
 
@@ -54,62 +60,10 @@ Do not run these steps manually; the script runs them. Read only when debugging 
 
 When creating a worktree's branch from the default branch (`main`/`master`), the local base may be ahead of `origin/<base>` due to another session, worktree, or background task. Branching from local HEAD silently carries those unrelated commits into the new feature branch and the eventual PR. Checking out `<base>` in the caller's working tree to update it first is worse: it silently switches the user's active branch out from under them, which is why the script never does that.
 
-The script's actual sequence (fetch-only, never checks out the caller's branch):
-
-```bash
-fetch_marker=$(mktemp "${TMPDIR:-/tmp}/whetstone-fetch.XXXXXXXXXX")
-fetch_ref="refs/whetstone/fetch/${fetch_marker##*/}"
-GIT_TERMINAL_PROMPT=0 git fetch --no-tags --refmap= origin "<base>:$fetch_ref"
-if [ $? -eq 0 ]; then
-  base_sha=$(git rev-parse --verify "$fetch_ref^{commit}")
-else
-  base_sha=$(git rev-parse --verify '<base>^{commit}')
-fi
-git update-ref -d "$fetch_ref"
-rm -- "$fetch_marker"
-git worktree add -b <branch> .worktrees/<name> "$base_sha"
-```
-
-A creation with `--no-env` or an untrusted base runs the last command with checkout hooks disabled for that invocation.
+The script fetches `refs/heads/<base>` from `origin` into a private ref, pins that commit, removes the ref, and creates the branch from the commit. It never checks out the caller's branch. If the fetch fails, it falls back to the local branch, then to the tracking ref; git's `fatal:` lines before a successful fallback are harmless.
 
 A narrow `remote.origin.fetch` refspec can leave remote-tracking refs frozen even after an explicit branch fetch succeeds. `FETCH_HEAD` is also shared between linked checkouts, so another fetch can overwrite it. The manager uses its own private destination, pins that SHA, removes its ref, and verifies the created checkout against the SHA. It does not assume `origin/<base>` was updated. For separate claims about remote-tracking history, check `git config --get-all remote.origin.fetch` and fetch an explicit destination refspec first.
 
 ### Start from unpushed local commits
 
 If the task requires local commits, inspect the intended branch for unrelated work. Pin the full local SHA with `git rev-parse --verify "refs/heads/$base^{commit}"`. Stop if resolution fails. With the session ID set, pass that SHA as the manager's base using `create --no-env <new-branch> <full-sha>`. Before editing, verify the new tree belongs to this session and its `git rev-parse HEAD` equals the pinned SHA. Stop on any mismatch.
-
----
-
-## Technical Details
-
-### Directory Structure
-
-```
-.worktrees/
-├── feature-login/          # Worktree 1
-│   ├── .git
-│   ├── app/
-│   └── ...
-├── feature-notifications/  # Worktree 2
-│   ├── .git
-│   ├── app/
-│   └── ...
-└── ...
-
-.git/info/exclude (updated only when existing rules leave the worktree path visible)
-```
-
-### How It Works
-
-- Uses `git worktree add` for isolated environments
-- Each worktree has its own branch
-- Changes in one worktree don't affect others
-- Share git history with main repo
-- Can push from any worktree
-
-### Performance
-
-- Worktrees are lightweight (just file system links)
-- No repository duplication
-- Shared git objects for efficiency
-- Much faster than cloning or stashing/switching

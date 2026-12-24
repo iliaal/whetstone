@@ -43,7 +43,7 @@ Tooling artifacts (local index dirs, hook helpers, per-developer scratch files) 
 Don't hardcode `$repo/.git/info/exclude`. In a worktree, `.git` is a file (gitlink), not a directory. Use git itself:
 
 ```bash
-exclude=$(git -C "$repo" rev-parse --git-path info/exclude)
+exclude=$(git -C "$repo" rev-parse --path-format=absolute --git-path info/exclude)
 ```
 
 ### Idempotent append
