@@ -123,7 +123,7 @@ All workflow commands use the `ia-` prefix to avoid collisions with built-in com
 
 | Skill | Description |
 |-------|-------------|
-| [`ia-code-review`](skills/ia-code-review/SKILL.md) | Two-stage code reviews with severity-ranked findings |
+| [`ia-code-review`](skills/ia-code-review/SKILL.md) | Defect-focused code reviews with severity-ranked findings |
 | [`ia-receiving-code-review`](skills/ia-receiving-code-review/SKILL.md) | Process review feedback critically: verify, push back, no blind agreement |
 | [`ia-debugging`](skills/ia-debugging/SKILL.md) | Reproduce, prove the cause, and fix it wherever the same mistake occurs |
 | [`ia-verification-before-completion`](skills/ia-verification-before-completion/SKILL.md) | Fresh verification evidence before any completion claim |
