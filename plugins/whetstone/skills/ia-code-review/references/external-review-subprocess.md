@@ -22,8 +22,8 @@ Capture stdout/stderr to a file so a quiet tail isn't mistaken for a dead proces
 
 - Keep iterating (fix → re-run the external review) until it returns **no
   accepted/actionable findings**: a structured exit 0, not a prose "looks good".
-- Treat a finding with a verified `FP-*` disposition or an explicitly
-  owner-approved `ACCEPTED-RISK` tradeoff under `ia-receiving-code-review` as
+- Treat a finding declined with verified evidence (`ia-receiving-code-review`) or
+  explicitly accepted by the owner as a risk as
   non-actionable for closeout. Bind
   that disposition to the frozen diff bundle; a repeat of the same finding
   without new evidence does not require another fix-and-review round. Reassess

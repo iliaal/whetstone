@@ -54,7 +54,7 @@ References load at their point of use above. Additionally: [security-test-covera
 
 ## Integration
 
-- `ia-receiving-code-review`: inbound side. Tier map: `safe_auto` ≈ AUTO-FIX, `gated_auto` ≈ ESCALATE-for-approval, `manual` ≈ ESCALATE, `advisory` ≈ FYI
+- `ia-receiving-code-review`: inbound side. Tier map: `safe_auto` ≈ fix, `gated_auto` and `manual` ≈ needs a decision, `advisory` ≈ no change required
 - `ia-kieran-reviewer` agent: persona-driven Python/TypeScript deep quality review
 - `/ia-review`: full ceremony (worktrees, ultra-thinking); deep review here is lighter: parallel specialists, no worktrees
 - `/ia-resolve-pr` command: batch-resolve PR comments with parallel agents

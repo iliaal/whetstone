@@ -24,7 +24,7 @@ C has no dominant framework, so follow the repo's: Unity, Check, CMocka, Criteri
 
 - A quarantined test is a memory-safety blind spot, not a compatibility note. Whatever a skipped or expected-fail case exercises stops being watched by the sanitizer lane for as long as the skip lasts, and its label was written by whoever quarantined it, usually from a glance, so "known leak" is the standing guess for anything that merely looked wrong about memory. Re-run every skipped test touching lifetimes, ownership, or teardown under the instrumented build before trusting its label, and when one turns out to be a real fault, move it into the instrumented suite rather than leaving it skipped.
 
-For generic test discipline (anti-patterns, real assertions, rationalization resistance), see the `ia-writing-tests` skill.
+For generic test discipline (real assertions, weak inputs), see the `ia-writing-tests` skill.
 
 
 ## Trusting the build

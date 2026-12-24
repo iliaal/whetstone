@@ -34,7 +34,7 @@ Compile-time signal for these is near zero, so run anything threaded under TSan 
 - `EXPECT_THROW`/`EXPECT_NO_THROW` for the exception contract; assert on the exception's type and message, not merely that something threw.
 - Run the suite under ASan and UBSan in CI, and under TSan separately for anything threaded.
 
-For generic test discipline (anti-patterns, real assertions, rationalization resistance), see the `ia-writing-tests` skill.
+For generic test discipline (real assertions, weak inputs), see the `ia-writing-tests` skill.
 
 
 ## Build and analysis
