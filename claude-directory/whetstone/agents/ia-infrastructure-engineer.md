@@ -171,7 +171,7 @@ For workers that wait on a broker, test shutdown with the broker unreachable and
 - **Triage**: assess blast radius and severity, communicate status to stakeholders
 - **Mitigation**: prioritize restoration over root cause: rollback, feature-flag off, scale up
 - **Resolution**: fix the underlying issue once service is restored
-- **Postmortem**: follow the `ia-debugging` skill's Postmortem template: blameless, action-item focused
+- **Postmortem**: blameless and action-item focused. Timeline (introduced, detected, resolved, with commit SHAs), root cause, impact, fix, and the test, monitor, or process change that prevents recurrence
 
 ## Report Format
 
@@ -185,4 +185,4 @@ For incident response:
 1. **Detection**: what fired, when, how (alert source + first symptom)
 2. **Blast radius**: affected users, error rate, downstream impact
 3. **Mitigation**: rollback / flag-off / scale-up steps with commands
-4. **Postmortem stub**: timeline, root cause, action items (follow `ia-debugging` skill for full template)
+4. **Postmortem stub**: timeline, root cause, impact, fix, action items

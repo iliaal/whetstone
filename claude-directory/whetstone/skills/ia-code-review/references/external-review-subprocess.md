@@ -22,8 +22,8 @@ Capture stdout/stderr to a file so a quiet tail isn't mistaken for a dead proces
 
 - Keep iterating (fix → re-run the external review) until it returns **no
   accepted/actionable findings**: a structured exit 0, not a prose "looks good".
-- Treat a finding with a verified `FP-*` disposition or an explicitly
-  owner-approved `ACCEPTED-RISK` tradeoff under `ia-receiving-code-review` as
+- Treat a finding declined with verified evidence (`ia-receiving-code-review`) or
+  explicitly accepted by the owner as a risk as
   non-actionable for closeout. Bind
   that disposition to the frozen diff bundle; a repeat of the same finding
   without new evidence does not require another fix-and-review round. Reassess
@@ -113,8 +113,8 @@ packet. Tool configuration establishes availability only.
 
 When approval is missing, name the provider, files, and whether the packet
 includes full file bodies, diff hunks, logs, or fixtures. Identify any project
-restrictions that apply to the proposed contents. Ask through the channel the
-main skill establishes (`AskUserQuestion` in Claude Code, `request_user_input` in
+restrictions that apply to the proposed contents. Ask through the harness's
+question channel (`AskUserQuestion` in Claude Code, `request_user_input` in
 Codex, numbered options in chat as the fallback).
 An answer that auto-continued on idle, or a result saying the user may be away
 or nobody answered, is not consent: send nothing, report the dispatch as

@@ -6,14 +6,6 @@
 
 **Fix:** collect the offenders and assert on the list (`assert [r for r in results if r.returncode != 0] == []`) so the output carries identity and error text. Same rule for regression pins: pin the specific offending names, not a count. A defect of this class re-enters as a different plausible-looking value, and a count notices nothing.
 
-### Persistent test infrastructure state contamination
-
-**Symptom:** Integration tests fail with row-count multipliers (expected 2 rows, got 8) yet pass on a fresh container: persistent infrastructure kept state from prior runs. **Diagnostic shortcut:** a clean integer multiple (2x, 3x, 4x...) between expected and actual means state contamination, not a logic bug; logic bugs rarely produce uniform multipliers across unrelated assertions.
-
-**Fix:** Provision disposable, run-owned infrastructure. Before resetting it, verify the resolved database or volume belongs exclusively to the run. Follow the [reset ladder](./anti-patterns-extended.md#persistent-test-infrastructure-state-contamination).
-
-Isolation and sandbox traps (containerized-timeout leaks, a harness sandboxing the subject in the primitive under test, global before/after snapshots, relocated environment variables, assertions pinned to stream chunking, an out-of-memory kill that prints no failure summary, and stub fixtures that quietly become allowlists) are in [isolation-and-sandbox-traps.md](./isolation-and-sandbox-traps.md).
-
 ### Vacuous forall over an empty collection
 
 **Symptom:** A `forall`-style assertion (`every`, `all`, `.iter().all()`) passes vacuously: the factory never attached children, and every such operator returns `true` over an empty collection.
@@ -21,20 +13,6 @@ Isolation and sandbox traps (containerized-timeout leaks, a harness sandboxing t
 **Fix:** Attach a realistic child set and confirm the predicate flips for at least one populated case.
 
 **One spelling of a construct is not coverage of the construct.** Where a parser routes two accepted spellings of one thing through different callbacks (a self-closing tag and its bare form), a counter built on those callbacks can balance for one spelling and not the other, while the test pinning whichever spelling the author typed reads as "this class is handled". Enumerate the spellings the real producer emits.
-
-### Constructing the object-under-test below the layer that transforms it
-
-**Symptom:** The fix lives in an upstream transform (parser, normalizer, `from_api_response`), but the test builds the object via the leaf constructor with the already-correct value: the transform never runs; green test, broken production.
-
-**Fix:** Feed the test the raw pre-transform input (API payload, unparsed dict), never the leaf constructor, so the transform under test executes.
-
-### Synchronous adapters hide timing-dependent races
-
-**Symptom:** A same-tick test passes while a later arrival starts a second operation before the first settles.
-
-**Fix:** Use the pending and post-settlement controls in [Synchronous adapters hide timing-dependent races](./anti-patterns-extended.md#synchronous-adapters-hide-timing-dependent-races).
-
-**Reproducing the race deterministically.** Spawning N processes, or sleeping between the two steps, hits the window intermittently, and a fixture that fails two runs in six reads as flake and gets retried away. Release N threads from a single barrier so every participant enters the window on the first round, against a freshly-cold resource each round. Where the race spans an external boundary, use a deterministic hook between the two operations rather than a timing sleep. Validate with a mutant: with the guard removed the fixture must fail every run, not most of them.
 
 ### Asserting only presence, never absence
 
@@ -53,12 +31,6 @@ Isolation and sandbox traps (containerized-timeout leaks, a harness sandboxing t
 **Symptom:** a refactor moves the layer an observable lives at. The positive assertions go red and get fixed; the negatives (`assertNotSent`, "no row written") now hold unconditionally and pass forever, including on the day the guard breaks.
 
 **Fix:** after any such move, sweep the inverted direction: enumerate the subjects the new layer handles, grep every negative assertion naming them, and re-prove each against a planted violation. Confirm the relocated layer is the only path to the observable before calling a hit vacuous.
-
-### A precondition supplied by the fixture, with no production actor
-
-**Symptom:** `setUp()` establishes something nothing in production does: a seeder that never runs on a deployed environment, a factory default that steers away from the overloaded enum member, a hand-built relation.
-
-**Fix:** for every fixture step, name the production actor that performs the same write, and what request #1 sees if nobody does. An idempotent backfill is not a production write path.
 
 ### A bound the regression still satisfies
 
@@ -101,5 +73,3 @@ Isolation and sandbox traps (containerized-timeout leaks, a harness sandboxing t
 **Symptom:** a case that skips because its feature, extension, or capability is missing from the build reports as success in every summary the suite prints.
 
 **Fix:** assert that the specific test reported PASS, not that the suite exited zero. Enable whatever the harness helper itself needs; a helper can pull in unrelated capabilities that each skip for their own reason.
-
-False-pass oracle traps (the `grep -q` pipefail trap, comparison oracles that fail open, feature-flag-disabled coverage illusions, retiring a suite on count alone, expectations ending in a bare wildcard, conformance harnesses that normalize before comparing, lane gates built on a summary grep, GNU-only matchers in cross-OS assertions, oracles newer than the supported floor, smoke inputs that never reach a budget, and readiness predicates satisfied by a mid-stream match) are in [false-pass-oracle-traps.md](./false-pass-oracle-traps.md).

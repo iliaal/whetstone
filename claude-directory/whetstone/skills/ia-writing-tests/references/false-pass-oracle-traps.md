@@ -1,10 +1,10 @@
 # False-Pass Oracle Traps
 
-Assertion oracles that can report success without observing failure, moved from the SKILL.md Anti-Patterns section.
+Assertion oracles that can report success without observing failure.
 
 ## Piping a command into `grep -q` to assert on its output
 
-**Symptom:** the assertion reports "absent" for a string plainly present in a manual run. Under `set -o pipefail` the pipeline's status is the *writer's*: `grep -q` exits on first match and closes the pipe, so the producer dies of SIGPIPE and the pipeline fails **because the assertion matched**. Independently, a command that legitimately exits non-zero (a refusal path, a status code that is part of the contract) fails the pipeline regardless of the match. Either way the false negative reads as a behavioral finding and sends you into the production code.
+**Symptom:** the assertion reports "absent" for a string plainly present in a manual run. Under `set -o pipefail` the pipeline's status is the *writer's*: `grep -q` exits on first match and closes the pipe, so the producer dies of SIGPIPE and the pipeline fails **because the assertion matched** (only when the output is long enough that the producer is still writing, so short output passes). Independently, a command that legitimately exits non-zero (a refusal path, a status code that is part of the contract) fails the pipeline regardless of the match. Either way the false negative reads as a behavioral finding and sends you into the production code.
 
 **Fix:** capture the output and exit status before matching. Set `expected_status` to the command's exact contract: zero for success or its documented refusal code. Preserve an expected nonzero exit under `set -e`:
 
@@ -33,7 +33,7 @@ Never put the command and matcher in one pipeline or discard the command's statu
 
 **Symptom:** the expectation matches the run's real output, and then a trailing wildcard absorbs whatever the harness appends after an abnormal exit. A run that prints the expected line and immediately crashes passes.
 
-**Fix:** anchor the expectation to the real last line. Plant the failure (kill the process after the matched line) and confirm that expectation fails. Prefer a greedy wildcard to a lazy one before an end anchor: a lazy quantifier can exhaust the engine's backtrack budget, and most engines report that exhaustion as an error the harness reads as "no match".
+**Fix:** anchor the expectation to the real last line. Plant the failure (kill the process after the matched line) and confirm that expectation fails. Prefer a greedy wildcard to a lazy one before an end anchor: in PHP a lazy quantifier can exhaust the backtrack limit on large output, and the harness reads that error as "no match".
 
 ## A conformance harness that normalizes before comparing
 

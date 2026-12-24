@@ -1,5 +1,5 @@
 {
-  "plugin_version": "5.1.11",
+  "plugin_version": "6.0.0",
   "model_baseline_prefixes": [
     "claude-opus-5-5",
     "claude-sonnet-5-5",
@@ -7,7 +7,7 @@
     "claude-fable-5",
     "claude-mythos-5"
   ],
-  "generated_at": "2026-12-19T14:38:56.904946+00:00",
+  "generated_at": "2026-12-24T10:39:53.823714+00:00",
   "skills": {
     "ia-agent-native-architecture": {
       "content_hash": "f568485abe2c9f20702c1625cc2cac6e5b37a903aa07ee8bcfaa135d69cf6794",
@@ -26,58 +26,58 @@
       "pattern_changed": "3.0.4"
     },
     "ia-c-systems": {
-      "content_hash": "bdd4740341de87c708fe16898d4047ffcebe4d6ea7b229ea1fd874f0cde50179",
-      "content_changed": "5.1.11",
-      "bundle_hash": "4778947fa28ad78b96e29cbe05c8f26c173be502802080144477c818cb113b7a",
-      "bundle_changed": "5.1.11",
+      "content_hash": "b0cfb5fa07c10dd2fc0e11d4d7c12768cedec09c39a6250db38eafcd43c5070c",
+      "content_changed": "6.0.0",
+      "bundle_hash": "15eec38cf17615a4ea10175ae234125870921147e9fb1ad59f9815afec63b1c0",
+      "bundle_changed": "6.0.0",
       "pattern_hash": "8ab6670c56e9c4a37dd7536c3cc247bd0741d10a8464fe1feb3f3eac7edf957e",
       "pattern_changed": "5.1.7"
     },
     "ia-code-review": {
-      "content_hash": "3aa9cc36115345eb911b2f0d6a8f474005ab8945302f1745b96407bdd276f75a",
-      "content_changed": "5.1.6",
-      "bundle_hash": "7e64586ced684e8a633ffab325fcf348d7af9df77e09c4eabc5de4171bc46d86",
-      "bundle_changed": "5.1.11",
+      "content_hash": "44a951535c13a2bab795b341758d06a30b416c0ecce6df561b256a7a5001645b",
+      "content_changed": "6.0.0",
+      "bundle_hash": "c49039547bc99b3d049a2d6bfcf7d026ad51520e77eb771ada90663a22b5a0cf",
+      "bundle_changed": "6.0.0",
       "pattern_hash": "9a061e8d0de9616fd4833bb4fba44309156ca56a86548309a3b3d14fa4c018b8",
       "pattern_changed": "5.1.10"
     },
     "ia-cpp-systems": {
       "content_hash": "88e00629a618e6b799af48cf83e84211c9350b5466ddc6012792517bc37533f4",
       "content_changed": "5.1.0",
-      "bundle_hash": "712c4f1ce1ed1e280bba91efb062b3e71775a8e9721a8e2285552683777bc9f9",
-      "bundle_changed": "5.1.11",
+      "bundle_hash": "1c84802788858d50353d421e6669bea140b95d1e3d87e4092d41b98a77b586a2",
+      "bundle_changed": "6.0.0",
       "pattern_hash": "64a557158bda906fbe24b3503903ec173fbf1165733df23a4622718e55cd2635",
       "pattern_changed": "5.1.7"
     },
     "ia-debugging": {
-      "content_hash": "9bb0b8f8a855e02d611fcc5a9db029b2d9446475be3adffa03a8c41a651f5e08",
-      "content_changed": "5.1.9",
-      "bundle_hash": "44fd8e4e8178a1afd4b7ca8a58d8616875c08a8f11ca68110d38ba1eebaea53b",
-      "bundle_changed": "5.1.11",
+      "content_hash": "a969e2aa594de0641f4ec06b2463b06445244788da48f33fad1d3919920075d6",
+      "content_changed": "6.0.0",
+      "bundle_hash": "284fc65ba669747ca33a2cd397c5ced36fb8854de7e13cdb2ffa8689d77d7760",
+      "bundle_changed": "6.0.0",
       "pattern_hash": "55e0d5472d385069acba254522e64e61cfbf18af12b9f67bbe1f44d8193755e2",
       "pattern_changed": "5.1.10"
     },
     "ia-document-review": {
-      "content_hash": "98977175b4f5c410477798c3f4f89fa0cbc6c108a3e7e40db24a6d5b5999d49d",
-      "content_changed": "5.1.5",
-      "bundle_hash": "39f1c4551e86af0c3ff18dfc2b83eaf838cc6417116fc6ec24e9b0d75cec3021",
-      "bundle_changed": "5.1.9",
+      "content_hash": "0e23b8c3bd5abbe8e0347cfea23a3733eeefb5c843ed076ba5bfc9b89e66bcb2",
+      "content_changed": "6.0.0",
+      "bundle_hash": "b94c9656cfc9d87bf4046189f48ffeb1618805ce98b538c158b3a448c363a517",
+      "bundle_changed": "6.0.0",
       "pattern_hash": "dcc14da0e0e7cbb802dbaabb351a41d1be07dd43b20f632b4cbbbdc8274e30ba",
       "pattern_changed": "5.1.11"
     },
     "ia-frontend-design": {
-      "content_hash": "fe305adf1ae8f2f92b33824d88b9d92784a296be91f613141dad0884d549c8eb",
-      "content_changed": "5.1.5",
-      "bundle_hash": "8e706239b23904813863fc33b8a1d09fa3ba998c0e54c3f4364ab40a0135a048",
-      "bundle_changed": "5.1.11",
+      "content_hash": "78eb9bb7d63dc606c2a31151f17179a9d51e1a1beb30386bbbb8f9431c006887",
+      "content_changed": "6.0.0",
+      "bundle_hash": "269a4568f7dc0d571a875a3e3d0b550744a87fa82b443c1b3be24709e3d3341d",
+      "bundle_changed": "6.0.0",
       "pattern_hash": "ee9949c33c92d55cbd10ceebfee7eeb2165dd870b80a233c349bb8a0f29a33fe",
       "pattern_changed": "5.1.3"
     },
     "ia-git-worktree": {
-      "content_hash": "299a8f3a258772c2013f8bc33bdca7862b2ef0d3dd6c988fba214a597345fd5e",
-      "content_changed": "5.1.11",
-      "bundle_hash": "7196b75a67f77e9edaedc86f090e2cd01d1fd330ec12ce2508d8110859805cd2",
-      "bundle_changed": "5.1.11",
+      "content_hash": "21c3bf7688cbd27653614da4539dee59dde3ce0f394c7fdea5d94e3571096dfc",
+      "content_changed": "6.0.0",
+      "bundle_hash": "ae8a35deabcd4265290666f2a0e4ee7f6e04284f240186c6bc6d0dc7e6fc16f3",
+      "bundle_changed": "6.0.0",
       "pattern_hash": "b89e19a5b15a7c65d7f64edc9ec3bbd9e0467dfd98166a0aab458cd7702baa5c",
       "pattern_changed": "5.1.4"
     },
@@ -98,18 +98,18 @@
       "pattern_changed": "5.0.1"
     },
     "ia-meta-prompting": {
-      "content_hash": "8a97d654b7d487f18d4a17f5368d6d37f69893dc9ae740d5aca8f45d129c79c6",
-      "content_changed": "5.1.8",
-      "bundle_hash": "237a7a008d897cac15f9d300e4be68d0daa9beb183615db49dd336fe7cb838a9",
-      "bundle_changed": "5.1.9",
+      "content_hash": "5d0704d57a8a8c4659d268f4c6f4e3d2ccb23da78deb028d707072001d948fcd",
+      "content_changed": "6.0.0",
+      "bundle_hash": "871ed00f93f48c8933e36d19b0c49e3ea2d655edb5538872c7af213d6e934a0b",
+      "bundle_changed": "6.0.0",
       "pattern_hash": "e4cefcd75bef16913d4e8b8793ac60e1eef4731b46063dc4fe6ad56c1571e558",
       "pattern_changed": "5.1.11"
     },
     "ia-nodejs-backend": {
-      "content_hash": "799608628d0cbf03d1f7e89bac85122da63dbef8b6ea3fefda98cf1ca1595757",
-      "content_changed": "5.1.8",
-      "bundle_hash": "a1b2dc1b236af2cd2d809a27cdd16099c1fae28b44cabb7e1bd0ab07e5760b06",
-      "bundle_changed": "5.1.11",
+      "content_hash": "37b1c733cf21ce5e6b38d376a9ee017d25ff2a7a6b8b888390ed99c5d18f054a",
+      "content_changed": "6.0.0",
+      "bundle_hash": "d2685992afeb2031e83ef180578f2038cb0a0cd8930418f80e0e85f6b9b1e670",
+      "bundle_changed": "6.0.0",
       "pattern_hash": "b423e42815609cce7cce4548aa485dc3d9e31b43eb9aa35fac81fe61466b1e2d",
       "pattern_changed": "5.1.4"
     },
@@ -122,10 +122,10 @@
       "pattern_changed": "5.1.10"
     },
     "ia-php-laravel": {
-      "content_hash": "586ae4c5f3ed5ab70300aef7fd974877c116b7b86c124c5c5837ce4dccabd313",
-      "content_changed": "5.1.11",
-      "bundle_hash": "6f95860011c76367b870421264255e84816732b6577c30bf1f2eace209e68f78",
-      "bundle_changed": "5.1.11",
+      "content_hash": "3d57c3813e2e82d97d6cd1dc78b2694e9e9f652a444b66955e4cb2466a08fbbd",
+      "content_changed": "6.0.0",
+      "bundle_hash": "53dae43bc22013d9c1a41291dbda1b7c3a6be629d3c182fc3e7837de6fcb400a",
+      "bundle_changed": "6.0.0",
       "pattern_hash": "05da0defad02b7f82b696bf2482a019561e4f9cce2ba72496f5a0fe54658d7bf",
       "pattern_changed": "5.1.10"
     },
@@ -154,26 +154,26 @@
       "pattern_changed": "5.1.10"
     },
     "ia-python-services": {
-      "content_hash": "c4c5fa509b30ec464503ac44bf1401e30f88c4582994cc39c0848d780b63997c",
-      "content_changed": "5.1.9",
-      "bundle_hash": "b37b9cdefd65e605c9098ac8cb511b43875cf40d79ef9039c22ef800e1230599",
-      "bundle_changed": "5.1.11",
+      "content_hash": "a5a4471bd57b5f2cdb32591acfa9b8c2c680fa3c8a153593be7081b541928efe",
+      "content_changed": "6.0.0",
+      "bundle_hash": "8ce7c7f6aa7f19dc5cadf4fcb26271c4c52aa59b4df95a76c6b33bef66e7a06d",
+      "bundle_changed": "6.0.0",
       "pattern_hash": "e7569543e158c24da149117865e43f0918d09b89e8cb2671fee6ce784beae122",
       "pattern_changed": "5.1.4"
     },
     "ia-react-frontend": {
-      "content_hash": "6bba5059fa9c625eceeb9cff65e700bb512ef2c51f08d90e0c490184026f51f6",
-      "content_changed": "5.1.0",
-      "bundle_hash": "dc918f459c39421c3741fa82fa30a4a66632e94942d94931d82e4f7a36b815bf",
-      "bundle_changed": "5.1.11",
+      "content_hash": "ada6c62e5603834fc481ac1fa9648c20c2d8a7712708b53fe7a9223272f72505",
+      "content_changed": "6.0.0",
+      "bundle_hash": "b0a65eb1895c9e1e929ed56210540fbc4dd5075d2c3c34de1f4b5e06ac38993a",
+      "bundle_changed": "6.0.0",
       "pattern_hash": "fa0204c9d84b3c6edb645d9ad027d0b37111bb5af5be1ad9357f17519b13aed6",
       "pattern_changed": "5.1.4"
     },
     "ia-receiving-code-review": {
-      "content_hash": "de87f85c52987f1300a7a25fc439bb6c4edaed96e685099f06aaa89da5b2c655",
-      "content_changed": "5.1.10",
-      "bundle_hash": "9174d3a5fe28b1ebcff289b0acbeaa99f3de84049a5a4b4619e2e39c8a4870cf",
-      "bundle_changed": "5.1.11",
+      "content_hash": "fa78cb5eb64e9d3560eba0269fb72f3295187ba7ff847fcef910f1e8b752802e",
+      "content_changed": "6.0.0",
+      "bundle_hash": "50efc855105051accb6827f0f8ddc9363a4df21ad6353b48ea79677862e615de",
+      "bundle_changed": "6.0.0",
       "pattern_hash": "6c11d71ce2282a093fa074b5074fae3b35966e5cc1d409ce85d978ce9c344e01",
       "pattern_changed": "5.1.4"
     },
@@ -186,10 +186,10 @@
       "pattern_changed": "5.1.11"
     },
     "ia-rust-systems": {
-      "content_hash": "fbea6a3c9cc3f90ca7892dac5715f4120324f2f764fe4c51bd89acd7c2527f79",
-      "content_changed": "5.1.7",
-      "bundle_hash": "79f2dfec86f40edb8dc8b5a6bd435f523e9f2df6c9f52eb3d9b5e3281ac6c647",
-      "bundle_changed": "5.1.11",
+      "content_hash": "68540a33671166f4b38b298e44c49253d0e36bd114958c31cb69a1f339346ccb",
+      "content_changed": "6.0.0",
+      "bundle_hash": "64ee9fd222bf237eefd68c2ae545451e752bfa2d411f9af75a125815a1916b5a",
+      "bundle_changed": "6.0.0",
       "pattern_hash": "b3a3d68383c9171ea58767af0c156a6bc31f1e7d1f18e113542568146232fb22",
       "pattern_changed": "5.1.4"
     },
@@ -202,44 +202,36 @@
       "pattern_changed": "5.1.11"
     },
     "ia-terraform": {
-      "content_hash": "7c4049e33ff9d9ec2d0578643265d78fa791896d4284e61b5935801853824b7e",
-      "content_changed": "5.1.11",
-      "bundle_hash": "1cdd48882e065cfa8fc8fd0ae0105faf9a360e00331efc04bfa4cc95cb8c229e",
-      "bundle_changed": "5.1.11",
+      "content_hash": "959198f741cb8c3254a95fbb3f637853b2daa7628b5161e48e50c587cf96c138",
+      "content_changed": "6.0.0",
+      "bundle_hash": "17a8ddbb86f0de2160451f196db4192ad25cb335580b2b8ae2ea164f9b25e27c",
+      "bundle_changed": "6.0.0",
       "pattern_hash": "485b556261fe70da0bb836299774929cad0b00b282558b9c553fd85c5903ec22",
       "pattern_changed": "5.1.10"
     },
-    "ia-test-audit": {
-      "content_hash": "046e34bca989a7090423b5bd864a67fc5ce626c51ef0c78fba45cacb4f2ff22c",
-      "content_changed": "5.1.2",
-      "bundle_hash": "f905b90bdf82f5b25e98a96e72846b7cc4efb80349f4c522808c59adc811b6cf",
-      "bundle_changed": "5.1.11",
-      "pattern_hash": "2dfd9fec2c7b163ad2cbb5efa745045b210ec20655e20147c49aeaa3b77018a1",
-      "pattern_changed": "5.1.10"
-    },
     "ia-verification-before-completion": {
-      "content_hash": "b700c75d8811690de3236b55585923f2bc6aaaf18e791c036f4383703ddaf973",
-      "content_changed": "5.1.8",
-      "bundle_hash": "1d8bc0b7e53e4e837b50e78700993c2e6478f1f86e19d743be0a44f45e8c765c",
-      "bundle_changed": "5.1.11",
+      "content_hash": "00252044d06c327d1c47778a650e428eee8b1b38b9724294705de63ac11fd838",
+      "content_changed": "6.0.0",
+      "bundle_hash": "9128a88dce5b086c480a3c75500941e50e81d5c994e128ef828a9a8f2586de9f",
+      "bundle_changed": "6.0.0",
       "pattern_hash": "a3a63a183da450732255c46752702da98200e5054495d47049734285125a5e04",
       "pattern_changed": "5.1.10"
     },
     "ia-writing": {
-      "content_hash": "f64c33bb515c6380c8cece0c512090e29a20d3b08ba13b913ca02bb33b967fb7",
-      "content_changed": "5.1.2",
-      "bundle_hash": "673509da67aa30a6959dfad522ee44e7228c23136f83d89647865839a5a17452",
-      "bundle_changed": "5.1.11",
+      "content_hash": "1418c8b816497f39e27aac81922722be670e597615f49b39f10d6236356c9a6c",
+      "content_changed": "6.0.0",
+      "bundle_hash": "45b86982028ad8e40597ffa72143fda790142d4046651a80de5ace081d07b281",
+      "bundle_changed": "6.0.0",
       "pattern_hash": "107bbdca58b8f3d5f786eb8b4218eb65f42f3b1c36851cb2eb13e48ff59323f7",
       "pattern_changed": "5.1.4"
     },
     "ia-writing-tests": {
-      "content_hash": "3db0b9d50313277d85b776b02df81ac9d56a061d71db4fc4d333bc32957b0e15",
-      "content_changed": "5.1.2",
-      "bundle_hash": "7e1b64b3f817fa7096b946678bb93f3c20995fb2415dfe98af12c35e5b1ef2bf",
-      "bundle_changed": "5.1.11",
-      "pattern_hash": "c07fed78d464abba8737a3cc885cee813b70b45b628bfbe38e6bb8b5efa53b9c",
-      "pattern_changed": "5.1.4"
+      "content_hash": "e2ba54aa4db2b55459c4a4ec5b52ccf896ecda16fa34652e65222b6623e610b9",
+      "content_changed": "6.0.0",
+      "bundle_hash": "a468dd034ef481b4a3eb45160d1b357b5a4c08fe1c2170be96156215bde86ca2",
+      "bundle_changed": "6.0.0",
+      "pattern_hash": "ddaf919c4150aeea85deefb87193d1c825e5d954ff46f3f1cdd90dd937bec201",
+      "pattern_changed": "6.0.0"
     }
   }
 }

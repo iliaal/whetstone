@@ -2,7 +2,7 @@
 
 Run instrumentation and mutations only in an isolated scratch copy for read-only
 audits. Preserve the user's current source and relevant local changes in that copy.
-The commands below support the semantic review in `SKILL.md`; they do not replace it.
+The commands below support reading the tests; they do not replace it.
 
 Tool names and flags below were current when written. Confirm each with `--help` or the
 tool's docs before running it, and prefer the repository's pinned wrapper over a global

@@ -139,7 +139,7 @@ fn init_logging(verbose: u8) {
 ```
 
 - Logs go to **stderr**. Only command results go to stdout. This keeps pipes clean.
-- Respect `RUST_LOG` / `MYAPP_LOG` env var if set; it overrides `-v`.
+- Respect `RUST_LOG` if set; it overrides `-v`.
 - Never log at `info!` inside hot loops; budget is roughly one log line per user-visible action.
 
 ## Output

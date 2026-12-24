@@ -8,12 +8,12 @@ These apply when *defining* a macro. An ordinary invocation of someone else's ma
 
 - **Interpolate an `$x:expr` fragment exactly once.** Each substitution re-evaluates the caller's expression, so `my_macro!(v.pop().unwrap())` runs the side effect once per mention. Bind it first inside the expansion (`let v = $x;`) and use the binding.
 - **Reference items through `$crate`.** An exported macro expands in the *caller's* namespace, so a bare `helper()` or `Error` resolves against whatever the caller happens to have in scope. `$crate::helper()` binds to the defining crate regardless.
-- **Parenthesize re-emitted `$t:tt` fragments.** A token-tree fragment is spliced verbatim, so `$a * $b` with `$a = 1 + 2` expands to `1 + 2 * b` and silently changes precedence. This does *not* apply to `:expr`, which is already parsed as one complete expression; wrapping those adds noise without preventing anything.
+- **Parenthesize re-emitted `$($t:tt)+` repetitions.** Token trees are spliced verbatim, so `$($a)+ * 3` with `1 + 2` expands to `1 + 2 * 3` and silently changes precedence. This does *not* apply to `:expr`, which is already parsed as one complete expression; wrapping those adds noise without preventing anything.
 - **Do not assume identifier hygiene covers items.** Local variables introduced by an expansion are hygienic, but items (types, functions, consts) are not: two invocations in one module collide on any item the expansion names. Derive item names from a macro parameter, or emit them inside a generated module.
 
 ## Procedural macros
 
-- **Emit `syn::Error` / `compile_error!`, never `panic!` or `unwrap()`.** A panic in a proc macro surfaces to the user as a compiler-internal failure with no source location. A `syn::Error` carries a span, so the error points at the offending token in their code.
+- **Emit `syn::Error` / `compile_error!`, never `panic!` or `unwrap()`.** A panic is reported as "proc macro panicked" for the whole call. A `syn::Error` carries a span, so the error points at the offending token.
 - Compile the failure cases. `trybuild` fixtures for rejected input are the only way a macro's error contract stays honest through refactors.
 
 ## Paths and OS strings

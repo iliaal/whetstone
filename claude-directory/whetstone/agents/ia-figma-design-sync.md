@@ -169,7 +169,6 @@ Use the Phase 1 comparison results as input. For each discrepancy found, impleme
 - Derive width and padding from the Figma node's auto-layout settings, constraints, and existing component ownership. Use `w-full` for fill behavior, not as a universal rule for buttons or narrow reusable controls.
 - Use mobile-first responsive patterns (e.g., `flex-col lg:flex-row`)
 - Prefer Tailwind default spacing values over arbitrary values when within 2-4px of the design spec
-- For detailed Tailwind patterns, follow the Tailwind reference in the `ia-react-frontend` skill
 
 ## Quality Standards
 

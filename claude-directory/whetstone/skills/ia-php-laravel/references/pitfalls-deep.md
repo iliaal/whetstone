@@ -1,6 +1,6 @@
 # Laravel Pitfalls: Deep Reference
 
-Extended mechanics and alternative patterns for the Common Pitfalls section of SKILL.md.
+Extended mechanics and alternative patterns for the [Common Pitfalls list](./testing-and-pitfalls.md#common-pitfalls).
 
 ## `DB::afterCommit`: closing the post-commit-failure half
 

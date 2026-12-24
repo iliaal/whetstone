@@ -43,9 +43,9 @@ Inspect the target's role before routing. For passive prose, apply `ia-document-
 
 #### Scope, Coverage, Trust Boundary, Stack Routing, and Two-Stage Gate
 
-Invoke the ia-code-review skill via an explicit Skill tool call (Skill({skill:"ia-code-review"})), then Read skills/ia-code-review/references/deep-review.md for the full deep-review protocol (skeptic pass, triage grouping, merge algorithm, mode selection). Apply its scope resolution fallback chain, coverage ledger, reviewer trust boundary, stack routing, and two-stage review gate as written; do not restate them here.
+Invoke the ia-code-review skill via an explicit Skill tool call (Skill({skill:"ia-code-review"})), then Read skills/ia-code-review/references/deep-review.md for the full deep-review protocol (skeptic pass, triage grouping, merge algorithm, mode selection). Apply the scope fallback chain ([scope-and-mode-selection.md](../skills/ia-code-review/references/scope-and-mode-selection.md)), the coverage ledger ([scope-resolution.md](../skills/ia-code-review/references/scope-resolution.md#review-coverage-ledger)), the [reviewer trust boundary](../skills/ia-code-review/references/reviewer-trust-boundary.md), and the stack routing in [language-profiles.md](../skills/ia-code-review/references/language-profiles.md) as written; do not restate them here.
 
-**Do NOT skip to code quality before spec compliance passes.**
+**Two-stage gate: check the specification first** (intended behavior, requirements, omissions, scope). **Do NOT skip to code quality before spec compliance passes**; surface ambiguity or drift to the caller instead of reinterpreting a requirement.
 
 #### Pipeline artifacts
 

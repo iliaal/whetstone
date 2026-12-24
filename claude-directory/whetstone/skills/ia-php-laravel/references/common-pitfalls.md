@@ -1,6 +1,6 @@
 # Laravel Common Pitfalls: mechanism and fix
 
-Mechanism and fix for the one-line entries in SKILL.md's Common Pitfalls list, plus the request-lifecycle and resource entries linked from Laravel Architecture and API Resources. Entries whose SKILL.md bullet links to `pitfalls-deep.md` are documented there instead; nothing is repeated across the two files.
+Mechanism and fix for the one-line entries in the [Common Pitfalls list](./testing-and-pitfalls.md#common-pitfalls), plus the request-lifecycle and resource entries linked from [Laravel Architecture and API Resources](./framework-patterns.md#laravel-architecture). Entries whose list bullet links to `pitfalls-deep.md` are documented there instead; nothing is repeated across the two files.
 
 ## Model events and observers
 

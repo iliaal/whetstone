@@ -13,6 +13,9 @@ Never discover a foreign container's end by incrementing an index until the acce
 Constructing a library's objects directly bypasses the validation its high-level path performed. Raw `create_*` constructors skip the range and encoding checks the convenience call made on the way in, so a narrowing constructor wraps silently and a text constructor forces binary through the string encoder. Re-implement those checks when hand-building objects for a bulk path, or keep the convenience path.
 
 
+A constructor or factory that can call back into user code needs an in-progress marker before the first callback, so that recursive entry is refused. Allow a retry after failure only once the partial state is released and reset.
+
+
 ## Memory and lifetime
 
 State ownership at the interface, in the name (`_create` vs `_init`) and in the contract comment. Treat allocation failure as a status, never an abort, outside `main`.

@@ -2,7 +2,7 @@
 
 ## Dependency Provenance
 
-Never satisfy a worktree's gitignored dependency directory with a symlink to another checkout's. Generated autoloaders and module resolvers compute the application base directory from the *real* location of their own files, so the link resolves back into the donor tree and every first-party class or module loads from there: your worktree's edits never execute, new files appear as "not found", and config comes from the other tree's `.env`. Give the worktree a real directory: `cp -al <donor>/vendor "$WT/vendor"` (hard links: same inodes, near-zero disk, correct base dir) for a read-only harness, or a full dereferencing copy / real install whenever anything will write into it, because with hard links a package-manager write edits the donor too. Assert it once rather than assuming: print the resolved file path of one first-party symbol and confirm it names the worktree.
+Never satisfy a worktree's gitignored dependency directory with a symlink to another checkout's. Generated autoloaders (Composer) and linked workspace packages find first-party code from the *real* location of their own files, so the link resolves back into the donor tree and first-party classes load from there: your worktree's edits never execute, new files appear as "not found", and config comes from the other tree's `.env`. Give the worktree a real directory: `cp -al <donor>/vendor "$WT/vendor"` (hard links: same inodes, near-zero disk, correct base dir) for a read-only harness, or a full dereferencing copy / real install whenever anything will write into it, because with hard links a package-manager write edits the donor too. Assert it once rather than assuming: print the resolved file path of one first-party symbol and confirm it names the worktree.
 
 Give each worktree its own build output directory. Build tools name workspace-member artifacts without the checkout path, so worktrees that share one target (`CARGO_TARGET_DIR`, a shared `build/`) overwrite each other's artifacts; the result is a stale binary or a compile error about code the current worktree does not contain. To keep the cache saving across worktrees, use a compiler cache whose hashing ignores the checkout path.
 
@@ -33,14 +33,14 @@ When a worker inherits context from another checkout, include the parent and wor
 
 ### Plan execution (`/ia-work` in Claude Code)
 
-Always offer choice:
+If the user has not said where to work, offer:
 1. New branch on current worktree (live work)
 2. Worktree (parallel work)
 
 
 ## Branch Completion
 
-When work in a worktree is done, verify tests pass, then present exactly 3 options. Ask via AskUserQuestion (Claude Code; load with ToolSearch `select:AskUserQuestion` if not loaded) or request_user_input (Codex); fall back to numbered options in chat. An answer that auto-continued on idle, or a result saying the user may be away or nobody answered, is not a choice: merge and push nothing, report the branch and worktree as awaiting a decision, and re-ask when the user returns.
+When work in a worktree is done and the user has not said what should happen with it, verify tests pass and offer three options. Ask via AskUserQuestion (Claude Code; load with ToolSearch `select:AskUserQuestion` if not loaded) or request_user_input (Codex); fall back to numbered options in chat. An answer that auto-continued on idle, or a result saying the user may be away or nobody answered, is not a choice: merge and push nothing, report the branch and worktree as awaiting a decision, and re-ask when the user returns.
 
 1. **Merge locally**: merge into the base branch and verify the result. If authorized, remove the worktree before deleting its merged branch.
 2. **Push + PR**: push branch, create PR with `gh pr create`, keep worktree until merged
@@ -120,29 +120,11 @@ For cleanup, keep lifecycle ownership exclusive from inspection through removal.
 
 5. Inspect the exact rollback commit and verify any initialized submodule checkouts match the restored gitlinks before running the applicable checks. Applying the patch restores recorded gitlinks without changing those submodule checkouts. Report the recovery after verifying the tree and tests, and keep the feature branch for diagnosis.
 
-`git revert -m 1 HEAD` can succeed on an ordinary commit, but reverting only the tip of a multi-commit fast-forward leaves earlier feature changes integrated. Capturing the base and reversing the complete integration avoids that partial recovery for either merge topology.
-
-
-## Change Summary
-
-When completing work in a worktree (before merge or PR), output a structured summary; omit any section with nothing to report:
-
-```
-CHANGES MADE:
-- src/routes/tasks.ts: Added validation middleware
-
-THINGS I DIDN'T TOUCH (intentionally):
-- src/routes/auth.ts: Has similar validation gap but out of scope
-
-POTENTIAL CONCERNS:
-- The Zod schema is strict -- rejects extra fields. Confirm this is desired.
-```
-
-The "DIDN'T TOUCH" section prevents reviewers from wondering whether adjacent issues were missed or intentionally deferred.
+`git revert -m 1 HEAD` can succeed on an ordinary commit, but reverting only the tip of a multi-commit fast-forward leaves earlier feature changes integrated. Capturing the base and reversing the complete integration avoids that partial recovery for either merge topology. Merging the feature branch again after such a rollback changes nothing ("Already up to date"): revert the rollback commit first.
 
 
 ## Hooks and Local Excludes
 
-Before writing any git hook, check `git config core.hooksPath`; Husky repos ignore `.git/hooks/` entirely. Personal tooling excludes go in `$(git rev-parse --git-path info/exclude)`, never the tracked `.gitignore`. Details: [hooks-and-excludes.md](./hooks-and-excludes.md)
+Before writing any git hook, check `git config core.hooksPath`; Husky repos ignore `.git/hooks/` entirely. Personal tooling excludes go in `$(git rev-parse --path-format=absolute --git-path info/exclude)`, never the tracked `.gitignore`. Details: [hooks-and-excludes.md](./hooks-and-excludes.md)
 
 In a linked worktree `.git` is a file, so every `.git/<state-file>` test is wrong: `test -f .git/MERGE_HEAD` reports "no merge in progress" in the middle of a conflict, because per-worktree state lives in the common dir under `worktrees/<name>/`. Ask the plumbing instead: `git rev-parse -q --verify MERGE_HEAD` for the state, `git rev-parse --git-path <file>` for the path. Same for `REBASE_HEAD`, `CHERRY_PICK_HEAD`, and hook paths.

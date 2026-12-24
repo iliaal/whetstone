@@ -1,6 +1,6 @@
 ---
 name: ia-php-laravel
-description: "Modern PHP 8.4 and Laravel patterns: architecture, Eloquent, migrations, queues, testing. Use when working with Laravel, Eloquent, Blade, artisan, or building/testing a framework-based PHP app. Not for php-src internals, standalone PHP libraries, or general PHP language discussion."
+description: "Modern PHP 8.4/8.5 and Laravel patterns: architecture, Eloquent, migrations, queues, testing. Use when working with Laravel, Eloquent, Blade, artisan, or building/testing a framework-based PHP app. Not for php-src internals, standalone PHP libraries, or general PHP language discussion."
 ---
 
 # PHP & Laravel Development
@@ -31,7 +31,7 @@ Scoped to framework-level PHP. Work on php-src internals or a native PHP extensi
 - Simplicity first: every change as simple as possible, minimal code impact
 - Only touch what's necessary; no unrelated changes
 - No hacky workarounds: if a fix feels wrong, step back and implement the clean solution
-- New abstraction requires 3+ usage sites; otherwise inline it
+- New abstraction requires 3+ usage sites; otherwise inline it. Action classes and domain objects also earn their place for the reasons in [Laravel Architecture](./references/framework-patterns.md#laravel-architecture)
 - No empty catch blocks: log or rethrow, never swallow
 - Verify before declaring done: `./vendor/bin/phpstan analyse --level=8 && ./vendor/bin/phpunit` with zero warnings
 - Checkpoint per stage, not only at the end: `migrate:status` after a migration, `route:list --path=<prefix>` after routing changes, `queue:work --once` after adding a job, `pint --test` before the PR. Each catches its failure class while the change is small

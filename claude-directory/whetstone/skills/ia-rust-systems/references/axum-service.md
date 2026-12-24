@@ -135,6 +135,7 @@ Or centralize via a `ValidatedJson<T>` extractor. When clients need field-level 
 ## Middleware
 
 ```rust
+use axum::http::StatusCode;
 use tower::ServiceBuilder;
 use tower_http::{trace::TraceLayer, timeout::TimeoutLayer, cors::CorsLayer};
 
@@ -147,14 +148,14 @@ pub fn router(state: AppState) -> Router {
             ServiceBuilder::new()
                 .layer(TraceLayer::new_for_http())
                 .layer(CorsLayer::permissive())
-                .layer(TimeoutLayer::new(Duration::from_secs(30)))
+                .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(30)))
                 .into_inner(),
         )
         .with_state(state)
 }
 ```
 
-For browser-facing routes, use `ServiceBuilder` order: tracing → CORS → timeout → rate limit → auth → handler. Keep tracing outside the timeout to observe timed-out requests. Keep CORS outside auth and other layers that return HTTP errors so preflight can complete without credentials and error responses receive CORS headers. Continue authenticating actual application requests.
+For browser-facing routes, use `ServiceBuilder` order: tracing → CORS → timeout → concurrency limit → auth → handler. (tower's `RateLimit` service is not `Clone`, so `RateLimitLayer` does not fit `Router::layer` by itself.) Keep tracing outside the timeout to observe timed-out requests. Keep CORS outside auth and other layers that return HTTP errors so preflight can complete without credentials and error responses receive CORS headers. Continue authenticating actual application requests.
 
 ## Graceful Shutdown
 
@@ -227,7 +228,7 @@ async fn get_user_returns_404_for_unknown_id() {
 ```
 
 - Exercise the router directly with `tower::ServiceExt::oneshot`: no TCP bind needed, fast and deterministic.
-- `sqlx::test` macro gives each test an isolated database via transactions or template DBs.
+- The `sqlx::test` macro creates a new database for each test.
 - For full end-to-end, use `reqwest` against a real bound port with `TcpListener::bind("127.0.0.1:0")` to pick a free port.
 
 ## Database (sqlx)
@@ -269,5 +270,5 @@ Serve the spec at `/openapi.json` and Swagger UI at `/docs` in non-prod environm
 
 - Don't put an `Arc<Mutex<T>>` in `AppState` for things that should be behind a DB. Shared mutable state across requests is almost always a design smell.
 - Don't use `tokio::sync::RwLock` where `arc-swap::ArcSwap` fits: config reloads, rarely-changing snapshots.
-- Don't forget `with_state` at the end of router assembly. The compiler error is confusing (`method not found on Router<AppState>`).
+- Don't forget `with_state` at the end of router assembly. The compiler error is confusing (E0277: `Router<AppState>: Service<...>` is not satisfied).
 - Don't bind to `0.0.0.0` in local dev unless you mean it. Use `127.0.0.1` by default; make the bind address configurable.

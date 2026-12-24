@@ -5,6 +5,44 @@ All notable changes to the whetstone plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.0] - 2026-12-24
+
+Major: fifteen skills are much shorter, `ia-test-audit` was folded into `ia-writing-tests`, and wrong statements in the reference files were corrected. 44 commits. Component counts go from 29 skills to 28, with 18 agents and 19 commands.
+
+### Changed
+
+- `ia-react-frontend`, `ia-nodejs-backend`, `ia-python-services`, and `ia-terraform` are each one page of cases to follow through the changed code. Their reference files are gone, including the Tailwind and Playwright notes.
+- `ia-react-frontend` now loads by path only for `.tsx` and `.jsx` files, and `ia-nodejs-backend` only for `.mjs` and `.cjs`. For `.ts` and `.js` both rely on the description and the prompt hook. `ia-python-services` no longer matches `ruff.toml` or `uv.lock`; `ia-terraform` adds `*.tftest.hcl`.
+- `ia-debugging` asks you to reproduce, prove the cause, fix it, and search the repository for the same mistake. The seven-field report and the postmortem template are gone.
+- `ia-writing-tests` covers writing and auditing tests in one skill.
+- `ia-verification-before-completion`, `ia-writing`, `ia-git-worktree`, `ia-c-systems`, and `ia-rust-systems` have shorter instructions. `ia-git-worktree` uses plain `git worktree`; the manager script is for several sessions in one repository.
+- `ia-code-review` is about half as long. The report template and nine reference files are gone, among them action routing and the review traps catalog, and the multi-agent review runs only on request or through `/ia-review`.
+- `ia-document-review` reports findings and a verdict, without scores or repeated passes.
+- `ia-receiving-code-review` keeps the checking procedure and the GitHub reply reference. Without a user, each comment comes back as fix, decline, or needs a decision.
+- `ia-meta-prompting` is a table of commands used on request. `/analyze`, `/trade`, `/constrain`, and `/budget` are gone, as is applying a command you did not ask for.
+- `ia-php-laravel` names PHP 8.5 and its `array_first()`, `clone` with properties, pipe, and `#[\NoDiscard]` additions.
+- `/ia-review` links the scope, coverage, trust boundary, and stack routing references and states the spec-first gate itself. `ia-kieran-reviewer`, `ia-bug-reproduction-validator`, and `ia-infrastructure-engineer` no longer point at text that the shorter skills dropped.
+
+### Fixed
+
+- `ia-c-systems` corrects the statements on `const int` bounds, FMA reproduction, float conversion, GD memory accounting, and the locale grep.
+- `ia-rust-systems` corrects `block_on`, macro, regex, `Send`, `TimeoutLayer`, rate limit, `sqlx::test`, and compiler error statements.
+- `ia-git-worktree` states what the manager script does without input, with `origin/` bases, and with `.env` files.
+- `ia-debugging` diagnostics print "detached" on a detached HEAD, and the skill no longer treats a silent `LD_PRELOAD` shim as proof.
+- `ia-verification-before-completion` corrects rebase comparison and empty-suite exit codes and no longer advises stashing the user's changes.
+- `ia-writing-tests` lists the detector scripts' blind spots. Its scripts keep each test's data source in duplicate signatures, find Python tests in `weak_negatives`, report unparsable Python files, and keep Rust panic attributes across comments.
+- `ia-terraform` notes that OpenTofu still supports `dynamodb_table`. `ia-writing` states that GitHub links `#123` anywhere in a conversation.
+- `ia-php-laravel` points its pitfall links at the list that exists and reconciles the three-usage-sites rule with the Action class rule.
+
+### Removed
+
+- `ia-test-audit` skill. Its audit triggers, detector scripts, and stack and detector references moved to `ia-writing-tests`.
+- 55 reference files of `ia-code-review`, `ia-react-frontend`, `ia-nodejs-backend`, `ia-python-services`, `ia-terraform`, `ia-writing`, `ia-writing-tests`, `ia-receiving-code-review`, `ia-verification-before-completion`, `ia-debugging`, `ia-document-review`, and `ia-test-audit`.
+
+### For contributors
+
+- Distillery and repository comparison keep reports, baselines, and catalogs intact on malformed rows or incomplete writes, and several of their scans are faster.
+
 ## [5.1.11] - 2026-12-19
 
 This patch bundles 23 commits that protect unfinished plans, narrow skill triggers, and improve review and verification across worktrees.
