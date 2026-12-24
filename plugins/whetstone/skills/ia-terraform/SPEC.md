@@ -2,7 +2,7 @@
 
 ## Intent
 
-`ia-terraform` is a `language`-class skill (stack-specific patterns and idioms). Terraform and OpenTofu configuration, modules, testing, state management, and HCL review. Use when working with Terraform, OpenTofu, HCL, tfvars, tftest, state migration, or IaC patterns.
+`ia-terraform` is a `language`-class skill (stack-specific patterns and idioms). Terraform and OpenTofu failure modes that validate and a clean plan miss: values changed outside Terraform, replacements, apply order, name collisions, silent alarms. Use when writing, reviewing, or testing .tf, tfvars, or tftest files, or when planning, applying, importing, or moving state.
 
 ## Scope
 
@@ -33,7 +33,6 @@ Out of scope:
 Authoritative sources:
 
 - `SKILL.md`: runtime instructions and reference routing.
-- `references/*.md`: bundled supplementary content (2 file(s)).
 - `distillery/tests/fixtures/triggers/ia-terraform.jsonl`: positive and negative trigger phrasings under regression test.
 - `plugins/whetstone/hooks/skill-patterns.sh`: regex pattern that fires this skill.
 - `distillery/.eval-data/ia-terraform/`: harvested session examples (when present).
@@ -50,7 +49,7 @@ Data that must not be stored in this skill or its references:
 |---|---|---|
 | Trigger fixtures | complete | distillery/tests/fixtures/triggers/ia-terraform.jsonl (>=5 should_trigger, >=5 should_not_trigger) |
 | Hook regex pattern | complete | plugins/whetstone/hooks/skill-patterns.sh (`SKILL_PATTERNS[ia-terraform]`) |
-| Reference architecture | complete | 2 file(s) under references/ |
+| Reference architecture | n/a | no references/ directory |
 | Real-usage signal | <!-- populated by harvest-sessions when sessions exist --> | distillery/.eval-data/ia-terraform/ (created by harvest-sessions) |
 
 ## Evaluation

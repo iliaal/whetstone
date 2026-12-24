@@ -2,146 +2,31 @@
 name: ia-terraform
 class: language
 description: >-
-  Terraform and OpenTofu configuration, modules, testing, state management, and
-  HCL review. Use when working with Terraform, OpenTofu, HCL, tfvars, tftest,
-  state migration, or IaC patterns.
+  Terraform and OpenTofu failure modes that validate and a clean plan miss: values changed
+  outside Terraform, replacements, apply order, name collisions, silent alarms. Use when
+  writing, reviewing, or testing .tf, tfvars, or tftest files, or when planning, applying,
+  importing, or moving state.
 paths:
   - "**/*.tf"
   - "**/*.tfvars"
+  - "**/*.tftest.hcl"
 ---
 
-# Terraform & OpenTofu
+# Terraform and OpenTofu
 
-## Working rules
+The repository's own file layout, naming, and version pins decide form.
 
-- Preserve state and resource addresses during refactoring; inspect the plan for unintended replacement.
-- Apply only a saved, reviewed, explicitly approved plan, including for destruction. Before applying, planning destruction, moving or deleting resources, or changing `lifecycle`, read [plan-and-state-safety.md](./references/plan-and-state-safety.md).
-- Separate tests with verified local or mocked effects from tests that access real services or create billable infrastructure. Plan mode can still read real data sources; mocked apply can run without infrastructure creation.
+**Apply only a saved plan that was reviewed and explicitly approved** (`terraform plan -out=tfplan`, `terraform show tfplan`, `terraform apply tfplan`), destruction included. Never run apply, destroy, `state rm`, import, or `force-unlock` on your own initiative.
 
-## File Organization & Naming
+Follow each changed resource through each case below that applies.
 
-| File | Purpose |
-|------|---------|
-| `terraform.tf` | Terraform + provider version requirements |
-| `providers.tf` | Provider configurations |
-| `main.tf` | Primary resources and data sources |
-| `variables.tf` | Input variables (alphabetical) |
-| `outputs.tf` | Output values (alphabetical) |
-| `locals.tf` | Local values |
+- **Who else changes this value?** Autoscaling owns `desired_count`, a deploy pipeline owns the task definition or image, a person sets the secret. Without `ignore_changes` the next apply resets it. `ignore_changes` covers updates only: a create or replacement writes the configured value again, placeholder included.
+- **What gets replaced or destroyed?** Immutable arguments, a changed `for_each` key, a `count` list that loses a middle item, a renamed resource without `moved`. `prevent_destroy` stops protecting once the block is deleted; use `removed` with `destroy = false` to let go of a resource.
+- **Order, on first apply and during rollout.** A function or service can start before its policy, queue, or secret value exists: add `depends_on` where no reference creates the order. The old version still runs while the new one deploys, so do not remove a permission, queue, or variable it needs in the same apply.
+- **Computed names.** Two inputs that become equal after `lower`, `replace`, or cutting share one resource or one identity; reject that in a `validation` block. A name built from a pattern instead of a reference may match nothing; tie it to the real resource or a `precondition`.
+- **Alarms.** An alarm fires only if namespace, metric, and the full set of dimensions match what the service publishes. With `treat_missing_data = "notBreaching"` a wrong one looks healthy forever.
+- **Pairs that must agree.** Queue visibility timeout and job timeout, load balancer or CDN and backend timeouts, memory at task and container level, a name written in two modules or two accounts, and every environment's tfvars.
+- **Access.** Wildcards in actions, resources, or principals; an OIDC trust without an exact subject; public ingress; a bucket reachable around its CDN.
+- **Secrets.** `sensitive = true` only hides output; the value is still in state and saved plans. Prefer a write-only argument (`*_wo`, Terraform 1.11+) or a value set outside Terraform.
 
-- Lowercase with underscores: `web_api`, not `webAPI` or `web-api`
-- Descriptive nouns excluding resource type: `aws_instance.web_api` not `aws_instance.web_api_instance`
-- Singular, not plural
-- `this` for singleton resources (one of that type per module)
-- Contextual variable prefixes: `vpc_cidr_block` not `cidr`
-
-
-## Block Ordering
-
-**Resources:** `count`/`for_each` (blank line after) → arguments → nested blocks → `tags` → `depends_on` → `lifecycle` (last)
-
-**Variables:** `description` → `type` → `default` → `validation` → `nullable`
-
-Every variable needs `type` + `description`. Every output needs `description`. Mark secrets `sensitive = true`.
-
-
-## Module Structure
-
-| Type | Scope | Example |
-|------|-------|---------|
-| Resource Module | Single logical group | VPC + subnets, SG + rules |
-| Infrastructure Module | Collection of resource modules | Networking + compute for one region |
-| Composition | Complete infrastructure | Spans regions/accounts |
-
-```
-module-name/
-├── main.tf, variables.tf, outputs.tf, versions.tf
-├── examples/
-│   ├── minimal/
-│   └── complete/
-└── tests/
-    └── defaults.tftest.hcl
-```
-
-Keep modules small (single responsibility). `examples/` double as documentation and integration test fixtures. Semantic versioning for all published modules.
-
-
-## count vs for_each
-
-| Scenario | Use |
-|----------|-----|
-| Boolean toggle (create or skip) | `count = condition ? 1 : 0` |
-| Named/keyed items that may reorder | `for_each = toset(list)` or `map` |
-| Fixed identical replicas | `count = N` |
-
-Default to `for_each`: removing a middle item from a `count` list recreates all subsequent resources. Use `count` only for boolean conditionals or truly identical replicas.
-
-
-## Version Pinning
-
-| Component | Strategy | Example |
-|-----------|----------|---------|
-| Terraform | Pin minor | `required_version = "~> 1.9.0"` |
-| Providers | Pin major | `version = "~> 5.0"` |
-| Modules (prod) | Pin exact | `version = "5.1.2"` |
-| Modules (dev) | Allow patch | `version = "~> 5.1.0"` |
-
-Key modern features: `moved` blocks (1.1+), `optional()` with defaults (1.3+), native testing (1.6+), mock providers (1.7+), `removed` blocks (1.7+), cross-variable validation (1.9+), write-only arguments (1.11+).
-Stacks (HCP; check current release status): orchestrates multiple configs as a single deployment unit. Evaluate for multi-environment patterns.
-
-
-## State & Security
-
-- Remote backend with locking: S3 with `use_lockfile = true` (1.10+), Azure Blob, GCS, or Terraform Cloud. Never local state for shared infrastructure. DynamoDB-based S3 locking (`dynamodb_table`) is deprecated and slated for removal; prefer `use_lockfile`. Both may be set at once while migrating an existing table off.
-- OpenTofu-only: `terraform { encryption { key_provider "pbkdf2" "k" {...}  method "aes_gcm" "m" { keys = key_provider.pbkdf2.k }  state { method = method.aes_gcm.m }  plan { method = method.aes_gcm.m } } }` encrypts state and plan files client-side (or via `TF_ENCRYPTION`). Roll out with a `fallback { method = method.unencrypted.x }` so existing plaintext state still loads, and never rename a key provider or method without a `fallback` block. OpenTofu also accepts `var.*`/`local.*` in `backend {}` arguments and in module `source`/`version` (resolved at `init`; no state or provider-function references); the same HCL is a hard error in Terraform ("A backend block cannot refer to named values").
-- Encrypt state at rest. Never commit `.tfstate`, `.terraform/`, or `*.tfplan`. Always commit `.terraform.lock.hcl`.
-- `sensitive = true` masks values in normal plan and apply displays and the all-outputs listing. A named `terraform output` or `-raw`/`-json` can print the value. State and saved plans retain sensitive values. Restrict access to those artifacts and unredacted output. Prefer provider-managed secrets, then an `ephemeral` resource (1.10+) feeding a write-only `*_wo` argument (1.11+). Write-only values stay out of plan and state. To rotate, increment the companion `*_wo_version` when the provider supports it.
-- `default_tags` on provider for consistent resource tagging.
-- Encryption at rest on all storage. Private networking by default; public access is opt-in.
-- Least-privilege security groups. No `0.0.0.0/0` ingress without explicit justification.
-- Never hardcode credentials; use assume_role, OIDC, or secrets managers.
-- Pre-commit: auto-format first (`terraform fmt -recursive` rewrites files), then follow [Verify](#verify).
-- Use `moved` blocks with `from` and `to` addresses for refactoring resource names/modules without destroy-recreate. Retain historical moves for downstream upgrades; remove only after every affected state has migrated, or as an explicitly breaking module release.
-
-
-## Troubleshooting
-
-- State lock stuck: `terraform force-unlock <ID>`, only after confirming no other operation running
-- Resource drift: Save a state-reconciliation plan with `terraform plan -refresh-only -out=refresh.tfplan`. Review and obtain approval before applying that file.
-- Intentional replacement: Save the plan with `terraform plan '-replace=ADDR' -out=replace.tfplan`, substituting the resource instance address. Review and obtain approval before applying that file.
-- Import existing: `import` blocks (1.5+) for declarative import, or `terraform import ADDR ID`
-
-
-## Dependency Management
-
-Use `locals` with `try()` to control deletion ordering without explicit `depends_on`:
-
-```hcl
-locals {
-  vpc_id = try(aws_vpc_ipv4_cidr_block_association.this[0].vpc_id, aws_vpc.this.id, "")
-}
-```
-
-This forces Terraform to destroy subnets before CIDR associations, which prevents deletion errors.
-
-- `cidrsubnet(var.vpc_cidr, 8, count.index)` for calculated subnet CIDRs; never hardcode subnets
-- Multi-region: `provider "aws" { alias = "eu_west_1" }` + `providers = { aws = aws.eu_west_1 }` in module blocks
-
-
-## Verify
-
-Run before declaring done:
-
-```bash
-terraform fmt -check && terraform validate && tflint
-```
-
-For a blocking Trivy configuration scan, run `trivy config --exit-code 1 --severity "${blocking_severities:?Set the blocking severities}" .` with the project's comma-separated severity list. Verify the actual command fails on an in-scope finding and passes on a clean control. Trivy reports findings with exit status zero by default. [Trivy exit codes](https://trivy.dev/docs/latest/configuration/others/#exit-code)
-
-Project checks must pass on the candidate. Inspect providers, data sources, provisioners, and external commands before selecting test files. Include safe plan tests and fully mocked apply tests in completion checks. Keep real-service or infrastructure tests behind the task's authorization and cost boundary. Pass the root-relative test filename, such as `terraform test -filter=tests/vpc_unit_test.tftest.hcl`, and verify that the intended file completed at least one run; an exit code alone can accept an unknown filter with no tests selected. Use the checked selection recipe in [native-test-patterns.md](./references/native-test-patterns.md).
-
-## Task-specific references
-
-Read the relevant reference before implementing or reviewing the matching behavior:
-
-- For native plan/apply tests, fixture ordering, or CI test selection: [native-test-patterns.md](./references/native-test-patterns.md).
+Check with the repository's own commands, at least `terraform fmt -check` and `terraform validate`. `terraform test` really creates resources unless the run uses `command = plan` or mocks every provider, and an unknown `-filter` file can pass with no test run. S3 state locking uses `use_lockfile`; `dynamodb_table` is deprecated.
