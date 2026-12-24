@@ -3077,33 +3077,29 @@ def _validate_diagnosis_finding(finding):
     decision = finding.get("smallest_failing_decision", "")
     if not isinstance(decision, str) or not decision.strip():
         issues.append("smallest_failing_decision must be a nonempty string")
-    if "frequency" in finding and not isinstance(finding["frequency"], str):
-        issues.append("frequency must be a string")
-    if "example_cases" in finding:
-        cases = finding["example_cases"]
-        if not isinstance(cases, list) or any(type(case) is not int for case in cases):
-            issues.append("example_cases must be a list of integers")
-
-    deferred = finding.get("deferred_reason", "")
+    # Frequency and examples are optional report metadata. The legacy parser
+    # preserved their JSON values; neither is used to classify a finding.
+    deferred = finding.get("deferred_reason") or ""
     if not isinstance(deferred, str):
         issues.append("deferred_reason must be a string")
         deferred = ""
-    edit = finding.get("proposed_edit", {})
+    edit = finding.get("proposed_edit") or {}
     if not isinstance(edit, dict):
         issues.append("proposed_edit must be an object")
         return issues
-    edit_file = edit.get("file", "")
-    change = edit.get("change", "")
+    edit_file = edit.get("file") or ""
     if not isinstance(edit_file, str):
         issues.append("proposed_edit.file must be a string")
         return issues
-    if not isinstance(change, str):
-        issues.append("proposed_edit.change must be a string")
     if edit_file.strip().lower() == "deferred" or not edit_file.strip():
         if not deferred.strip():
             issues.append("proposed_edit is deferred but deferred_reason is empty")
-    elif isinstance(change, str) and not change.strip():
-        issues.append("proposed_edit.file is set but proposed_edit.change is empty")
+    else:
+        change = edit.get("change") or ""
+        if not isinstance(change, str):
+            issues.append("proposed_edit.change must be a string")
+        elif not change.strip():
+            issues.append("proposed_edit.file is set but proposed_edit.change is empty")
     return issues
 
 
@@ -3609,16 +3605,14 @@ def _diagnose_parse(skill_name, response_text, negatives, relevant_negatives, sa
     error = None
     if not isinstance(analysis, dict):
         error = "Diagnosis analysis must be an object"
-    elif not isinstance(analysis.get("summary", ""), str):
-        error = "Diagnosis summary must be a string"
-    elif not isinstance(analysis.get("findings", []), list):
+    elif not isinstance(analysis.get("findings") or [], list):
         error = "Diagnosis findings must be a list"
     if error:
         return {"skill": skill_name, "negative_count": len(negatives), "error": error}
 
     valid: list[dict] = []
     invalid: list[dict] = []
-    for i, f in enumerate(analysis.get("findings", [])):
+    for i, f in enumerate(analysis.get("findings") or []):
         issues = _validate_diagnosis_finding(f)
         if issues:
             invalid.append({"index": i, "issues": issues})
