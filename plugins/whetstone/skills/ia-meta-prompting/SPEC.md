@@ -3,7 +3,7 @@
 ## Intent
 
 `ia-meta-prompting` is a `meta`-class skill (patterns about prompts, agents, or
-skills themselves). Structured decision modifiers (/think, /verify,
+skills themselves). Short commands that ask for one kind of scrutiny of an answer or plan: /adversarial, /verify, /premortem, /edge, /assumptions, /flip, /blindspot, /tensions, /compare, /confidence, /think. Use when the user types one of them or asks to stress-test, steelman, or argue against a decision.
 /adversarial, /edge, /confidence, /assumptions, etc.) stress-test conclusions,
 evidence, assumptions, alternatives, and edge cases. Use when validating an
 important design, architecture decision, or ambiguous plan before committing.
@@ -37,7 +37,6 @@ Out of scope:
 Authoritative sources:
 
 - `SKILL.md`: runtime instructions and reference routing.
-- `references/*.md`: bundled supplementary content (0 file(s)).
 - `distillery/tests/fixtures/triggers/ia-meta-prompting.jsonl`: positive and negative trigger phrasings under regression test.
 - `plugins/whetstone/hooks/skill-patterns.sh`: regex pattern that fires this skill.
 - `distillery/.eval-data/ia-meta-prompting/`: harvested session examples (when present).
@@ -54,7 +53,7 @@ Data that must not be stored in this skill or its references:
 |---|---|---|
 | Trigger fixtures | complete | distillery/tests/fixtures/triggers/ia-meta-prompting.jsonl (>=5 should_trigger, >=5 should_not_trigger) |
 | Hook regex pattern | complete | plugins/whetstone/hooks/skill-patterns.sh (`SKILL_PATTERNS[ia-meta-prompting]`) |
-| Reference architecture | n/a | no references; SKILL.md is self-contained |
+| Reference architecture | n/a | no references/ directory |
 | Real-usage signal | <!-- populated by harvest-sessions when sessions exist --> | distillery/.eval-data/ia-meta-prompting/ (created by harvest-sessions) |
 
 ## Evaluation
