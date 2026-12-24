@@ -2,53 +2,27 @@
 name: ia-python-services
 class: language
 description: >-
-  Python patterns for CLI tools, async concurrency, and backend services. Use
-  when working with Python code, building CLI apps, FastAPI services,
-  async with asyncio, background jobs, or configuring uv, ruff, ty, pytest, or
-  pyproject.toml.
+  Python failure modes that a plain read misses: patterns and prompts against real input,
+  lost results, cleanup that throws, retries, async cancellation. Use when writing,
+  reviewing, or testing Python services, workers, CLIs, asyncio or FastAPI code, parsers,
+  or LLM pipelines, or when configuring uv, ruff, ty, or pytest.
 paths:
   - "**/*.py"
   - "**/pyproject.toml"
-  - "**/ruff.toml"
-  - "**/uv.lock"
 ---
 
-# Python Services & CLI
+# Python services
 
-## Working rules
+The repository's own layout, tools, and thresholds decide form.
 
-- Validate external inputs and responses at boundaries; preserve exception causes.
-- **Keep missing results distinct from empty results.** When an empty collection means success, require the response field instead of defaulting it to empty; an all-default model can validate `{}` as success. Test missing, misspelled, explicitly empty, and populated payloads through the real validation boundary.
-- Keep simple sequential work synchronous. Bound concurrent work, preserve cancellation, and keep task references.
-- Give network calls timeouts; retry only failures and operations whose semantics permit it.
-- Enforce job idempotency with atomic writes and database constraints.
-- Preserve published API behavior and shared migration history.
-- Match telemetry to an operational question and verify its output.
+Follow the changed code through each case below that applies.
 
-## Discipline
-
-- Simplicity first: every change as simple as possible, impact minimal code
-- Only touch what's necessary; avoid introducing unrelated changes
-- No hacky workarounds: if a fix feels wrong, step back and implement the clean solution
-- Before adding a new abstraction, verify it appears in 3+ places. If not, inline it.
-- Verify with the project's configured checks and thresholds.
-
-
-## Verify
-
-Run the project's configured test, lint, and type-check commands. Use its coverage and warning thresholds. Report applicable checks that cannot run.
-
-For new projects adopting these tools, starter checks are `uv run pytest`, `uv run ruff check .`, and `uv run ty check .`. With `pytest-cov` configured, `uv run pytest --cov` measures coverage. When the project sets no coverage threshold, use 80% as the starting target (`uv run pytest --cov --cov-fail-under=80`). Add `--cov-report=html` for a browsable report.
-
-## Task-specific references
-
-Read the relevant reference before implementing or reviewing the matching behavior:
-
-- For packaging, environment configuration, CLI setup, or pytest behavior: [tooling-and-tests.md](./references/tooling-and-tests.md).
-- For asyncio, background jobs, retries, pooling, timeouts, or health checks: [concurrency-and-resilience.md](./references/concurrency-and-resilience.md).
-- For APIs, validation, errors, migrations, logging, metrics, or traces: [service-boundaries.md](./references/service-boundaries.md).
-
-Existing specialized references, when the corresponding topic applies:
-
-- [cli-tools.md](./references/cli-tools.md).
-- [fastapi.md](./references/fastapi.md).
+- **Real input against a pattern, limit, or prompt.** For each changed regex, normalizer, classifier, or size rule, write down five ordinary inputs and three ugly ones and take them through it; run it when that is possible. Try a printed label glued to the value, other punctuation and spacing, blank, an unlisted synonym, a very long item. Ask both what it now wrongly accepts and what it drops.
+- **Producer and checker must agree.** Compare the values a prompt, schema, or upstream service may send (null, an extra enum value, another type) with what the validator, the parser, and the next service accept. A legal answer that validation refuses uses up every retry.
+- **More than the first one.** Code that reads one page, one match, one item, or the first N: what happens to the rest, and does anyone learn that something was left out? Duplicates that are really two entries must not collapse in a dict or set.
+- **Missing is not empty, and blank is not negative.** An all-default model accepts `{}` as success. Require the field, and say what a blank result means to the receiver.
+- **Cleanup that throws.** An exception in `finally`, `__exit__`, or a temp-file delete replaces the result or the original error.
+- **One bad item.** A corrupt page, row, or file must not end the batch, unless that is intended. Check which exceptions the library really raises, not only the one that is caught.
+- **Async.** `CancelledError` is not an `Exception`, so a rollback in `except Exception` is skipped. Keep a reference to every `create_task`. A blocking call stalls the whole loop. `gather` without `return_exceptions` leaves the siblings running after the first failure. New parallel work must share the existing limits on memory, connections, and rate.
+- **Retries and timeouts.** Every network call has a timeout. Retry only transient failures, by the client's own exception classes: `httpx` errors are not the builtin `ConnectionError`. A timeout means the outcome is unknown, not that it failed. A repeated job must leave the same result as one run.
+- **Order of steps.** A later filter or a late lookup can drop or undo what an earlier step set, and a step after a time-limited wait can run too late. Publish messages after the commit.

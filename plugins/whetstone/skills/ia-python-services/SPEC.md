@@ -2,7 +2,7 @@
 
 ## Intent
 
-`ia-python-services` is a `language`-class skill (stack-specific patterns and idioms). Python patterns for CLI tools, async concurrency, and backend services. Use when working with Python code, building CLI apps, FastAPI services, async with asyncio, background jobs, or configuring uv, ruff, ty, pytest, or pyproject.toml.
+`ia-python-services` is a `language`-class skill (stack-specific patterns and idioms). Python failure modes that a plain read misses: patterns and prompts against real input, lost results, cleanup that throws, retries, async cancellation. Use when writing, reviewing, or testing Python services, workers, CLIs, asyncio or FastAPI code, parsers, or LLM pipelines, or when configuring uv, ruff, ty, or pytest.
 
 ## Scope
 
@@ -33,7 +33,6 @@ Out of scope:
 Authoritative sources:
 
 - `SKILL.md`: runtime instructions and reference routing.
-- `references/*.md`: bundled supplementary content (5 file(s)).
 - `distillery/tests/fixtures/triggers/ia-python-services.jsonl`: positive and negative trigger phrasings under regression test.
 - `plugins/whetstone/hooks/skill-patterns.sh`: regex pattern that fires this skill.
 - `distillery/.eval-data/ia-python-services/`: harvested session examples (when present).
@@ -50,7 +49,7 @@ Data that must not be stored in this skill or its references:
 |---|---|---|
 | Trigger fixtures | complete | distillery/tests/fixtures/triggers/ia-python-services.jsonl (>=5 should_trigger, >=5 should_not_trigger) |
 | Hook regex pattern | complete | plugins/whetstone/hooks/skill-patterns.sh (`SKILL_PATTERNS[ia-python-services]`) |
-| Reference architecture | complete | 5 file(s) under references/ |
+| Reference architecture | n/a | no references/ directory |
 | Real-usage signal | <!-- populated by harvest-sessions when sessions exist --> | distillery/.eval-data/ia-python-services/ (created by harvest-sessions) |
 
 ## Evaluation
