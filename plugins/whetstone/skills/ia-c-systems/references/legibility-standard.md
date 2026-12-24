@@ -11,9 +11,8 @@ Every rule targets one cost: the tokens and working memory needed to reason abou
 The empirical case, briefly:
 
 - Stripping identifiers degrades model performance even on execution tasks that should depend only on structure, so naming is a semantic channel and not decoration (arXiv 2510.03178). Human comprehension studies attribute up to a 30 percent effect to good names (Feitelson et al., ICPC).
-- Models generate better against precise concise identifiers than verbose composites (arXiv 2508.06414).
 - Model-perceived complexity, driven by semantic hierarchy depth and branching breadth, correlates with task performance after controlling for code length; semantics-preserving rewrites that reduce it improve downstream results (arXiv 2602.07882).
-- Standard complexity metrics predict whether generated code passes, which is why the function budget below is numeric rather than a feeling (arXiv 2505.23953).
+- Evidence on standard complexity metrics is mixed: arXiv 2505.23953 finds that they predict whether generated code passes, arXiv 2602.07882 finds no consistent correlation. Treat the numbers below as tripwires.
 
 Bounded loops, the recursion restriction, the assert-density rule, smallest scope, and checking every return come from Gerard Holzmann's Power of 10 (NASA/JPL, 2006). Three of its rules are deliberately weakened here, because they are flight-software law rather than general practice: the ban on dynamic allocation after initialization is not adopted at all; the two-assertions-per-function floor is reduced to one assert per state-mutating leaf; and the statically-bounded-loop rule is scoped to loops driven by external input, since ordinary I/O and container traversal in hosted C is bounded dynamically.
 
