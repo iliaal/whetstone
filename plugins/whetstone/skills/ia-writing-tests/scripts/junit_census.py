@@ -139,6 +139,44 @@ def collection_evidence(
     return confirmed, ambiguous - confirmed
 
 
+
+class InvalidJUnitRoot(ValueError):
+    """A well-formed XML document whose root is not a JUnit suite."""
+
+
+def report_elements(report: str):
+    """Yield suite attributes and complete cases without retaining prior cases."""
+    stack: list[ET.Element] = []
+    case_depth = 0
+    root_tag = None
+    with open(report, "rb") as stream:
+        for event, element in ET.iterparse(stream, events=("start", "end")):
+            if event == "start":
+                if not stack:
+                    root_tag = element.tag
+                stack.append(element)
+                if root_tag in {"testsuite", "testsuites"} and element.tag == "testsuite":
+                    yield element
+                if element.tag == "testcase":
+                    case_depth += 1
+                continue
+
+            if element.tag == "testcase":
+                case_depth -= 1
+                if not case_depth and root_tag in {"testsuite", "testsuites"}:
+                    # Retain case children until the outer case is complete.
+                    # The traversal also preserves preorder for nested cases.
+                    yield from element.iter("testcase")
+            stack.pop()
+            if not case_depth:
+                if stack:
+                    stack[-1].remove(element)
+                element.clear()
+
+    if root_tag not in {"testsuite", "testsuites"}:
+        raise InvalidJUnitRoot(root_tag)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -167,35 +205,38 @@ def main() -> int:
 
     for report in args.reports:
         try:
-            root = ET.parse(report).getroot()
+            for element in report_elements(report):
+                if element.tag == "testsuite":
+                    if args.test_files:
+                        mentioned.add((element.get("file", ""), (element.get("name", ""),)))
+                    continue
+                case = element
+                total += 1
+                if args.test_files:
+                    mentioned.add((case.get("file", ""), (case.get("classname", ""), case.get("name", ""))))
+                ident = "::".join(p for p in (case.get("classname"), case.get("name")) if p)
+                skip = case.find("skipped")
+                if skip is not None:
+                    skipped += 1
+                    reason = (skip.get("message") or skip.text or "(no reason)").strip()
+                    reason = re.sub(r"\s+", " ", reason)[:200]
+                    skips[reason].append(ident)
+                elif case.find("failure") is not None or case.find("error") is not None:
+                    failed += 1
+                if case.get("assertions") is not None:
+                    counts_assertions = True
+                if case.get("assertions") == "0" and skip is None:
+                    zero_assertions.append(ident)
         except (OSError, ET.ParseError) as error:
             print(f"junit_census: cannot read {report}: {error}; audit input is incomplete", file=sys.stderr)
             return 2
-        if root.tag not in {"testsuite", "testsuites"}:
+        except InvalidJUnitRoot as error:
             print(
                 f"junit_census: {report}: expected a JUnit testsuite or testsuites root, "
-                f"got {root.tag!r}; audit input is incomplete",
+                f"got {error.args[0]!r}; audit input is incomplete",
                 file=sys.stderr,
             )
             return 2
-        for suite in root.iter("testsuite"):
-            mentioned.add((suite.get("file", ""), (suite.get("name", ""),)))
-        for case in root.iter("testcase"):
-            total += 1
-            mentioned.add((case.get("file", ""), (case.get("classname", ""), case.get("name", ""))))
-            ident = "::".join(p for p in (case.get("classname"), case.get("name")) if p)
-            skip = case.find("skipped")
-            if skip is not None:
-                skipped += 1
-                reason = (skip.get("message") or skip.text or "(no reason)").strip()
-                reason = re.sub(r"\s+", " ", reason)[:200]
-                skips[reason].append(ident)
-            elif case.find("failure") is not None or case.find("error") is not None:
-                failed += 1
-            if case.get("assertions") is not None:
-                counts_assertions = True
-            if case.get("assertions") == "0" and skip is None:
-                zero_assertions.append(ident)
 
     print(f"testcases {total}  skipped {skipped}  failed/errored {failed}")
 
