@@ -69,7 +69,10 @@ def test_aggregate_reports_keep_valid_history_next_to_bad_rows(
     analyze = distiller.analyze_misfires if kind == "misfires" else distiller.analyze_outcomes
     history.write_bytes(encode(clean))
     expected = analyze(min_examples=1, include_stale=include_stale)
-    history.write_bytes(encode(clean[:1]) + b"{unfinished\n" + b'"\xff"\n' + encode(bad + clean[1:]))
+    invalid_utf8 = encode([{**current, "unused": {"nested": "bad-placeholder"}}]).replace(
+        b"bad-placeholder", b"\xff")
+    history.write_bytes(encode(clean[:1]) + b"{unfinished\n" + b'"\xff"\n'
+                        + invalid_utf8 + encode(bad + clean[1:]))
     assert analyze(min_examples=1, include_stale=include_stale) == expected
     total = 3 if include_stale else 2
     count = expected["total_examples"] if kind == "misfires" else expected["outcomes"][0]["injected"]
@@ -217,8 +220,10 @@ def test_diagnosis_keeps_valid_history_next_to_bad_rows(
     history = folder / "sessions.jsonl"
     history.write_bytes(encode(clean))
     expected = run()
+    invalid_utf8 = encode([{**current, "unused": {"nested": "bad-placeholder"}}]).replace(
+        b"bad-placeholder", b"\xff")
     history.write_bytes(encode(clean[:1]) + b'{unfinished\n' + b'"\xff"\n'
-                        + encode(bad + clean[1:]))
+                        + invalid_utf8 + encode(bad + clean[1:]))
     assert run() == expected
     if entrypoint == "diagnose_negatives":
         assert len(prompts) == 2 and prompts[0] == prompts[1]
@@ -286,3 +291,98 @@ def test_diagnose_cli_recovers_valid_session_after_malformed_harvested_id(
     report = json.loads(capsys.readouterr().out)
     assert report["count"] == report["meta"]["negative_count"] == 1
     assert "valid-sessio" in report["prompt"]
+
+
+@pytest.fixture(params=["utf8", "int-limit", "recursion-limit"])
+def bad_json_value(request):
+    if request.param == "utf8":
+        return b'"\xff"'
+    if request.param == "int-limit":
+        limit = getattr(sys, "get_int_max_str_digits", lambda: 0)()
+        if not limit:
+            pytest.skip("integer conversion limit disabled or unavailable")
+        return b"9" * (limit + 1)
+    value = b"[" * 10_000 + b"0" + b"]" * 10_000
+    try:
+        json.loads(value)
+    except RecursionError:
+        return value
+    pytest.skip("JSON decoder accepts 10,000 nested arrays")
+
+
+def _mixed_jsonl(rows, bad_value, template, newline):
+    def encode(row):
+        return json.dumps(row, ensure_ascii=False).encode("utf-8")
+    bad_record = encode(template).replace(b'"bad-placeholder"', bad_value)
+    return newline.join([encode(rows[0]), bad_value, bad_record,
+                         *map(encode, rows[1:])])
+
+
+@pytest.mark.parametrize("newline", [b"\n", b"\r\n", b"\r"])
+def test_harvest_keeps_records_after_decoder_failures(
+    tmp_path, monkeypatch, bad_json_value, newline,
+):
+    project = tmp_path / "projects" / "widgets"
+    project.mkdir(parents=True)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setattr(distiller, "EVAL_DATA_DIR", tmp_path / "eval")
+    monkeypatch.setattr(distiller, "MANIFEST_PATH", tmp_path / "missing.json")
+    trace = project / "trace.jsonl"
+
+    def record(role, text):
+        return {"type": role, "sessionId": "trace", "message": {
+            "role": role, "content": [{"type": "text", "text": text}],
+        }}
+
+    rows = [
+        record("user", "Compare the café inventory."),
+        record("assistant", "The inventory has three entries."),
+        record("user", "Merci, show the totals."),
+    ]
+    trace.write_bytes(newline.join(json.dumps(r, ensure_ascii=False).encode("utf-8") for r in rows))
+    expected = distiller._parse_session(trace)
+    summary = distiller.harvest_sessions()
+    assert summary["total_examples"] == 1
+    snapshot = tmp_path / "eval" / "_unattributed" / "sessions.jsonl"
+    contents = snapshot.read_bytes()
+
+    trace.write_bytes(_mixed_jsonl(rows, bad_json_value,
+                                   record("assistant", "bad-placeholder"), newline))
+    assert distiller._parse_session(trace) == expected
+    assert distiller.harvest_sessions() == summary
+    assert snapshot.read_bytes() == contents
+
+
+@pytest.mark.parametrize("newline", [b"\n", b"\r\n", b"\r"])
+def test_budget_keeps_valid_samples_after_decoder_failures(
+    tmp_path, monkeypatch, capsys, bad_json_value, newline,
+):
+    folder = tmp_path / "foo"
+    folder.mkdir()
+    monkeypatch.setattr(distiller, "EVAL_DATA_DIR", tmp_path)
+    monkeypatch.setattr(distiller, "_load_skill_manifest", lambda: {
+        "skills": {"foo": {"content_hash": "current", "content_changed": "1.0.0"}},
+        "model_baseline_prefixes": [],
+    })
+    row = {"assistant_turns": 4, "tools_used": ["Read"],
+           "agent_type": "révision", "skill_version": "1.0.0"}
+    rows = [row, {**row, "assistant_turns": 8}]
+    history = folder / "sessions.jsonl"
+    history.write_bytes(newline.join(json.dumps(r, ensure_ascii=False).encode("utf-8")
+                                    for r in rows))
+    assert distiller.record_budget("foo", min_samples=1) == 0
+    baseline = json.loads((folder / "budget.json").read_text())
+    expected = distiller.check_budget("foo", min_samples=1)
+    assert expected["status"] == "ok"
+    assert baseline["strata"]["révision"]["sample_size"] == 2
+
+    history.write_bytes(_mixed_jsonl(rows, bad_json_value,
+                                   {**row, "assistant_turns": 90,
+                                    "unused": {"nested": "bad-placeholder"}}, newline))
+    assert distiller.record_budget("foo", min_samples=1) == 0
+    actual = json.loads((folder / "budget.json").read_text())
+    assert actual["strata"] == baseline["strata"]
+    assert distiller.check_budget("foo", min_samples=1) == expected
+    capsys.readouterr()
+    assert distiller.check_budget_cli("foo", min_samples=1) == 0
+    assert json.loads(capsys.readouterr().out)["skills"] == [{"skill": "foo", **expected}]
