@@ -57,7 +57,9 @@ collect() {
         buf+="## Git"$'\n\n'
         buf+="| Property | Value |"$'\n'
         buf+="|----------|-------|"$'\n'
-        buf+="| Branch | $(git branch --show-current 2>/dev/null || echo 'detached') |"$'\n'
+        local branch
+        branch=$(git branch --show-current 2>/dev/null || true)
+        buf+="| Branch | ${branch:-detached} |"$'\n'
         buf+="| Last commit | $(git log -1 --format='%h %s' 2>/dev/null || echo 'none') |"$'\n'
         buf+="| Dirty files | $(git status --porcelain 2>/dev/null | wc -l | tr -d ' ') |"$'\n'
         local remote

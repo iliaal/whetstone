@@ -2,14 +2,7 @@
 
 ## Environment Diagnostics
 
-Before investigating, capture the environment state using [collect-diagnostics.sh](../scripts/collect-diagnostics.sh):
-
-```bash
-bash collect-diagnostics.sh           # print to stdout
-bash collect-diagnostics.sh diag.md   # write to file
-```
-
-Collects system info, language versions, git state, project files, and environment variables. Use during differential analysis to compare working vs broken environments, or attach to bug reports.
+When a failure appears in one environment and not in another, compare them with [collect-diagnostics.sh](../scripts/collect-diagnostics.sh) (prints to stdout, or to the file given as argument). It records system, tool versions, git state, and project files. For environment variables it records only whether eight fixed names are set, not their values, so compare the relevant ones yourself. The report contains the user name, paths, and the remote host: remove them before sharing.
 
 ## Intermittent Issues
 
@@ -21,7 +14,7 @@ Collects system info, language versions, git state, project files, and environme
 
 For a suspected race, trace each access to the shared state with a monotonic timestamp and actor ID. Force the suspected ordering through a test-only barrier or delay hook that lets another actor enter the vulnerable window; if the original invariant does not fail reliably, the trigger is not yet isolated. Keep the controlled interleaving as the regression case and exercise at least eight concurrent writers where the operation supports them. Assert the actual invariant, such as one winner, an intact row, or a lock released only by its owner. A narrower check-then-act window does not establish a repair.
 
-To measure a flake, choose a fixed run count of at least ten per revision and record failures over total runs on both the base and candidate under matching conditions. Use the comparison to investigate attribution, not to retry until green; zero failures in a bounded sample does not prove the race absent.
+To measure a flake, choose the number of runs from its rate: to see a failure with 95% confidence takes about 60 runs at 5% and 150 at 2%. Record failures over total runs on base and candidate under the same conditions. Use the comparison to investigate, not to retry until green.
 
 ## Performance Regressions
 
@@ -29,7 +22,7 @@ For slow, latency, or throughput symptoms, code reading is not the reproduction 
 
 Use `ia-verification-before-completion` and its performance-measurement reference to validate the harness, completed work, failures, comparison objective, and load-generator capacity before relying on the baseline or a claimed gain.
 
-- Establish a baseline before touching anything: time the same input, in the same environment, across N runs. That baseline is the failing test for a perf bug; it stands in for Step 1's reproduction and Step 6's pass/fail check.
+- Establish a baseline before touching anything: time the same input, in the same environment, across N runs. That baseline is the failing test for a perf bug; it stands in for the reproduction and for the final check.
 - Attribute before optimizing: a profiler run or per-stage timing that shows where the time actually goes. A hot-spot guess is a hypothesis, not evidence; optimizing an unmeasured suspect is shotgun debugging with extra steps.
 - If the slowness is a regression, bisect commits against the measurement (rerun the baseline at each candidate commit), not by reading diffs for code that looks expensive.
 - Repeat baseline and candidate runs with comparable inputs and conditions. Compare the improvement with run-to-run variance; a delta within the noise is inconclusive. Revert a performance-only change when repeated comparable measurements do not establish a benefit. Keep an independently verified correctness repair even when its performance gain remains inconclusive.
@@ -60,20 +53,9 @@ When a CI check fails on a PR or branch:
 
 **A parallel runner's diff output can attach to the wrong test.** With N workers and per-failure diffs, interleaving puts a diff block above a `FAIL <name>` line that belongs to a neighbor. Match the diff's content against that test's expected output before acting on it.
 
-## Post-Fix Passes
+## Security fixes
 
-- **Adversarial re-attack** (security-relevant fixes): after the bypass self-check, spawn a fresh-context agent, blind to the fix reasoning, and have it attack the patched code to find a variant input that still triggers the bad state. The fixing session cannot attack its own patch objectively; it knows too much about the intended fix path.
-- **Fresh-context trim pass**: after the fix verifies, run a fresh-context pass given the sweep's same-bug sites inside the authorized scope as required scope and asked only to "simplify to the smallest change that fixes the root cause at those sites." The fixing session is anchored to its own reasoning and over-reaches; a blind pass reliably finds the trim points without reintroducing the bug.
-
-## Postmortem
-
-After resolving non-trivial bugs, document a lightweight postmortem:
-
-1. **Timeline**: when introduced, when detected, when resolved (include commit SHAs)
-2. **Root cause**: one sentence stating the actual cause, not the symptom
-3. **Impact**: what broke, for how long, who was affected
-4. **Fix**: what changed and why this fix addresses the root cause
-5. **Prevention**: what test, monitor, or process change prevents recurrence
+The bypass often lies one input away. Give the patched code to a fresh agent that does not know the reasoning behind the fix, and ask for a variant that still reaches the bad state.
 
 ## Common Bug Patterns
 
@@ -108,23 +90,6 @@ The first debugging move depends on the bug class. "Add logging" is the default 
 
 **The flag that makes the bug visible can disable behavior another test asserts.** An option that routes allocations around the runtime allocator so a memory checker can see them also removes that allocator's limits, so every test expecting an exhaustion error produces empty output or a timeout and reads as a regression. Re-run any failure whose expectation is a resource limit without the instrumentation flag.
 
-**When the probe kills the repro, switch to non-perturbing capture.** Once two of these hold (fires under the real harness but not under a debugger, vanishes when print-style logging is added, vanishes under a built-in verbose dump, or crash-or-not flips across rebuilds of identical source), stop trying I/O-based observation; every heavier tool makes it less reproducible. Record bounded entries in a preallocated in-memory buffer (no formatting, no syscalls, no flush in the hot path). Use a publication scheme that keeps readers from observing entries while they are being modified. Dump from an ordinary failure callback only when normal runtime I/O remains safe. In a native signal handler, use only operations documented as async-signal-safe for the target platform over safely published data whose access and lifetime satisfy the platform's signal and concurrency rules; preallocation alone is insufficient. Otherwise extract the buffer through an external reader or a core dump, accounting for incomplete entries and excluded memory mappings. See [signal-safety(7)](https://man7.org/linux/man-pages/man7/signal-safety.7.html). Keep the instrument behind a single build flag, add a per-entry invocation counter so re-dispatch within one call is distinguishable from a fresh entry, and commit each instrument increment; shared automation can reset a worktree mid-task and take an uncommitted probe with it.
+**When the probe kills the repro, switch to non-perturbing capture.** Once two of these hold (fires under the real harness but not under a debugger, vanishes when print-style logging is added, vanishes under a built-in verbose dump, or crash-or-not flips across rebuilds of identical source), stop trying I/O-based observation; every heavier tool makes it less reproducible. Record bounded entries in a preallocated in-memory buffer (no formatting, no syscalls, no flush in the hot path). Use a publication scheme that keeps readers from observing entries while they are being modified. Dump from an ordinary failure callback only when normal runtime I/O remains safe. In a native signal handler, use only operations documented as async-signal-safe for the target platform over safely published data whose access and lifetime satisfy the platform's signal and concurrency rules; preallocation alone is insufficient. Otherwise extract the buffer through an external reader or a core dump, accounting for incomplete entries and excluded memory mappings. See [signal-safety(7)](https://man7.org/linux/man-pages/man7/signal-safety.7.html). Keep the instrument behind a single build flag and add a per-entry invocation counter, so that re-dispatch within one call is distinguishable from a fresh entry.
 
-**To settle whether a path executes at all, interpose the libc symbol rather than instrumenting the build.** At a 1-2% fault rate, before/after counts are weak evidence. An `LD_PRELOAD` shim that wraps the suspect entry point (`exit`, `close`, `free`), writes one marker, and forwards to `dlsym(RTLD_NEXT, ...)` answers "does this run" deterministically in a single execution, with no rebuild.
-
-## Bug Triage
-
-When multiple bugs exist, prioritize by:
-- **Severity** (data loss > crash > wrong output > cosmetic) separately from **Priority** (blocking release > customer-facing > internal)
-- Reproducibility: always > sometimes > once. "Sometimes" bugs need instrumentation before fixing.
-- Quick wins: if a fix is < 5 minutes and unblocks others, do it first
-
-## Signals You're Off Track
-
-Watch for these signs from the user; they indicate you've left the systematic process:
-
-- "Is that not happening?": you assumed behavior without checking
-- "Will it show us...?": you're not gathering enough evidence
-- "Stop guessing": you're proposing fixes without root cause
-- "We're going in circles": same hypothesis repackaged, not a new approach
-- Repeating the same type of fix with slight variations: that's not a new hypothesis
+**To settle whether a path executes at all, interpose the libc symbol rather than instrumenting the build.** At a 1-2% fault rate, before/after counts are weak evidence. An `LD_PRELOAD` shim that wraps the suspect entry point (`exit`, `close`, `free`), writes one marker, and forwards to `dlsym(RTLD_NEXT, ...)` shows that a call happened, with no rebuild. Silence proves nothing: calls inside libc (`fclose` closing its descriptor, `main` returning into `exit`) and static binaries bypass the shim.

@@ -23,7 +23,7 @@ Reject obviously invalid input at the API/function boundary. This is the first l
 ```php
 function createProject(string $name, string $workingDirectory): Project
 {
-    if (empty($workingDirectory)) {
+    if ($workingDirectory === '') {
         throw new \InvalidArgumentException('workingDirectory cannot be empty');
     }
     if (!is_dir($workingDirectory)) {
