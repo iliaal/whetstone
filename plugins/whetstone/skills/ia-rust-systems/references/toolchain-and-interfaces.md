@@ -53,7 +53,7 @@ crates/
 
 ## Build Profiles
 
-When tuning Cargo build profiles (release LTO, release-dbg symbols, release-min for distributable binaries) or adding dev-machine speedups (mold linker, `target-cpu=native`, share-generics), load [build-profiles.md](./build-profiles.md).
+When tuning Cargo build profiles (release LTO, release-dbg symbols, release-min for distributable binaries) or adding dev-machine speedups (mold linker, `target-cpu=native`), load [build-profiles.md](./build-profiles.md).
 
 
 ## CI
