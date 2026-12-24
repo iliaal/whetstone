@@ -1,6 +1,6 @@
 # Framework and boundary patterns
 
-## Modern PHP (8.4)
+## Modern PHP (8.4, 8.5)
 
 Use when applicable, with no explanatory comments for these in generated code:
 - Readonly classes/properties for immutable data; constructor promotion with readonly
@@ -13,6 +13,7 @@ Use when applicable, with no explanatory comments for these in generated code:
 - Asymmetric visibility: `public private(set) string $name` (public read, private write)
 - `new` without parentheses in chains: `new MyService()->handle()`
 - `array_find()`, `array_any()`, `array_all()`: native array search/check without closures wrapping Collection
+- 8.5 only, when `composer.json` requires `^8.5`: `array_first()` / `array_last()`, `clone($this, [...])` for a changed copy of a readonly object, the pipe operator `|>`, `#[\NoDiscard]`. Native `array_first()` takes no callback: a leftover `laravel/helpers` call with one throws `ArgumentCountError`
 
 
 ## Laravel Architecture

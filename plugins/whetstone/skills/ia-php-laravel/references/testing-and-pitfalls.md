@@ -36,7 +36,7 @@
 - **`withToken('fake')` sets a header; it does not stub a custom guard**, so every other path still resolves through the real guard. Fix: use `actingAs($user, '<guard>')` when the intent is "this request is authenticated". Full mechanism in [testing.md](./testing.md).
 - Coverage target: 80%+ with `pcov` or `XDEBUG_MODE=coverage` in CI
 
-Generic test discipline (anti-patterns, mock rules, rationalization resistance): `ia-writing-tests` skill. Laravel testing deep dives: see References below.
+Generic test discipline (mock rules, weak inputs): `ia-writing-tests` skill. Laravel testing deep dives: see [References in SKILL.md](../SKILL.md#references).
 
 
 ## Common Pitfalls

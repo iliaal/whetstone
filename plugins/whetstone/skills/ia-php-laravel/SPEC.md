@@ -2,7 +2,7 @@
 
 ## Intent
 
-`ia-php-laravel` is a `language`-class skill (stack-specific patterns and idioms). Modern PHP 8.4 and Laravel patterns: architecture, Eloquent, queues, testing. Use when working with Laravel, Eloquent, Blade, artisan, PHPUnit, PHPStan, or building/testing PHP applications with frameworks. Not for PHP internals (php-src) or general PHP language discussion.
+`ia-php-laravel` is a `language`-class skill (stack-specific patterns and idioms). Modern PHP 8.4/8.5 and Laravel patterns: architecture, Eloquent, queues, testing. Use when working with Laravel, Eloquent, Blade, artisan, PHPUnit, PHPStan, or building/testing PHP applications with frameworks. Not for PHP internals (php-src) or general PHP language discussion.
 
 ## Scope
 
