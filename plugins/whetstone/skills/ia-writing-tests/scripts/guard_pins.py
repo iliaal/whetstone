@@ -68,7 +68,7 @@ def literals(line: str, suffix: str) -> list[str]:
     found = [m.group(1) for m in DOUBLE.finditer(line)]
     if suffix not in (".rs",):
         found += [m.group(1) for m in SINGLE.finditer(line)]
-    if suffix in (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"):
+    if suffix in (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts"):
         found += [m.group(1) for m in BACKTICK.finditer(line)]
     return found
 

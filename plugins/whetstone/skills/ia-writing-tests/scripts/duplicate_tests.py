@@ -2585,12 +2585,16 @@ def scan_job(job: tuple[str, int, int]) -> tuple[list[Unit], str | None]:
         return [], str(error)
 
 
+# Report order, strongest first.
+KINDS = ("REDUNDANT", "SUBSUMED", "FOLD", "PARAMETRIZE")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("patterns", nargs="+", help="globs of test files (** allowed)")
-    parser.add_argument("--kind", action="append", help="only report these kinds")
+    parser.add_argument("--kind", action="append", choices=KINDS, help="only report these kinds")
     parser.add_argument("--json", action="store_true", help="write JSON to stdout")
     parser.add_argument(
         "--explain",
@@ -2679,10 +2683,9 @@ def main() -> int:
     groups = build_groups(comparable, args.ratio, args.cross_file)
     if args.kind:
         groups = [g for g in groups if g["kind"] in args.kind]
-    order = {"REDUNDANT": 0, "SUBSUMED": 1, "FOLD": 2, "PARAMETRIZE": 3}
     groups.sort(
         key=lambda g: (
-            order[g["kind"]],  # type: ignore[index]
+            KINDS.index(g["kind"]),  # type: ignore[arg-type]
             g["members"][0]["file"],  # type: ignore[index]
             -g.get("score", 0),  # type: ignore[operator]
             g["members"][0]["line"],  # type: ignore[index]
@@ -2725,7 +2728,7 @@ def main() -> int:
             print("Expected failures (excluded from comparison groups):")
             for test in expected_failure_tests:
                 print(f"  {test['file']}:{test['line']}  {test['test']}  ({test['reason']})")
-    summary = ", ".join(f"{k} {counts[k]}" for k in order if counts[k]) or "none"
+    summary = ", ".join(f"{k} {counts[k]}" for k in KINDS if counts[k]) or "none"
     print(f"{len(files)} files, {tests} tests ({len(units)} cases); groups: {summary}", file=sys.stderr)
     return 0 if input_complete else 2
 
