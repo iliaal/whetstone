@@ -88,6 +88,112 @@ def test_port_uses_environment_when_selected_launcher_has_no_port(tmp_path):
     assert resolve_port(tmp_path, "", "dev") == "4511"
 
 
+@pytest.mark.parametrize(
+    "launcher",
+    [
+        "vite --port '04511'",
+        'vite --port="04511"',
+        'vite -p "04511" --host',
+        "vite -p='04511'; echo done",
+        "vite --port 4511 && echo done",
+    ],
+)
+def test_port_accepts_literal_quoted_launcher_arguments(tmp_path, launcher):
+    (tmp_path / "package.json").write_text(json.dumps({
+        "scripts": {"dev": launcher, "start": "vite --port 4822"},
+    }))
+    (tmp_path / ".env").write_text("PORT=6789\n")
+    assert resolve_port(tmp_path) == "4511"
+    assert resolve_port(tmp_path, "", "dev") == "4511"
+    assert resolve_port(tmp_path, "", "start") == "4822"
+
+
+@pytest.mark.parametrize(
+    "launcher",
+    [
+        'concurrently "vite --port 4511" "node api.js"',
+        "concurrently 'vite --port 4511' 'node api.js'",
+        'sh -c "vite --port=04511"',
+        "bash -c 'vite -p 04511'; echo done",
+        'concurrently "vite --port 4511" "vite --port 4822"',
+        """concurrently "vite --port '04511'" "node api.js" """,
+        """concurrently 'vite --port "04511"' 'node api.js'""",
+        'concurrently "vite --port 4511 --host" "node api.js"',
+        'echo "\\""; concurrently "vite --port 4511" "node api.js"',
+        'echo \'literal double quote: "\'; concurrently \'vite --port 4511\' \'node api.js\'',
+    ],
+)
+def test_port_accepts_literal_at_end_of_quoted_command(tmp_path, launcher):
+    (tmp_path / "package.json").write_text(json.dumps({
+        "scripts": {"dev": launcher, "start": "vite --port 4822"},
+        "devDependencies": {"vite": "*"},
+    }))
+    (tmp_path / ".env").write_text("PORT=6789\n")
+    assert resolve_port(tmp_path) == "4511"
+    assert resolve_port(tmp_path, "", "dev") == "4511"
+    assert resolve_port(tmp_path, "", "start") == "4822"
+
+
+@pytest.mark.parametrize(
+    "launcher",
+    [
+        'concurrently "vite --port 4511abc" "node api.js"',
+        'concurrently "vite --port 4511.5" "node api.js"',
+        'vite --port 4511"x"',
+        'vite --port 4511" x"',
+        "vite --port 4511' x'",
+        'vite --port 4511"',
+        'vite --port="4511"x',
+        "vite --port '4511'x",
+    ],
+)
+def test_port_rejects_partial_value_next_to_quote(tmp_path, launcher):
+    (tmp_path / "package.json").write_text(json.dumps({"scripts": {"dev": launcher}}))
+    (tmp_path / ".env").write_text("PORT=6789\n")
+    assert resolve_port(tmp_path) == "6789"
+
+
+def test_port_skips_invalid_quote_boundary_before_later_valid_argument(tmp_path):
+    launcher = 'vite --port 4511" x" --port 4822'
+    (tmp_path / "package.json").write_text(json.dumps({"scripts": {"dev": launcher}}))
+    assert resolve_port(tmp_path) == "4822"
+
+
+@pytest.mark.parametrize(
+    "assignment",
+    [
+        "PORT='04511'\n",
+        "  export PORT = '04511' # comment\r\n",
+        'PORT="04511" # comment\n',
+        "PORT=04511 # comment\n",
+    ],
+)
+def test_port_accepts_literal_quoted_env_values(tmp_path, assignment):
+    (tmp_path / ".env.development.local").write_bytes(assignment.encode())
+    (tmp_path / ".env").write_text("PORT=6789\n")
+    assert resolve_port(tmp_path) == "4511"
+
+
+@pytest.mark.parametrize(
+    "launcher",
+    ["vite --port 4511abc", 'vite --port="4511"x', "vite -p '4511x'"],
+)
+def test_port_does_not_accept_partial_launcher_values(tmp_path, launcher):
+    (tmp_path / "package.json").write_text(json.dumps({"scripts": {"dev": launcher}}))
+    (tmp_path / ".env").write_text("PORT=6789\n")
+    assert resolve_port(tmp_path) == "6789"
+
+
+@pytest.mark.parametrize(
+    "assignment",
+    ['PORT=4511abc', 'PORT="4511', 'PORT=\'4511"', 'PORT="4511"extra'],
+)
+def test_port_does_not_accept_partial_env_values(tmp_path, assignment):
+    (tmp_path / ".env.development.local").write_text(assignment + "\nPORT=4321\n")
+    (tmp_path / ".env").write_text("PORT=6789\n")
+    assert resolve_port(tmp_path) == "4321"
+
+
 def test_first_env_port_is_not_lost_with_many_later_matches(tmp_path):
     (tmp_path / ".env.development.local").write_text(
         '# generated settings\n  export PORT = "03456" # first\n'

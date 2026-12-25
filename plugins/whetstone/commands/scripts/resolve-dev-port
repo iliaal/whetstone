@@ -7,6 +7,28 @@
 set -uo pipefail
 
 port=""
+# A literal decimal may be bare or enclosed in matching quotes. Do not
+# evaluate launcher or dotenv content, or take only the digits of a token.
+literal_port="([0-9]+|\"[0-9]+\"|'[0-9]+')"
+
+# Inspect only quote/escape boundaries. This is not shell evaluation; the
+# launcher is data and substitutions, variables and commands are never run.
+closes_launcher_quote() {
+    local prefix="$1" expected="$2" quote="" character i
+    for ((i = 0; i < ${#prefix}; i++)); do
+        character=${prefix:i:1}
+        if [[ "$quote" == "'" ]]; then
+            [[ "$character" != "'" ]] || quote=""
+        elif [[ "$character" == '\' ]]; then
+            ((i += 1))
+        elif [[ -n "$quote" ]]; then
+            [[ "$character" != "$quote" ]] || quote=""
+        elif [[ "$character" == '"' || "$character" == "'" ]]; then
+            quote="$character"
+        fi
+    done
+    [[ "$quote" == "$expected" ]]
+}
 
 # 1. Explicit argument wins.
 if [ $# -ge 1 ] && [ -n "${1:-}" ]; then
@@ -23,18 +45,36 @@ if [[ -z "${port}" && -f package.json ]]; then
             (. as $scripts | first(keys[] | select(test("^(dev|start|serve)")) | $scripts[.]))
         end | select(type == "string")
     ' package.json 2>/dev/null) || launcher=""
-    if [[ "${launcher}" =~ (^|[[:space:]])(--port|-p)[[:space:]=]+([0-9]+) ]]; then
-        port=${BASH_REMATCH[3]}
-    fi
+    # A port can end a quoted subcommand (concurrently "vite --port 4511").
+    # Only treat a quote followed by a separator/end as a boundary when it
+    # closes the surrounding quote, not when it opens an adjacent word span.
+    launcher_pattern="(^|[[:space:]])(--port|-p)[[:space:]=]+${literal_port}([[:space:];|&<>()]|([\"'])([[:space:];|&<>()]|$)|$)"
+    scanned=""
+    while [[ "${launcher}" =~ $launcher_pattern ]]; do
+        matched=${BASH_REMATCH[0]}
+        candidate=${BASH_REMATCH[3]}
+        boundary=${BASH_REMATCH[4]}
+        closing_quote=${BASH_REMATCH[5]}
+        before=${launcher%%"$matched"*}
+        if [[ -z "$closing_quote" ]] ||
+            closes_launcher_quote "${scanned}${before}${matched%"$boundary"}" "$closing_quote"; then
+            port=${candidate//[\'\"]/}
+            break
+        fi
+        scanned+="${before}${matched}"
+        launcher=${launcher#*"$matched"}
+    done
 fi
 
 # 3. PORT= in the conventional env files, first match wins.
 if [ -z "$port" ]; then
+    env_pattern="^[[:space:]]*(export[[:space:]]+)?PORT[[:space:]]*=[[:space:]]*${literal_port}[[:space:]]*(#.*)?$"
     for f in .env.development.local .env.local .env.development .env; do
         [ -f "$f" ] || continue
         # Limit grep at the file, so a downstream reader cannot close a pipe early.
-        if match=$(grep -m 1 -oE '^[[:space:]]*(export[[:space:]]+)?PORT[[:space:]]*=[[:space:]]*"?[0-9]+' "$f" 2>/dev/null); then
-            port=${match##*[!0-9]}
+        if match=$(grep -m 1 -E "$env_pattern" "$f" 2>/dev/null) &&
+            [[ "$match" =~ $env_pattern ]]; then
+            port=${BASH_REMATCH[2]//[\'\"]/}
             break
         fi
     done
