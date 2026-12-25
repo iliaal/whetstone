@@ -4577,7 +4577,7 @@ def build_parser():
     diag_mode.add_argument("--format-result", action="store_true", help="Sub-agent path: turn a sub-agent's JSON response (--response) into the report")
     p_diag.add_argument("--response", default=None, help="Sub-agent response for --format-result (inline, or @path to a file)")
 
-    # value-check — see skill_checks.py
+    # value-check, fact-check — see skill_checks.py
     p_value = sub.add_parser(
         "value-check", help="Run a skill's tasks with and without the skill and judge the answers blind (model runs)",
         description="Without a name: list every skill with its tasks and stored result. Exit 1: a skill does not beat "
@@ -4592,8 +4592,19 @@ def build_parser():
     p_value.add_argument("--judge-runner", help="Like --runner, for the judge only")
     p_value.add_argument("--keep", action="store_true", help="Keep the answers and print where they are")
 
-    p_value.add_argument("--jobs", type=_positive_int, default=4, help="Model runs at the same time (default: 4)")
-    p_value.add_argument("--runner", help="Other command: prompt on stdin, answer on stdout (default: claude -p)")
+    p_facts = sub.add_parser(
+        "fact-check", help="Prove the statements in new or changed text by a run or an official source (model runs)",
+        description="Proven passages are remembered by hash. Exit 1: false, unproven, or undecided statements. Exit 2: error.")
+    p_facts.add_argument("name", nargs="?", help="Skill, agent, or command (default: all)")
+    p_facts.add_argument("--since", help="Check passages that are new since this Git ref (default: last v* tag)")
+    p_facts.add_argument("--all", action="store_true", dest="everything", help="Check every passage without a stored proof")
+    p_facts.add_argument("--limit", type=_positive_int, help="Stop after this many batches of 12 passages")
+    p_facts.add_argument("--model", default="sonnet", help="Checker model (default: sonnet)")
+    p_facts.add_argument("--dry-run", action="store_true", help="Count the passages without a model run")
+
+    for p_runs in (p_value, p_facts):
+        p_runs.add_argument("--jobs", type=_positive_int, default=4, help="Model runs at the same time (default: 4)")
+        p_runs.add_argument("--runner", help="Other command: prompt on stdin, answer on stdout (default: claude -p)")
 
     # budget — record/check per-skill resource budget (assistant turns + tool variety)
     p_budget_check = sub.add_parser(
@@ -4864,7 +4875,7 @@ def main():
         if report.get("error") or report.get("schema_violations"):
             sys.exit(2)
 
-    elif args.command == "value-check":
+    elif args.command in ("value-check", "fact-check"):
         import skill_checks
         options = {key: value for key, value in vars(args).items() if key != "command"}
         sys.exit(skill_checks.run_command(args.command, options))

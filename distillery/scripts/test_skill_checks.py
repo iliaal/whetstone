@@ -1,4 +1,4 @@
-"""Tests for value-check without model runs."""
+"""Tests for value-check and fact-check without model runs."""
 
 import json
 import re
@@ -104,3 +104,70 @@ def test_an_unusable_reply_is_asked_for_once_more_and_then_undecided(tmp_path, r
 def test_verdict_needs_a_difference_larger_than_the_noise_between_rounds(none, now, verdict):
     scores = {str(task): {"none": arms[0], "now": arms[1]} for task, arms in enumerate(zip(none, now))}
     assert skill_checks.summarize(scores)["verdict"] == verdict
+
+
+TEXT = """---
+name: ia-demo
+---
+# Title
+
+Intro line one
+continues here.
+
+- first item
+  with a second line
+- second item
+
+| Tool | Exit |
+|---|---|
+| pytest | 5 |
+
+```bash
+git status
+
+git log
+```
+"""
+
+
+def test_blocks_are_the_smallest_passages_that_can_change_alone():
+    assert skill_checks.blocks(TEXT) == [
+        "Intro line one\ncontinues here.", "- first item\n  with a second line", "- second item",
+        "| Tool | Exit |", "| pytest | 5 |", "```bash\ngit status\n\ngit log\n```",
+    ]
+
+
+def test_only_changed_passages_are_checked_again_and_false_ones_are_reported_until_they_change(plugin, monkeypatch):
+    (plugin / "SKILL.md").write_text(TEXT)
+    asked = []
+
+    def check(path, passages, model, runner):
+        asked.append(passages)
+        facts = {number: [{"claim": passage, "verdict": "false" if "first" in passage else "true", "proof": "ran it"}]
+                 for number, passage in enumerate(passages, 1)}
+        return facts, {"tokens": 1, "cost_usd": 0}
+
+    monkeypatch.setattr(skill_checks, "_check_facts", check)
+    first = skill_checks.fact_check("ia-demo", everything=True)
+    assert (first["passages"], first["left"]) == (6, 0)
+    assert [finding["verdict"] for finding in first["findings"]] == ["false"]
+
+    (plugin / "SKILL.md").write_text(TEXT.replace("| 5 |", "| 4 |"))
+    second = skill_checks.fact_check("ia-demo", everything=True)
+    assert asked[-1] == ["| pytest | 4 |"]
+    assert [(finding["verdict"], finding["claim"][:7]) for finding in second["findings"]] == [("false", "- first")]
+
+    (plugin / "SKILL.md").write_text(TEXT.replace("first", "1st").replace("| 5 |", "| 4 |"))
+    assert skill_checks.fact_check("ia-demo", everything=True)["findings"] == []
+
+
+def test_a_passage_without_a_complete_proof_is_never_remembered():
+    passages = ["proven", "no fact in it", "not answered", "claimed without proof", "half proven"]
+    true = {"claim": "c", "verdict": "true", "proof": "ran it"}
+    facts = {1: [true], 2: [], 4: [{"claim": "c", "verdict": "true"}], 5: [true, {"claim": "d", "verdict": "unproven"}]}
+
+    proofs, findings = skill_checks.sort_facts(passages, facts)
+
+    assert set(proofs) == {skill_checks._passage_hash(passage) for passage in passages[:2]}
+    assert [(finding["passage"], finding["verdict"]) for finding in findings] == [
+        ("not answered", "undecided"), ("claimed without proof", "unproven"), ("half proven", "unproven")]
