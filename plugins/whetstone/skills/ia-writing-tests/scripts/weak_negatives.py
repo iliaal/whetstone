@@ -253,7 +253,7 @@ def _blocks(text: str, start_re: re.Pattern[str]) -> list[tuple[int, str, str]]:
     return out
 
 
-JS_START = re.compile(r"\b(?:it|test)(?:\.(?:only|each\([^)]*\)|concurrent))?\s*\(\s*(['\"`])(?P<name>.+?)\1")
+JS_START = re.compile(r"\b(?:it|test)(?:\.(?:only|(?:each|for)\([^)]*\)|concurrent))?\s*\(\s*(['\"`])(?P<name>.+?)\1")
 JS_BARE_THROW = re.compile(r"\.(?:toThrow|toThrowError)\(\s*\)")
 JS_STATUS = re.compile(
     r"expect\([^)]*\.(?:status|statusCode|exitCode|code)\)\s*\.(?:toBe|toEqual|toStrictEqual)\(\s*(?:[45]\d\d|[1-9]\d?)\s*\)"
