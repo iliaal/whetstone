@@ -2185,10 +2185,16 @@ def _unverified_completion_claims(turns):
 
 
 def _session_record(line):
-    """Read a JSONL object, ignoring malformed or non-object records."""
+    """Read a UTF-8 JSONL object, ignoring malformed or non-object records."""
     try:
+        if isinstance(line, bytes):
+            line = line.decode("utf-8")
+        elif not line.isascii():
+            # Text iteration preserves universal newlines. Reject invalid bytes
+            # mapped to surrogates before JSON can accept them inside strings.
+            line.encode("utf-8")
         record = json.loads(line)
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError):
         return None
     return record if isinstance(record, dict) else None
 
@@ -2230,7 +2236,7 @@ def _parse_session(jsonl_path, *, is_subagent=False):
     models = []
     hook_injections = []
 
-    with open(jsonl_path) as f:
+    with jsonl_path.open(encoding="utf-8", errors="surrogateescape") as f:
         for line in f:
             obj = _session_record(line)
             if obj is None:
@@ -2765,11 +2771,8 @@ def _iter_report_history_rows(sessions_file):
         for line in history:
             if not line.strip():
                 continue
-            try:
-                row = json.loads(line.decode("utf-8"))
-            except (ValueError, RecursionError):
-                continue
-            if not isinstance(row, dict):
+            row = _session_record(line)
+            if row is None:
                 continue
             if row.get("signal", "ambiguous") not in ("positive", "negative", "ambiguous"):
                 continue
@@ -3150,7 +3153,7 @@ def _iter_budget_sessions(skill_name, manifest):
         return
     rules = None
     rules_ready = False
-    with open(sessions_path) as f:
+    with sessions_path.open(encoding="utf-8", errors="surrogateescape") as f:
         for line in f:
             if not line.strip():
                 continue
