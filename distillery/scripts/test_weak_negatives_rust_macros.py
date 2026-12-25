@@ -1,4 +1,5 @@
 """Rust macro-marked tests must delimit the weak-negative scan."""
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -77,3 +78,79 @@ fn plain_detailed() { assert!(run().unwrap_err().to_string().contains("invalid r
 )
 def test_panic_attributes_and_non_test_markers(tmp_path, source, expected):
     assert scan(tmp_path, source) == expected
+
+
+@pytest.fixture
+def duplicate_detector(monkeypatch):
+    spec = importlib.util.spec_from_file_location(
+        "duplicate_tests_rust_parity", DETECTOR.with_name("duplicate_tests.py"))
+    detector = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, detector)
+    spec.loader.exec_module(detector)
+    return detector
+
+
+@pytest.mark.parametrize("marker, declaration", [
+    ("#[tokio::test]", "pub async fn weak()"),
+    ("#[tokio::test]", "pub(crate) async fn weak()"),
+    ("#[test]", "pub fn weak()"),
+    ("#[test]", "pub (crate) fn weak()"),
+    ("#[test_case(vec![1])]", "fn weak()"),
+    ("#[test_case(vec![vec![1]])]", "fn weak()"),
+    ('#[test_case(vec![1], "label"; "case")]', "fn weak()"),
+    ('#[test_case("[")]', "fn weak()"),
+    ('#[test_case("]")]', "fn weak()"),
+    ('#[rstest]\n#[case("]")]', "fn weak()"),
+    ("#[test_case(vec![1])]\n#[case(vec![2])]", "fn weak()"),
+    ("#[rstest]\n#[case([1, 2])]", "fn weak()"),
+    ("#[test_case(vec![1])]\n#[should_panic]", "pub fn weak()"),
+])
+def test_rust_scanners_agree_on_real_declaration_forms(
+        duplicate_detector, tmp_path, marker, declaration):
+    source = f"{marker}\n{declaration} {{ assert!(run().is_err()); }}\n"
+    tokens = [tok for tok in duplicate_detector.tokenize(source, "rs")
+              if tok.kind != "comment"]
+    assert [test.name for test in duplicate_detector.rust_tests(tokens)] == ["weak"]
+    expected = [(1, "status-only", "weak")]
+    if "#[should_panic]" in marker:
+        expected.insert(0, (1, "should-panic", "weak"))
+    assert scan(tmp_path, source) == expected
+
+
+def test_new_declarations_bound_neighboring_tests(duplicate_detector, tmp_path):
+    source = """#[test]
+fn first() { assert!(run().is_err()); }
+#[tokio::test]
+pub async fn detailed() { assert!(run().await.unwrap_err().to_string().contains("invalid record")); }
+#[test_case(vec![1])]
+pub(crate) fn bracketed() { assert!(run().is_err()); }
+#[test]
+fn last() { assert!(run().unwrap_err().to_string().contains("invalid record")); }
+"""
+    tokens = [tok for tok in duplicate_detector.tokenize(source, "rs")
+              if tok.kind != "comment"]
+    assert [test.name for test in duplicate_detector.rust_tests(tokens)] == [
+        "first", "detailed", "bracketed", "last"]
+    assert scan(tmp_path, source) == [(1, "status-only", "first"), (5, "status-only", "bracketed")]
+
+
+@pytest.mark.parametrize("source", [
+    "#[test_helper(vec![1])]\npub fn helper() { assert!(run().is_err()); }",
+    "#[tokio::not_test]\npub async fn helper() { assert!(run().is_err()); }",
+    "#[cfg(test)]\npub fn helper() { assert!(run().is_err()); }",
+])
+def test_new_declarations_do_not_promote_helpers(duplicate_detector, tmp_path, source):
+    tokens = [tok for tok in duplicate_detector.tokenize(source, "rs")
+              if tok.kind != "comment"]
+    assert duplicate_detector.rust_tests(tokens) == []
+    assert scan(tmp_path, source) == []
+
+
+def test_many_attributes_before_nonfunction_are_not_exponential(tmp_path):
+    source = "#[test]\n" + "#[allow(dead_code)]\n" * 64 + "struct Helper;\n"
+    file = tmp_path / "test.rs"
+    file.write_text(source, encoding="utf-8")
+    result = subprocess.run([sys.executable, str(DETECTOR), file.name],
+                            cwd=tmp_path, capture_output=True, text=True,
+                            check=True, timeout=5)
+    assert "  [status-only]" not in result.stdout
