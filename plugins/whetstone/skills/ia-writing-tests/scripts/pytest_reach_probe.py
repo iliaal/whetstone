@@ -41,8 +41,49 @@ def _refusal_lines(data: object) -> tuple[str, str]:
         data = data.decode("utf-8", "replace")
     if not isinstance(data, str):
         return "", ""
-    lines = [line.strip() for line in data.splitlines() if line.strip()]
-    return (lines[0][:400], lines[-1][:400]) if lines else ("", "")
+    if len(data) <= 4096:
+        lines = [line.strip() for line in data.splitlines() if line.strip()]
+        return (lines[0][:400], lines[-1][:400]) if lines else ("", "")
+
+    start = _skip_leading_space(data, 0, len(data))
+    end = _skip_trailing_space(data, start, len(data))
+    if start == end:
+        return "", ""
+
+    # Match str.splitlines(), including Unicode line separators and CRLF.
+    # Tighten bounds after each match, rather than creating every log line.
+    first_end, last_start = end, start
+    for separator in "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029":
+        first = data.find(separator, start, first_end)
+        if first != -1:
+            first_end = first
+        last = data.rfind(separator, last_start, end)
+        if last != -1:
+            last_start = last + 1
+
+    first_end = _skip_trailing_space(data, start, first_end)
+    last_start = _skip_leading_space(data, last_start, end)
+    return data[start:min(first_end, start + 400)], data[last_start:min(end, last_start + 400)]
+
+
+def _skip_leading_space(data: str, start: int, end: int) -> int:
+    while start < end:
+        chunk = data[start:min(start + 4096, end)]
+        remaining = len(chunk.lstrip())
+        start += len(chunk) - remaining
+        if remaining:
+            break
+    return start
+
+
+def _skip_trailing_space(data: str, start: int, end: int) -> int:
+    while end > start:
+        chunk = data[max(start, end - 4096):end]
+        remaining = len(chunk.rstrip())
+        end -= len(chunk) - remaining
+        if remaining:
+            break
+    return end
 
 
 def _recording_communicate(self, *args, **kwargs):

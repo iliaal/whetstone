@@ -1105,6 +1105,50 @@ class DetectorCliTests(unittest.TestCase):
             self.assertEqual(rows[0]["stderr_first"], "warn")
             self.assertEqual(rows[0]["stderr_last"], "refused: bad id")
 
+    def test_reach_probe_large_stderr_matches_splitlines_and_strip(self):
+        import runpy
+
+        refusal_lines = runpy.run_path(str(SCRIPTS / "pytest_reach_probe.py"))["_refusal_lines"]
+        separators = "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"
+        cases = [
+            None, b"\xff", "", " \u2003" * 5000,
+            " " * 8192 + "refused", "warning" + " " * 8192,
+            "x" * 9000, "x" + " " * 8192 + "y",
+            "x" + " " * 8192 + "\ny", "x\n" + " " * 8192 + "y",
+            "x" * 4095, "x" * 4096, "x" * 4097,
+        ]
+        for separator in separators:
+            for length in (399, 400, 401, 4095, 4096, 4097):
+                cases.extend([
+                    "a" * length + separator + "b" * length,
+                    " \u2003" + "a " * length + separator + " " * length + "z",
+                    " " * length + separator + "x\n" + " " * length,
+                ])
+        # Byte input must retain UTF-8 replacement semantics after decoding.
+        cases.extend(value.encode("utf-8") + b"\xff" for value in list(cases) if isinstance(value, str))
+        for index, value in enumerate(cases):
+            with self.subTest(index=index):
+                text = value.decode("utf-8", "replace") if isinstance(value, bytes) else value
+                lines = [line.strip() for line in text.splitlines() if line.strip()] if isinstance(text, str) else []
+                expected = (lines[0][:400], lines[-1][:400]) if lines else ("", "")
+                self.assertEqual(refusal_lines(value), expected)
+
+    def test_reach_probe_large_stderr_does_not_allocate_every_line(self):
+        import runpy
+        import tracemalloc
+
+        refusal_lines = runpy.run_path(str(SCRIPTS / "pytest_reach_probe.py"))["_refusal_lines"]
+        stderr = "warning: first\n" + "warning: retry simulated worker\n" * 40000 + "refused: bad id\n"
+        # Input allocation is outside measurement, as communicate already owns it.
+        tracemalloc.start()
+        try:
+            result = refusal_lines(stderr)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(result, ("warning: first", "refused: bad id"))
+        self.assertLess(peak, 128 * 1024)
+
     def test_reach_probe_defaults_to_a_per_process_file_in_the_temp_directory(self):
         tmpdir = self.root / "tmp"
         tmpdir.mkdir()
