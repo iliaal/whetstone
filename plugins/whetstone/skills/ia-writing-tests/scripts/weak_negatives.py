@@ -311,7 +311,13 @@ def scan_php(path: str, text: str) -> list[Hit]:
     return hits
 
 
-RS_START = re.compile(r"#\[test\](?P<attrs>(?:\s*#\[[^\]]*\])*)\s*(?:async\s+)?fn\s+(?P<name>\w+)")
+# Match the test attribute paths also recognized by duplicate_tests.rust_tests.
+# Simple macro arguments (without a closing bracket) include Tokio settings
+# and scalar parameterized test rows. This remains a heuristic scanner.
+RS_START = re.compile(
+    r"#\[(?:(?:\w+::)*(?:test|rstest|test_case)|quickcheck)(?:\s*\([^\]]*\))?\]"
+    r"(?P<attrs>(?:\s*#\[[^\]]*\])*)\s*(?:async\s+)?fn\s+(?P<name>\w+)"
+)
 RS_IS_ERR = re.compile(r"assert!\(\s*[^;]*?\.is_err\(\)\s*\)|matches!\([^;]*Err\(\s*_\s*\)\s*\)")
 RS_DETAIL = re.compile(
     r"unwrap_err\(\)|\.err\(\)|to_string\(\)|expect_err|Err\(\s*[A-Z]\w*(?:::\w+)+|contains\("
