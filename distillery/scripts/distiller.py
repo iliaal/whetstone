@@ -4577,7 +4577,7 @@ def build_parser():
     diag_mode.add_argument("--format-result", action="store_true", help="Sub-agent path: turn a sub-agent's JSON response (--response) into the report")
     p_diag.add_argument("--response", default=None, help="Sub-agent response for --format-result (inline, or @path to a file)")
 
-    # value-check, fact-check — see skill_checks.py
+    # value-check, fact-check, reference-use — see skill_checks.py
     p_value = sub.add_parser(
         "value-check", help="Run a skill's tasks with and without the skill and judge the answers blind (model runs)",
         description="Without a name: list every skill with its tasks and stored result. Exit 1: a skill does not beat "
@@ -4605,6 +4605,11 @@ def build_parser():
     for p_runs in (p_value, p_facts):
         p_runs.add_argument("--jobs", type=_positive_int, default=4, help="Model runs at the same time (default: 4)")
         p_runs.add_argument("--runner", help="Other command: prompt on stdin, answer on stdout (default: claude -p)")
+
+    p_refs = sub.add_parser("reference-use", help="Count how often recent sessions opened each reference file")
+    p_refs.add_argument("name", nargs="?", help="Skill (default: all)")
+    p_refs.add_argument("--sessions", type=_positive_int, default=200, help="Latest sessions per skill to count (default: 200)")
+    p_refs.add_argument("--days", type=_positive_int, default=90, help="Ignore older sessions (default: 90)")
 
     # budget — record/check per-skill resource budget (assistant turns + tool variety)
     p_budget_check = sub.add_parser(
@@ -4875,7 +4880,7 @@ def main():
         if report.get("error") or report.get("schema_violations"):
             sys.exit(2)
 
-    elif args.command in ("value-check", "fact-check"):
+    elif args.command in ("value-check", "fact-check", "reference-use"):
         import skill_checks
         options = {key: value for key, value in vars(args).items() if key != "command"}
         sys.exit(skill_checks.run_command(args.command, options))

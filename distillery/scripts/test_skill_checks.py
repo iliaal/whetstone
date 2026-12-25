@@ -1,4 +1,4 @@
-"""Tests for value-check and fact-check without model runs."""
+"""Tests for value-check, fact-check, and reference-use without model runs."""
 
 import json
 import re
@@ -171,3 +171,28 @@ def test_a_passage_without_a_complete_proof_is_never_remembered():
     assert set(proofs) == {skill_checks._passage_hash(passage) for passage in passages[:2]}
     assert [(finding["passage"], finding["verdict"]) for finding in findings] == [
         ("not answered", "undecided"), ("claimed without proof", "unproven"), ("half proven", "unproven")]
+
+
+def test_reference_use_counts_tool_calls_of_every_harness_but_not_plugin_maintenance(plugin, tmp_path):
+    (plugin / "references").mkdir()
+    for name in ("used.md", "unused.md"):
+        (plugin / "references" / name).write_text("three short words")
+    installed = "/home/x/cache/whetstone/6.0.0/skills/ia-demo"
+    sessions = {
+        "claude.jsonl": [{"type": "tool_use", "name": "Skill", "input": {"skill": "whetstone:ia-demo"}},
+                         {"type": "tool_use", "name": "Read", "input": {"file_path": f"{installed}/references/used.md"}}],
+        "codex.jsonl": [{"type": "function_call", "arguments": f"sed -n 1,80p {installed}/SKILL.md"}],
+        "result.jsonl": [{"type": "tool_result", "content": f"{installed}/references/unused.md"}],
+        "maintenance.jsonl": [{"type": "tool_use", "input": {
+            "command": "cat plugins/whetstone/skills/ia-demo/references/unused.md"}}],
+    }
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    for name, records in sessions.items():
+        (logs / name).write_text("".join(json.dumps(record) + "\n" for record in records))
+
+    report = skill_checks.reference_use(roots=(logs, tmp_path / "missing"))
+
+    assert report["loaded"] == {"ia-demo": 2}
+    assert [(row["reference"], row["opened"], row["sessions"]) for row in report["references"]] == [
+        ("references/unused.md", 0, 2), ("references/used.md", 1, 2)]

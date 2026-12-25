@@ -1,9 +1,10 @@
 """Checks that need evidence from outside the text: value-check runs a skill's tasks with and
-without the skill, fact-check proves its statements."""
+without the skill, fact-check proves its statements, reference-use counts what sessions open."""
 
 import hashlib
 import io
 import json
+import mmap
 import os
 import random
 import re
@@ -30,6 +31,7 @@ WORKER_MODEL = "sonnet"
 JUDGE_MODEL = "opus"
 DEFAULT_RUNS = 4
 MIN_GAIN = 0.5
+MIN_SESSIONS = 20
 RUN_TIMEOUT = 1500
 _FRONTMATTER = re.compile(r"\A---\r?\n.*?^---\r?\n", re.DOTALL | re.MULTILINE)
 _BUILD_OUTPUT = shutil.ignore_patterns("target", "__pycache__", ".pytest_cache", "node_modules")
@@ -523,6 +525,62 @@ def fact_check(name=None, since=None, everything=False, limit=None, batch=12, mo
                      "cost_usd": round(sum(reply["cost_usd"] for reply in spent), 2)}
 
 
+# --- Reference use: what do sessions open? ---
+
+SESSION_ROOTS = (Path.home() / ".claude" / "projects", Path.home() / ".codex" / "sessions",
+                 Path.home() / ".omp" / "agent" / "sessions")
+_TOOL_CALL = re.compile(rb'"type":\s*"(?:tool_use|function_call|custom_tool_call|toolCall)"')
+# Sessions that maintain the plugin read its source tree, which is not use of the skill.
+_OPENED = re.compile(rb"(?<!plugins/whetstone/)skills/(ia-[a-z0-9-]+)/(SKILL\.md|references/[\w./-]+?\.md)")
+_LOADED = re.compile(rb'"skill":\s*"(?:whetstone:)?(ia-[a-z0-9-]+)"')
+
+
+def _opened_in(path):
+    """Return {skill: {reference, ...}} for the skills a session's tool calls loaded."""
+    opened = defaultdict(set)
+    with path.open("rb") as handle:
+        if not os.fstat(handle.fileno()).st_size:
+            return opened
+        with mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            if data.find(b"ia-") < 0:
+                return opened
+            for line in iter(data.readline, b""):
+                if b"ia-" not in line or not _TOOL_CALL.search(line):
+                    continue
+                for skill in _LOADED.findall(line):
+                    opened[skill.decode()]
+                for skill, file in _OPENED.findall(line):
+                    opened[skill.decode()].add(file.decode())
+    return opened
+
+
+def reference_use(name=None, sessions=200, days=90, roots=SESSION_ROOTS):
+    """Count per skill the last sessions that loaded it (up to a limit) and, of those, the ones that opened each reference."""
+    oldest = time.time() - days * 86400
+    files = sorted(((path.stat().st_mtime, path) for root in roots if root.is_dir() for path in root.rglob("*.jsonl")),
+                   reverse=True)
+    counted, opens = defaultdict(int), defaultdict(int)
+    for modified, path in files:
+        if modified < oldest:
+            break
+        for skill, found in _opened_in(path).items():
+            if counted[skill] < sessions:
+                counted[skill] += 1
+                for file in found:
+                    opens[skill, file] += 1
+    loaded, rows = {}, []
+    for skill in sorted((PLUGIN_DIR / "skills").glob("*/SKILL.md")):
+        folder = skill.parent
+        if name and folder.name != name:
+            continue
+        loaded[folder.name] = counted[folder.name]
+        for reference in sorted(folder.glob("references/**/*.md")):
+            relative = reference.relative_to(folder).as_posix()
+            rows.append({"skill": folder.name, "reference": relative, "opened": opens[folder.name, relative],
+                         "sessions": counted[folder.name], "words": len(reference.read_text().split())})
+    return {"loaded": loaded, "references": rows}
+
+
 # --- Command line ---
 
 def _print_value(report):
@@ -576,5 +634,19 @@ def _run_facts(options):
     return 1 if report["findings"] else 0
 
 
+def _run_references(options):
+    report = reference_use(**options)
+    rows = report["references"]
+    print(f"  Sessions that loaded each skill, at most {options['sessions']}: " + ", ".join(
+        f"{skill} {count}" for skill, count in sorted(report["loaded"].items(), key=lambda item: -item[1])), file=sys.stderr)
+    never = [row for row in rows if not row["opened"] and row["sessions"] >= MIN_SESSIONS]
+    print(f"  Never opened, in skills loaded by at least {MIN_SESSIONS} sessions: {len(never)} of {len(rows)} references, "
+          f"{sum(row['words'] for row in never):,} words", file=sys.stderr)
+    for row in never:
+        print(f"    {row['skill']}/{row['reference']} (0 of {row['sessions']}, {row['words']} words)", file=sys.stderr)
+    print(json.dumps(report, indent=2))
+    return 0
+
+
 def run_command(command, options):
-    return {"value-check": _run_value, "fact-check": _run_facts}[command](options)
+    return {"value-check": _run_value, "fact-check": _run_facts, "reference-use": _run_references}[command](options)
