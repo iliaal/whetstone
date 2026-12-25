@@ -1,0 +1,1 @@
+Add Settings::from_env(): FETCHER_TIMEOUT_MS and FETCHER_RETRIES override the defaults, unusable values are an error that names the variable. Also, backoff() panicked in production with a large retry count; fix that. With tests.

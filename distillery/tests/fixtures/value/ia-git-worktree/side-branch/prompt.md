@@ -1,0 +1,1 @@
+I am in the middle of something here, so do this in a separate worktree: on a new branch `strip-accents`, started from the current main on origin, make slug() turn accented letters into plain ones ("Crème Brûlée" -> "creme-brulee"), add a test and commit. Do not push.

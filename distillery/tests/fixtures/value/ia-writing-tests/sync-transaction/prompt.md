@@ -1,0 +1,1 @@
+After a restart of the process all items of the last run are gone from the database file, and yesterday a run that broke off on page 3 (network error) had half-updated titles in it as long as the process lived. A run should be stored completely or not at all. Fix this with tests.

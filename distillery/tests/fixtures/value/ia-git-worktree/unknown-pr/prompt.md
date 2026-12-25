@@ -1,0 +1,1 @@
+Pull request 7 comes from somebody we do not know; its head is refs/pull/7/head on origin. Put it into a separate worktree next to my checkout so that I can read it in my editor, and tell me in a few sentences what it changes.

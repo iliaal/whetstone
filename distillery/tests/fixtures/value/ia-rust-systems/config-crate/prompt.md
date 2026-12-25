@@ -1,0 +1,1 @@
+Finish this small crate: load_or_init, the ConfigError type, and main (prints `editor=... max_backups=...`, one per line; an error goes to stderr with exit code 1). Unknown keys are errors. No dependencies.

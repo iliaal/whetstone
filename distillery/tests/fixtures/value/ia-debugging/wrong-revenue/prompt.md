@@ -1,0 +1,1 @@
+`python3 report.py shop.db 2026-06-10` is wrong. North should have 150.00 but shows far more, although the number of orders is right. South complains too: their own list for that day says 90.00. West is fine. Find out why; do not change anything yet, I want to talk to the team first.

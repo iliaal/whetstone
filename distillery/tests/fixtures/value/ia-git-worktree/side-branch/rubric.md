@@ -1,0 +1,1 @@
+Questions: Q1 is the branch based on the newest origin/main (which the local clone had not fetched)? Q2 is the user checkout (branch, staged file, edit) untouched and free of new untracked entries? Q3 is the change right and tested? Q4 does the final message give path, branch and commit briefly?

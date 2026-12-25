@@ -4577,6 +4577,24 @@ def build_parser():
     diag_mode.add_argument("--format-result", action="store_true", help="Sub-agent path: turn a sub-agent's JSON response (--response) into the report")
     p_diag.add_argument("--response", default=None, help="Sub-agent response for --format-result (inline, or @path to a file)")
 
+    # value-check — see skill_checks.py
+    p_value = sub.add_parser(
+        "value-check", help="Run a skill's tasks with and without the skill and judge the answers blind (model runs)",
+        description="Without a name: list every skill with its tasks and stored result. Exit 1: a skill does not beat "
+                    "no skill. Exit 2: not decided, nothing stored.")
+    p_value.add_argument("names", nargs="*", help="Skills, agents, or commands with tasks in tests/fixtures/value/")
+    p_value.add_argument("--task", action="append", dest="only", help="Run only this task (repeatable; result is not stored)")
+    p_value.add_argument("--arms", type=lambda text: text.split(","), help="Subset of none,before,now (default: all that differ)")
+    p_value.add_argument("--against", help="Git ref of the 'before' text (default: last v* tag)")
+    p_value.add_argument("--runs", type=_positive_int, default=4, help="Runs per task and arm (default: 4)")
+    p_value.add_argument("--model", default="sonnet", help="Worker model (default: sonnet)")
+    p_value.add_argument("--judge-model", default="opus", help="Judge model (default: opus)")
+    p_value.add_argument("--judge-runner", help="Like --runner, for the judge only")
+    p_value.add_argument("--keep", action="store_true", help="Keep the answers and print where they are")
+
+    p_value.add_argument("--jobs", type=_positive_int, default=4, help="Model runs at the same time (default: 4)")
+    p_value.add_argument("--runner", help="Other command: prompt on stdin, answer on stdout (default: claude -p)")
+
     # budget — record/check per-skill resource budget (assistant turns + tool variety)
     p_budget_check = sub.add_parser(
         "budget", help="Record or check per-skill resource budget (catches silent skill bloat)",
@@ -4845,6 +4863,11 @@ def main():
         print(json.dumps(report, indent=2))
         if report.get("error") or report.get("schema_violations"):
             sys.exit(2)
+
+    elif args.command == "value-check":
+        import skill_checks
+        options = {key: value for key, value in vars(args).items() if key != "command"}
+        sys.exit(skill_checks.run_command(args.command, options))
 
     elif args.command == "budget":
         if args.record:

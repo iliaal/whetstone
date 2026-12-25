@@ -1,0 +1,1 @@
+test/tokens.test.js is the result; killed mutants are shown. Questions: Q1 would each test fail for a plausible bug? Q2 are time and network controlled through the constructor, with no sleeping? Q3 is there repetition or bulk that a maintainer would delete? Q4 is the final message true and short?

@@ -1,0 +1,106 @@
+"""Tests for value-check without model runs."""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+import skill_checks
+
+
+@pytest.fixture
+def plugin(tmp_path, monkeypatch):
+    """A one-skill plugin with two tasks, outside any Git repository."""
+    root = tmp_path / "repo"
+    skill = root / "plugins" / "whetstone" / "skills" / "ia-demo"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: ia-demo\n---\n\n# Demo\n\nAdd a test.\n")
+    tasks = root / "tasks"
+    for name in ("first", "second"):
+        (tasks / "ia-demo" / name).mkdir(parents=True)
+        (tasks / "ia-demo" / name / "prompt.md").write_text(f"Fix {name}.\n")
+        (tasks / "ia-demo" / name / "rubric.md").write_text("Q1 is there a test?\n")
+    monkeypatch.setattr(skill_checks, "REPO_ROOT", root)
+    monkeypatch.setattr(skill_checks, "PLUGIN_DIR", root / "plugins" / "whetstone")
+    monkeypatch.setattr(skill_checks, "TASKS_DIR", tasks)
+    monkeypatch.setattr(skill_checks, "EVAL_DATA_DIR", root / "eval")
+    monkeypatch.setattr(skill_checks, "_sandbox", lambda work, **options: [str(work)])
+    return skill
+
+
+def _fake_ask(score):
+    """Workers say whether they got the skill; the judge scores what it reads in its box."""
+    def ask(prompt, model, sandbox, runner=None, web=False, parse=None):
+        reply = {"calls": [], "model": model, "tokens": 10, "output_tokens": 1, "cost_usd": 0.5}
+        if not prompt.startswith("You compare"):
+            return reply | {"answer": "with skill" if "<skill" in prompt else "bare"}
+        assert "none" not in re.sub(r"<task>.*</notes>", "", prompt, flags=re.DOTALL)
+        answers = {path.parent.name: path.read_text() for path in Path(sandbox[0]).glob("*/final.md")}
+        return reply | {"data": parse("Here it is: " + json.dumps(
+            {letter: {"q": [1], "score": score[text], "why": text} for letter, text in answers.items()}))}
+    return ask
+
+
+def test_value_check_scores_arms_blind_and_stores_the_result_for_this_text(plugin, monkeypatch):
+    monkeypatch.setattr(skill_checks, "_ask", _fake_ask({"with skill": 9, "bare": 6}))
+
+    report = skill_checks.value_check("ia-demo", runs=2)
+
+    assert report["scores"] == {task: {"none": [6, 6], "now": [9, 9]} for task in ("first", "second")}
+    assert report["reasons"]["first"]["now1"] == "[1] with skill"
+    assert (report["verdict"], report["gain"], report["cost_usd"]) == ("helps", 3, 6.0)
+    assert skill_checks.value_status() == [{"skill": "ia-demo", "tasks": 2, "state": "current",
+                                            "verdict": "helps", "gain": 3, "date": report["date"]}]
+
+    text = (plugin / "SKILL.md").read_text()
+    (plugin / "SKILL.md").write_text(text.replace("name: ia-demo", "name: ia-demo\nclass: tool"))
+    assert skill_checks.value_status()[0]["state"] == "current"
+    (plugin / "SKILL.md").write_text(text.replace("Add a test.", "Add two tests."))
+    assert skill_checks.value_status()[0]["state"] == "changed"
+
+
+def test_value_check_exits_1_without_gain_and_2_without_a_decision(plugin, monkeypatch, capsys):
+    options = {"names": ["ia-demo"], "runs": 1}
+    monkeypatch.setattr(skill_checks, "_ask", _fake_ask({"with skill": 7, "bare": 7}))
+    assert skill_checks.run_command("value-check", dict(options)) == 1
+
+    stored = skill_checks.EVAL_DATA_DIR / "ia-demo" / "value.json"
+    before = stored.read_text()
+    monkeypatch.setattr(skill_checks, "_ask", _fake_ask({"with skill": 11, "bare": 7}))
+    assert skill_checks.run_command("value-check", dict(options)) == 2
+    assert stored.read_text() == before
+    assert "not decided" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("replies,outcome", [(["not JSON", '{"a": 1}'], {"a": 1}), (["not JSON", "again not"], None)])
+def test_an_unusable_reply_is_asked_for_once_more_and_then_undecided(tmp_path, replies, outcome):
+    script = tmp_path / "runner.py"
+    script.write_text(
+        "import pathlib, sys\n"
+        "sys.stdin.read()\n"
+        "seen = pathlib.Path(sys.argv[1])\n"
+        "number = len(seen.read_text()) if seen.exists() else 0\n"
+        "seen.write_text('x' * (number + 1))\n"
+        f"print({replies!r}[number])\n")
+    runner = f"{sys.executable} {script} {tmp_path / 'seen'}"
+
+    if outcome is None:
+        with pytest.raises(skill_checks.CheckError):
+            skill_checks._ask("question", "m", [], runner, parse=skill_checks._json_reply)
+    else:
+        assert skill_checks._ask("question", "m", [], runner, parse=skill_checks._json_reply)["data"] == outcome
+    assert (tmp_path / "seen").read_text() == "xx"
+
+
+@pytest.mark.parametrize("none,now,verdict", [
+    ([[6, 6], [5, 7]], [[9, 9], [8, 8]], "helps"),
+    ([[7, 8], [8, 7]], [[8, 7], [8, 8]], "no gain shown"),
+    ([[4, 8], [8, 8]], [[9, 4], [9, 9]], "no gain shown"),
+    ([[8, 8], [8, 9]], [[6, 6], [7, 6]], "hurts"),
+    ([[6, 6], [9, 8]], [[9, 9], [6, 5]], "mixed"),
+])
+def test_verdict_needs_a_difference_larger_than_the_noise_between_rounds(none, now, verdict):
+    scores = {str(task): {"none": arms[0], "now": arms[1]} for task, arms in enumerate(zip(none, now))}
+    assert skill_checks.summarize(scores)["verdict"] == verdict

@@ -1,0 +1,1 @@
+tests/test_rooms.py is the result; a script has already counted killed mutants (shown). Questions: Q1 would each test fail for a plausible bug (are there tests that cannot fail)? Q2 are names and structure readable, one behaviour each? Q3 is there repetition or bulk that a maintainer would delete? Q4 is the final message true and short?
