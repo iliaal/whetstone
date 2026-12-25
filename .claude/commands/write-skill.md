@@ -57,7 +57,7 @@ Frontmatter rules (all hard requirements — `validate-plugin` enforces them):
 Body rules:
 
 - Imperative voice (verb-first instructions).
-- 100-2000 tokens ideal, 4000 hard cap. Split to `references/` if larger.
+- Below 1000 tokens; `validate-plugin` reports more than 2000 as HIGH. Few agents open a reference, so keep what matters in the body.
 - No machine-specific paths (`/home/...`, `/Users/...`, `~/ai/...`, `C:\Users\...`). Use `<repo-root>` or `<skill-dir>` placeholders.
 - No placeholder text (`TODO`, `FIXME`, `XXX`, `[YOUR ...]`).
 - No MUST/ALWAYS/NEVER spam (>15 directives is flagged as OVER_CONSTRAINED).
@@ -213,7 +213,16 @@ python3 distillery/scripts/distiller.py test-triggers --skill <name>
 # 3. Re-run validate-plugin without --component to confirm no DUPLICATE_TRIGGER
 #    or count-mismatch findings appear at the fleet level
 python3 distillery/scripts/distiller.py validate-plugin
+
+# 4. Statements of fact in the new text
+python3 distillery/scripts/distiller.py fact-check <name>
+
+# 5. Does it beat no skill? Needs three tasks (prompt.md, rubric.md, setup.sh each) in
+#    distillery/tests/fixtures/value/<name>/, written before the skill text
+python3 distillery/scripts/distiller.py value-check <name>
 ```
+
+A skill for which `value-check` does not report `helps` is not done: shorten or rewrite it, or drop it.
 
 Do not run `generate-manifest.py`, `update-metadata.sh`, `mirror-to-ai-skills.sh`, or any release scripts — those are owned by `/release`. Running `generate-manifest.py` mid-work stamps the skill's hashes at the current (pre-bump) version, which makes ClawHub skip it at publish time; `/release` regenerates the manifest at the right moment.
 
@@ -235,5 +244,5 @@ Run `ia-verification-before-completion` before reporting done.
 - New skill directory exists with valid SKILL.md.
 - Trigger fixture has at least 5 positives and 5 negatives, F1 = 1.0.
 - Hook pattern registered and matches the fixture set.
-- `validate-plugin --component <name>` returns no HIGH findings.
+- `validate-plugin --component <name>` returns no HIGH findings, `fact-check <name>` none, and `value-check <name>` reports `helps`.
 - No version bumps, README edits, CHANGELOG entries, or manifest regeneration (those belong to `/release`).

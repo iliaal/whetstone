@@ -232,7 +232,7 @@ Keep component edits separate from release bookkeeping. Defer version changes, m
 
 ## Distillery
 
-`distillery/` holds the plugin's maintenance tooling: `distiller.py` mines session logs, validates components, scans for prompt injection, and runs trigger regression tests. Author new skills with `/write-skill`; metadata and distribution run during `/release`.
+`distillery/` holds the plugin's maintenance tooling: `distiller.py` validates components, runs trigger regression tests, scans for prompt injection, mines session logs, and checks with model runs whether skills help and their statements are true. Author new skills with `/write-skill`; metadata and distribution run during `/release`.
 
 ### Claude plugin directory edition
 
@@ -240,9 +240,15 @@ Keep component edits separate from release bookkeeping. Defer version changes, m
 
 When a source edit makes a patch stop applying, re-author it in a scratch directory: `d=$(mktemp -d); cp -r plugins/whetstone "$d/a"; cp -r plugins/whetstone "$d/b"`, apply the remaining patches to `$d/b` with `git apply -p1`, redo the edit in `$d/b`, and write `(cd "$d" && diff -u a/<path> b/<path>)` over the patch file. Then run `python3 scripts/package-claude-directory.py` and `claude plugin validate --profile directory claude-directory/whetstone`.
 
+### Value and fact checks
+
+- `value-check <skill>` runs the tasks in `distillery/tests/fixtures/value/<skill>/` without the skill, with the last release's text, and with today's, and lets a second model score the answers blind. `fact-check` proves the statements in new text by a run or an official source. Both run model-written commands in a `bwrap` sandbox, use `claude -p` unless `--runner` names another command, and store results by text hash in the untracked `distillery/.eval-data/`.
+- Tasks are public: invent them, and take nothing from private repositories, reviews, or sessions.
+- A `SKILL.md` does not grow without a `helps` result for the change (`value-check <skill> --against HEAD`).
+
 ## Session harvesting
 
-The distillery mines Claude Code session logs to measure where skill injection fires and how those sessions turn out.
+The distillery mines session logs to measure where skill injection fires, how those sessions turn out, and which references they open.
 
 ```bash
 # Harvest per-skill eval datasets from ~/.claude/projects/
@@ -264,6 +270,9 @@ python3 distillery/scripts/distiller.py budget <skill> --record       # baseline
 python3 distillery/scripts/distiller.py budget <skill>                # check vs baseline (default)
 python3 distillery/scripts/distiller.py budget --check-all            # scan every skill with a baseline
 
+# Count how many of the last sessions (Claude Code, Codex, omp) that loaded a skill opened each reference
+python3 distillery/scripts/distiller.py reference-use [<skill>] [--sessions 200] [--days 90]
+
 # Run regex trigger regression tests (release gate)
 python3 distillery/scripts/distiller.py test-triggers [--skill <name>]
 
@@ -276,10 +285,9 @@ python3 scripts/generate-manifest.py
 
 These commands are integrated into the release pipeline (`/sync-from-repos` > `/audit-plugin` > `/release` > `/announce`):
 
-- `harvest-sessions` runs in `/sync-from-repos` Phase 1 (background, parallel with inventory)
 - `analyze-outcomes` lists anomalies more than 10 percentage points above the skill’s global negative rate, based on exact counts. Outcome deltas and global negative rates are ranked before rounding for display.
-- `analyze-outcomes` runs in `/sync-from-repos` Phase 6 (surfaces project-context anomalies before audit)
-- `analyze-misfires`, `analyze-outcomes`, and `diagnose-negatives` run in `/audit-plugin` Phase 2 (trigger coverage checks)
+- `value-check` runs in `/audit-plugin` Phase 2 for changed and never checked skills, and in `/sync-from-repos` Phase 3 to prove each idea
+- `fact-check`, `harvest-sessions`, `analyze-misfires`, `analyze-outcomes`, `diagnose-negatives`, and `reference-use` run in `/audit-plugin` Phase 2
 - `test-triggers` and `test-semantic` run in `/audit-plugin` Phase 7 and `/release` pre-commit gates
 
 All commands can also be run standalone for targeted analysis.

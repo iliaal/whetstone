@@ -279,13 +279,16 @@ Every token a skill spends is one the agent can't use on your code, so the skill
 
 ## Distillery
 
-The `distillery/` directory holds the plugin's maintenance tooling. It mines Claude Code session logs to measure where skill injection fires and how those sessions turn out, validates every component, and regression-tests trigger patterns.
+The `distillery/` directory holds the plugin's maintenance tooling. It validates every component, regression-tests trigger patterns, mines session logs to see where skills fire and which references are opened, and runs tasks with and without a skill to see whether the skill helps.
 
 ```bash
 python3 distillery/scripts/distiller.py harvest-sessions    # Mine session logs
 python3 distillery/scripts/distiller.py analyze-misfires    # Find skills injected where they don't apply
 python3 distillery/scripts/distiller.py validate-plugin     # Validate all plugin components
 python3 distillery/scripts/distiller.py test-triggers       # Regression test trigger patterns
+python3 distillery/scripts/distiller.py value-check <skill> # Compare answers with and without the skill
+python3 distillery/scripts/distiller.py fact-check          # Prove the statements in new text
+python3 distillery/scripts/distiller.py reference-use       # Find references no session opens
 ```
 
 ## Repository structure
@@ -298,9 +301,9 @@ whetstone/
 │   ├── skills/                     # 28 skills
 │   ├── hooks/                      # Skill injection into subagents
 │   └── README.md                   # Full component reference
-├── distillery/                     # Session mining, validation, trigger tests
+├── distillery/                     # Validation, trigger tests, value and fact checks, session mining
 │   ├── scripts/                    # distiller.py + tests
-│   └── tests/fixtures/             # Trigger regression fixtures
+│   └── tests/fixtures/             # Trigger fixtures and value-check tasks
 ├── scripts/                        # Repo maintenance
 └── src/                            # Bun/TS CLI for OpenCode/Codex conversion
 ```
