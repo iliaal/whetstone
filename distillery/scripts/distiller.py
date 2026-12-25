@@ -3630,7 +3630,7 @@ def _diagnose_parse(skill_name, response_text, negatives, relevant_negatives, sa
     for i, f in enumerate(analysis.get("findings") or []):
         issues = _validate_diagnosis_finding(f)
         if issues:
-            invalid.append({"index": i, "issues": issues})
+            invalid.append({"index": i, "issues": issues, "finding": f})
         else:
             valid.append(f)
 
@@ -3658,7 +3658,8 @@ def diagnose_negatives(skill_name, max_examples=10, include_stale=False):
 
     Returns dict with summary, valid findings (category, smallest_failing_decision,
     proposed_edit), and schema violations identifying rejected findings by their
-    original indices. Invalid top-level reports return an error.
+    original indices and content (diagnostic data only). Invalid top-level
+    reports return an error.
     """
     loaded = _diagnose_load(skill_name, max_examples, include_stale)
     if not loaded["negatives"]:
@@ -4567,7 +4568,14 @@ def build_parser():
     p_outcomes.add_argument("--include-stale", action="store_true", help="Include examples from before the skill was last changed")
 
     # diagnose-negatives
-    p_diag = sub.add_parser("diagnose-negatives", help="Analyze negative-signal sessions to find failure patterns and suggest skill fixes")
+    p_diag = sub.add_parser(
+        "diagnose-negatives",
+        help="Analyze negative-signal sessions to find failure patterns and suggest skill fixes",
+        epilog=("Exit 0 for a valid report or no negative sessions; exit 2 for rejected "
+                "findings, an invalid response, missing --response in format mode, "
+                "or a failed direct judge request. Rejected findings are retained "
+                "only in schema_violations in the JSON report, not in findings."),
+    )
     p_diag.add_argument("name", help="Skill name")
     p_diag.add_argument("--max-examples", type=_positive_int, default=10, help="Max negative examples to analyze (must be >= 1; default: 10)")
     p_diag.add_argument("--include-stale", action="store_true", help="Include examples from before the skill was last changed")
