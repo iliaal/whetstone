@@ -2206,7 +2206,7 @@ def _join_session_text(blocks, separator):
 
 
 def _parse_session(jsonl_path, *, is_subagent=False):
-    """Parse a JSONL session file, skipping records with malformed text blocks.
+    """Parse a JSONL session file, skipping malformed text and call metadata.
 
     The caller marks subagent traces based on how the file was discovered.
 
@@ -2257,6 +2257,17 @@ def _parse_session(jsonl_path, *, is_subagent=False):
             if not role:
                 continue
 
+            # Assistant IDs are later used as set keys and models as Counter
+            # keys. Missing/null optional metadata remains absent; a malformed
+            # value must not make a whole otherwise valid session unharvestable.
+            message_id = msg.get("id")
+            turn_model = msg.get("model") if role == "assistant" else None
+            if role == "assistant" and (
+                (message_id is not None and not isinstance(message_id, str))
+                or (turn_model is not None and not isinstance(turn_model, str))
+            ):
+                continue
+
             content = msg.get("content", "")
             content_text = ""
             tool_calls = []
@@ -2280,9 +2291,12 @@ def _parse_session(jsonl_path, *, is_subagent=False):
                         text_parts.append(text)
                         typed_parts.append(text)
                     elif block.get("type") == "tool_use":
+                        name = block.get("name", "")
+                        if not isinstance(name, str):
+                            break
                         tool_calls.append({
-                            "tool": block.get("name", ""),
-                            "key": _tool_call_key(block.get("name", ""), block.get("input")),
+                            "tool": name,
+                            "key": _tool_call_key(name, block.get("input")),
                         })
                     elif block.get("type") == "tool_result":
                         # Capture tool results -- these contain the real work product
@@ -2309,10 +2323,8 @@ def _parse_session(jsonl_path, *, is_subagent=False):
                 claude_version = obj.get("version")
 
             # Track model per assistant turn for staleness filtering
-            if role == "assistant":
-                turn_model = msg.get("model")
-                if turn_model:
-                    models.append(turn_model)
+            if turn_model:
+                models.append(turn_model)
 
             # Skip meta/system messages with XML tags that aren't real user input
             if role == "user" and content_text.startswith("<local-command-"):
@@ -2332,7 +2344,7 @@ def _parse_session(jsonl_path, *, is_subagent=False):
                 "tool_calls": tool_calls,
                 "tool_results": tool_results,
                 "timestamp": timestamp,
-                "message_id": msg.get("id"),
+                "message_id": message_id,
             })
 
     if not turns:
