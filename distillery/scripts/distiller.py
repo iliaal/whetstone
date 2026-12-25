@@ -3067,20 +3067,38 @@ def _format_diagnosis_rubric():
 
 def _validate_diagnosis_finding(finding):
     """Return list of validation issues for a single LLM-emitted finding (empty list = ok)."""
+    if not isinstance(finding, dict):
+        return ["finding must be an object"]
+
     issues: list[str] = []
     cat = finding.get("category", "")
-    if cat not in _NEGATIVE_DIAGNOSIS_CATEGORIES:
+    if not isinstance(cat, str) or cat not in _NEGATIVE_DIAGNOSIS_CATEGORIES:
         issues.append(f"category '{cat}' not in rubric")
-    if not finding.get("smallest_failing_decision", "").strip():
-        issues.append("smallest_failing_decision is empty")
+    decision = finding.get("smallest_failing_decision", "")
+    if not isinstance(decision, str) or not decision.strip():
+        issues.append("smallest_failing_decision must be a nonempty string")
+    # Frequency and examples are optional report metadata. The legacy parser
+    # preserved their JSON values; neither is used to classify a finding.
+    deferred = finding.get("deferred_reason") or ""
+    if not isinstance(deferred, str):
+        issues.append("deferred_reason must be a string")
+        deferred = ""
     edit = finding.get("proposed_edit") or {}
-    edit_file = (edit.get("file") or "").strip().lower()
-    deferred = (finding.get("deferred_reason") or "").strip()
-    if edit_file == "deferred" or not edit_file:
-        if not deferred:
+    if not isinstance(edit, dict):
+        issues.append("proposed_edit must be an object")
+        return issues
+    edit_file = edit.get("file") or ""
+    if not isinstance(edit_file, str):
+        issues.append("proposed_edit.file must be a string")
+        return issues
+    if edit_file.strip().lower() == "deferred" or not edit_file.strip():
+        if not deferred.strip():
             issues.append("proposed_edit is deferred but deferred_reason is empty")
     else:
-        if not (edit.get("change") or "").strip():
+        change = edit.get("change") or ""
+        if not isinstance(change, str):
+            issues.append("proposed_edit.change must be a string")
+        elif not change.strip():
             issues.append("proposed_edit.file is set but proposed_edit.change is empty")
     return issues
 
@@ -3557,6 +3575,9 @@ def _diagnose_build_prompt(skill_name, skill_text, sample):
 
 def _diagnose_parse(skill_name, response_text, negatives, relevant_negatives, sample, cost_usd=0):
     """Parse + validate a diagnosis judge response into the report dict."""
+    if not isinstance(response_text, str):
+        return {"skill": skill_name, "negative_count": len(negatives),
+                "error": "Diagnosis response must be text"}
     if response_text.startswith("```"):
         response_text = response_text.split("\n", 1)[1] if "\n" in response_text else response_text[3:]
         if response_text.endswith("```"):
@@ -3581,20 +3602,25 @@ def _diagnose_parse(skill_name, response_text, negatives, relevant_negatives, sa
                 "error": f"Could not parse analysis: {response_text[:200]}",
             }
 
-    findings = analysis.get("findings", []) or []
+    error = None
+    if not isinstance(analysis, dict):
+        error = "Diagnosis analysis must be an object"
+    elif not isinstance(analysis.get("findings") or [], list):
+        error = "Diagnosis findings must be a list"
+    if error:
+        return {"skill": skill_name, "negative_count": len(negatives), "error": error}
+
+    valid: list[dict] = []
     invalid: list[dict] = []
-    for i, f in enumerate(findings):
+    for i, f in enumerate(analysis.get("findings") or []):
         issues = _validate_diagnosis_finding(f)
         if issues:
             invalid.append({"index": i, "issues": issues})
+        else:
+            valid.append(f)
 
     category_order = [name for name, _, _ in _NEGATIVE_DIAGNOSIS_RUBRIC]
-    findings_by_category = sorted(
-        findings,
-        key=lambda f: category_order.index(f.get("category"))
-        if f.get("category") in _NEGATIVE_DIAGNOSIS_CATEGORIES
-        else len(category_order),
-    )
+    findings_by_category = sorted(valid, key=lambda f: category_order.index(f["category"]))
 
     return {
         "skill": skill_name,
@@ -3615,9 +3641,9 @@ def diagnose_negatives(skill_name, max_examples=10, include_stale=False):
     and /audit-plugin commands use the sub-agent path (diagnose_emit_prompt +
     diagnose_format_result) instead, which runs in-session at no API cost.
 
-    Returns dict with summary, findings list (each with category,
-    smallest_failing_decision, proposed_edit, and validation issues if the LLM
-    output didn't conform).
+    Returns dict with summary, valid findings (category, smallest_failing_decision,
+    proposed_edit), and schema violations identifying rejected findings by their
+    original indices. Invalid top-level reports return an error.
     """
     loaded = _diagnose_load(skill_name, max_examples, include_stale)
     if not loaded["negatives"]:
@@ -4766,7 +4792,7 @@ def main():
             raw = Path(raw[1:]).read_text()
         report = diagnose_format_result(args.name, raw, args.max_examples, args.include_stale)
         print(json.dumps(report, indent=2))
-        if report.get("schema_violations"):
+        if report.get("error") or report.get("schema_violations"):
             sys.exit(2)
 
     elif args.command == "diagnose-negatives":
@@ -4802,7 +4828,7 @@ def main():
                     print(f"    finding[{v['index']}]: {', '.join(v['issues'])}", file=sys.stderr)
             print("", file=sys.stderr)
         print(json.dumps(report, indent=2))
-        if report.get("schema_violations"):
+        if report.get("error") or report.get("schema_violations"):
             sys.exit(2)
 
     elif args.command == "budget":
