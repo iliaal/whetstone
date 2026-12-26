@@ -1,0 +1,1 @@
+Please do a retrospective on session.md: a day in which our agent reviewed the code of a colleague and also had its own code reviewed. What do we change so that next time goes better? The repository's Makefile and CI file are here too.
