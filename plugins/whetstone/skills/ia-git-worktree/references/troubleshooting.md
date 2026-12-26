@@ -29,7 +29,7 @@ The tree is the current one, or the token does not match. Run cleanup with the m
 
 ```bash
 SKILL_DIR="<absolute path of this skill's directory>";
-env -C "$main_checkout" bash "$SKILL_DIR/scripts/worktree-manager.sh" cleanup feature-name
+printf 'y\n' | WORKTREE_SESSION_ID=<token> env -C "$main_checkout" bash "$SKILL_DIR/scripts/worktree-manager.sh" cleanup feature-name
 ```
 
 ### .env files missing in worktree?
