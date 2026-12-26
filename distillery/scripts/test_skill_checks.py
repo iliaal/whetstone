@@ -1,6 +1,7 @@
 """Tests for value-check, fact-check, and reference-use without model runs."""
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -105,6 +106,194 @@ def test_reference_only_change_triggers_before_arm_and_marks_stored_result_stale
     assert set(report["means"]) == {"before", "now"}
     assert seen_guides["before1"] == "# Guide\n\nVersion one.\n"
     assert seen_guides["now1"] == "# Guide\n\nVersion two.\n"
+
+
+def test_removing_last_reference_does_not_revive_legacy_body_only_score(plugin):
+    refs = plugin / "references"
+    refs.mkdir()
+    guide = refs / "guide.md"
+    guide.write_text("# Guide\n\nKeep me.\n")
+
+    legacy_hash = skill_checks._digest(skill_checks._body((plugin / "SKILL.md").read_text()))
+    stored = skill_checks.EVAL_DATA_DIR / "ia-demo" / "value.json"
+    stored.parent.mkdir(parents=True, exist_ok=True)
+    stored.write_text(json.dumps({
+        "component": "ia-demo",
+        "text_hash": legacy_hash,
+        "verdict": "helps",
+        "gain": 2.0,
+        "date": "2026-12-25",
+    }))
+
+    assert skill_checks.value_status()[0]["state"] == "changed"
+    with_ref_digest = skill_checks._component_digest(plugin)
+
+    guide.unlink()
+    without_ref_digest = skill_checks._component_digest(plugin)
+
+    assert without_ref_digest != with_ref_digest
+    assert without_ref_digest != legacy_hash
+    assert skill_checks.value_status()[0]["state"] == "changed"
+
+    agent = skill_checks.PLUGIN_DIR / "agents" / "ia-agent.md"
+    agent.parent.mkdir(parents=True, exist_ok=True)
+    agent.write_text("---\nname: ia-agent\n---\n\n# Agent\n\nCheck code.\n")
+    assert skill_checks._component_digest(agent) != skill_checks._digest(skill_checks._body(agent.read_text()))
+
+
+def test_export_and_component_digest_share_build_output_exclusions(plugin, tmp_path, monkeypatch):
+    refs = plugin / "references"
+    refs.mkdir()
+    guide = refs / "guide.md"
+    guide.write_text("# Guide\n\nStable reference.\n")
+    clean_digest = skill_checks._component_digest(plugin)
+
+    ignored_files = [
+        refs / "node_modules" / "pkg" / "index.js",
+        refs / ".pytest_cache" / "state",
+        refs / "target" / "debug" / "out",
+        refs / "__pycache__" / "mod.pyc",
+    ]
+    for path in ignored_files:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("ignored build output\n")
+
+    assert skill_checks._component_digest(plugin) == clean_digest
+    export_dir = tmp_path / "export"
+    export_dir.mkdir()
+    _, _, export_digest = skill_checks._export("ia-demo", None, export_dir)
+    assert export_digest == clean_digest
+
+    monkeypatch.setattr(skill_checks, "_ask", _fake_ask({"with skill": 9, "bare": 6}))
+    report = skill_checks.value_check("ia-demo", runs=1)
+    assert report["text_hash"] == clean_digest
+    assert skill_checks.value_status()[0]["state"] == "current"
+
+    for path in ignored_files:
+        path.unlink()
+    assert skill_checks.value_status()[0]["state"] == "current"
+
+    # An ancestor directory outside references/ named like a build output dir must not drop references.
+    target_ancestor_skill = tmp_path / "target" / "ia-demo"
+    (target_ancestor_skill / "references").mkdir(parents=True)
+    (target_ancestor_skill / "SKILL.md").write_text((plugin / "SKILL.md").read_text())
+    (target_ancestor_skill / "references" / "guide.md").write_text(guide.read_text())
+    assert skill_checks._component_digest(target_ancestor_skill) == clean_digest
+
+
+def test_migrate_value_hashes_upgrades_only_unchanged_skills(tmp_path, monkeypatch):
+    root = tmp_path / "repo"
+    skills_root = root / "plugins" / "whetstone" / "skills"
+    eval_dir = root / "eval"
+    specs = {
+        "ia-unchanged-refs": ("# One\n\nBody one.\n", {"guide.md": "v1\n"}),
+        "ia-unchanged-bare": ("# Two\n\nBody two.\n", {}),
+        "ia-refs-edited": ("# Three\n\nBody three.\n", {"guide.md": "v1\n"}),
+        "ia-refs-deleted": ("# Four\n\nBody four.\n", {"guide.md": "v1\n"}),
+        "ia-refs-dirty": ("# Five\n\nBody five.\n", {"guide.md": "v1\n"}),
+        "ia-body-edited": ("# Six\n\nBody six.\n", {"guide.md": "v1\n"}),
+    }
+    for name, (body_text, refs) in specs.items():
+        skill = skills_root / name
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text(f"---\nname: {name}\n---\n\n{body_text}")
+        for ref_name, ref_text in refs.items():
+            ref_path = skill / "references" / ref_name
+            ref_path.parent.mkdir(parents=True, exist_ok=True)
+            ref_path.write_text(ref_text)
+
+    base_env = {
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_AUTHOR_NAME": "Test",
+        "GIT_AUTHOR_EMAIL": "test@example.com",
+        "GIT_COMMITTER_NAME": "Test",
+        "GIT_COMMITTER_EMAIL": "test@example.com",
+    }
+    dec20 = {**base_env, "GIT_AUTHOR_DATE": "2026-12-20T12:00:00Z", "GIT_COMMITTER_DATE": "2026-12-20T12:00:00Z"}
+    dec26 = {**base_env, "GIT_AUTHOR_DATE": "2026-12-26T12:00:00Z", "GIT_COMMITTER_DATE": "2026-12-26T12:00:00Z"}
+    subprocess.run(["git", "-C", str(root), "init", "-q"], check=True, env=dec20)
+    subprocess.run(["git", "-C", str(root), "add", "."], check=True, env=dec20)
+    subprocess.run(["git", "-C", str(root), "commit", "-q", "-m", "initial"], check=True, env=dec20)
+
+    # Record legacy body-only value.json on 2026-12-25 for all six skills.
+    dec25_ts = 1798214400  # 2026-12-25T16:00:00Z
+    for name in specs:
+        skill_md = skills_root / name / "SKILL.md"
+        legacy_hash = skill_checks._digest(skill_checks._body(skill_md.read_text()))
+        vpath = eval_dir / name / "value.json"
+        vpath.parent.mkdir(parents=True, exist_ok=True)
+        vpath.write_text(json.dumps({
+            "component": name,
+            "text_hash": legacy_hash,
+            "date": "2026-12-25",
+            "verdict": "helps",
+            "gain": 2.0,
+        }) + "\n")
+        os.utime(vpath, (dec25_ts, dec25_ts))
+
+    # Later commits on 2026-12-26 mutate refs-edited, delete last ref of refs-deleted, and edit body-edited.
+    (skills_root / "ia-refs-edited" / "references" / "guide.md").write_text("v2\n")
+    (skills_root / "ia-refs-deleted" / "references" / "guide.md").unlink()
+    (skills_root / "ia-body-edited" / "SKILL.md").write_text("---\nname: ia-body-edited\n---\n\n# Six\n\nBody six updated.\n")
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True, env=dec26)
+    subprocess.run(["git", "-C", str(root), "commit", "-q", "-m", "later edits"], check=True, env=dec26)
+
+    # Uncommitted reference edit on ia-refs-dirty.
+    (skills_root / "ia-refs-dirty" / "references" / "guide.md").write_text("dirty\n")
+
+    monkeypatch.setattr(skill_checks, "REPO_ROOT", root)
+    monkeypatch.setattr(skill_checks, "PLUGIN_DIR", root / "plugins" / "whetstone")
+    monkeypatch.setattr(skill_checks, "TASKS_DIR", root / "tasks")
+    monkeypatch.setattr(skill_checks, "EVAL_DATA_DIR", eval_dir)
+
+    # Before migration, all six are stale under the versioned digest.
+    assert all(row["state"] == "changed" for row in skill_checks.value_status())
+
+    preview = skill_checks.migrate_value_hashes(dry_run=True)
+    assert [item["skill"] for item in preview["migrated"]] == ["ia-unchanged-bare", "ia-unchanged-refs"]
+    assert all(row["state"] == "changed" for row in skill_checks.value_status())
+
+    report = skill_checks.migrate_value_hashes()
+    assert [item["skill"] for item in report["migrated"]] == ["ia-unchanged-bare", "ia-unchanged-refs"]
+    assert {item["skill"]: item["reason"] for item in report["skipped"]} == {
+        "ia-body-edited": "body_changed",
+        "ia-refs-deleted": "refs_changed",
+        "ia-refs-dirty": "refs_dirty",
+        "ia-refs-edited": "refs_changed",
+    }
+
+    states = {row["skill"]: row["state"] for row in skill_checks.value_status()}
+    assert states == {
+        "ia-unchanged-bare": "current",
+        "ia-unchanged-refs": "current",
+        "ia-body-edited": "changed",
+        "ia-refs-deleted": "changed",
+        "ia-refs-dirty": "changed",
+        "ia-refs-edited": "changed",
+    }
+
+    # Idempotent on a second run.
+    second = skill_checks.migrate_value_hashes()
+    assert second["migrated"] == []
+    assert {item["skill"]: item["reason"] for item in second["skipped"]}["ia-unchanged-refs"] == "already_versioned"
+
+
+def test_migrate_value_hashes_fails_closed_without_git(plugin):
+    legacy_hash = skill_checks._digest(skill_checks._body((plugin / "SKILL.md").read_text()))
+    vpath = skill_checks.EVAL_DATA_DIR / "ia-demo" / "value.json"
+    vpath.parent.mkdir(parents=True, exist_ok=True)
+    vpath.write_text(json.dumps({
+        "component": "ia-demo",
+        "text_hash": legacy_hash,
+        "date": "2026-12-25",
+    }) + "\n")
+    report = skill_checks.migrate_value_hashes()
+    assert report["migrated"] == []
+    assert report["skipped"] == [{"skill": "ia-demo", "reason": "no_git_history"}]
+    assert skill_checks.value_status()[0]["state"] == "changed"
+    assert skill_checks.run_command("value-check", {"names": ["ia-demo"], "dry_run": True}) == 2
+    assert skill_checks.run_command("value-check", {"names": ["ia-demo"], "migrate_hashes": True}) == 2
 
 
 def test_value_check_exits_1_without_gain_and_2_without_a_decision(plugin, monkeypatch, capsys):

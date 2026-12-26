@@ -4662,6 +4662,9 @@ def build_parser():
     p_value.add_argument("--judge-model", default="opus", help="Judge model (default: opus)")
     p_value.add_argument("--judge-runner", help="Like --runner, for the judge only")
     p_value.add_argument("--keep", action="store_true", help="Keep the answers and print where they are")
+    p_value.add_argument("--migrate-hashes", action="store_true",
+                         help="One-time upgrade of legacy body-only value.json hashes whose body and references did not change")
+    p_value.add_argument("--dry-run", action="store_true", help="Preview --migrate-hashes without modifying value.json files")
 
     p_facts = sub.add_parser(
         "fact-check", help="Prove the statements in new or changed text by a run or an official source (model runs)",

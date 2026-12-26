@@ -35,6 +35,9 @@ MIN_SESSIONS = 20
 RUN_TIMEOUT = 1500
 _FRONTMATTER = re.compile(r"\A---\r?\n.*?^---\r?\n", re.DOTALL | re.MULTILINE)
 _BUILD_OUTPUT = shutil.ignore_patterns("target", "__pycache__", ".pytest_cache", "node_modules")
+_DIGEST_VERSION = "v2"
+_LEGACY_HASH = re.compile(r"\A[0-9a-f]{16}\Z")
+_ISO_DATE = re.compile(r"\A\d{4}-\d{2}-\d{2}\Z")
 
 
 class CheckError(RuntimeError):
@@ -66,25 +69,37 @@ def _digest(text):
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
+def _reference_files(refs_dir):
+    """Return sorted files under refs_dir, applying the same exclusions as _BUILD_OUTPUT."""
+    if not refs_dir or not refs_dir.is_dir():
+        return []
+    found = []
+    for root, dirnames, filenames in os.walk(refs_dir):
+        ignored = set(_BUILD_OUTPUT(root, dirnames + filenames))
+        dirnames[:] = sorted(name for name in dirnames if name not in ignored)
+        for name in sorted(filenames):
+            if name not in ignored:
+                candidate = Path(root) / name
+                if candidate.is_file():
+                    found.append(candidate)
+    return sorted(found)
+
+
 def _component_digest(path):
-    """Hash a component's body, plus every file under references/ for a skill."""
+    """Versioned digest of a component's body plus non-excluded files under references/."""
     skill_md = path / "SKILL.md" if path.is_dir() else path
-    body = _body(skill_md.read_text())
+    body_bytes = _body(skill_md.read_text()).encode()
     refs_dir = skill_md.parent / "references" if skill_md.name == "SKILL.md" else None
-    refs = sorted(
-        p for p in refs_dir.rglob("*")
-        if p.is_file() and "__pycache__" not in p.parts
-    ) if refs_dir and refs_dir.is_dir() else []
-    if not refs:
-        return _digest(body)
+    refs = _reference_files(refs_dir)
     digest = hashlib.sha256()
-    digest.update(body.encode())
+    digest.update(f"{_DIGEST_VERSION}\0{len(body_bytes)}\0".encode())
+    digest.update(body_bytes)
     for ref in refs:
         rel = ref.relative_to(skill_md.parent).as_posix()
         data = ref.read_bytes()
         digest.update(f"\0{rel}\0{len(data)}\0".encode())
         digest.update(data)
-    return digest.hexdigest()[:16]
+    return f"{_DIGEST_VERSION}:{digest.hexdigest()[:16]}"
 
 
 # --- Sandboxed model runs ---
@@ -301,14 +316,16 @@ def summarize(scores, base="none"):
 def value_check(name, runs=DEFAULT_RUNS, model=WORKER_MODEL, judge_model=JUDGE_MODEL, against=None, only=None,
                 arms=None, jobs=4, runner=None, judge_runner=None, keep=False):
     """Run a component's tasks per arm, judge them blind, and store the result with the text's hash."""
-    text_hash = _component_digest(_component(name))
+    _component(name)
     tasks = [task for task in _tasks(name) if not only or task.name in only]
     if not tasks:
         raise CheckError(f"{name} has no matching task in {TASKS_DIR.relative_to(REPO_ROOT)}/{name}/")
     started = time.time()
     scratch = Path(tempfile.mkdtemp(prefix="value-check-"))
     try:
-        exports = {"none": None, "now": _export(name, None, scratch)}
+        now_export = _export(name, None, scratch)
+        text_hash = now_export[2]
+        exports = {"none": None, "now": now_export}
         (scratch / "old").mkdir()
         try:
             against = against or _latest_release()
@@ -383,6 +400,56 @@ def value_status():
         rows.append({"skill": name, "tasks": len(_tasks(name)), "state": state,
                      **{key: stored[key] for key in ("verdict", "gain", "date") if key in stored}})
     return rows
+
+
+def migrate_value_hashes(eval_dir=None, dry_run=False):
+    """One-time upgrade of legacy body-only value.json hashes when neither body nor references changed."""
+    store_root = Path(eval_dir) if eval_dir is not None else EVAL_DATA_DIR
+    migrated, skipped = [], []
+    for skill in sorted((PLUGIN_DIR / "skills").glob("*/SKILL.md")):
+        name = skill.parent.name
+        path = store_root / name / "value.json"
+        if not path.is_file():
+            continue
+        stored = json.loads(path.read_text())
+        old_hash = stored.get("text_hash", "")
+        if old_hash.startswith(f"{_DIGEST_VERSION}:"):
+            skipped.append({"skill": name, "reason": "already_versioned"})
+            continue
+        if not _LEGACY_HASH.match(old_hash):
+            skipped.append({"skill": name, "reason": "unknown_format"})
+            continue
+        if old_hash != _digest(_body(skill.read_text())):
+            skipped.append({"skill": name, "reason": "body_changed"})
+            continue
+        stored_date = stored.get("date", "")
+        if not isinstance(stored_date, str) or not _ISO_DATE.match(stored_date):
+            skipped.append({"skill": name, "reason": "missing_date"})
+            continue
+        refs_rel = (skill.parent / "references").relative_to(REPO_ROOT).as_posix()
+        try:
+            dirty = _git("status", "--porcelain", "--untracked-files=all", "--", refs_rel).strip()
+            ref_log = _git(
+                "log", "--first-parent", "-m",
+                "--format=%ct %cd", "--date=format-local:%Y-%m-%d", "--", refs_rel,
+            ).splitlines()
+        except subprocess.CalledProcessError:
+            skipped.append({"skill": name, "reason": "no_git_history"})
+            continue
+        if dirty:
+            skipped.append({"skill": name, "reason": "refs_dirty"})
+            continue
+        mtime = path.stat().st_mtime
+        if any(int(ts) > mtime or commit_date > stored_date
+               for ts, commit_date in (line.split() for line in ref_log)):
+            skipped.append({"skill": name, "reason": "refs_changed"})
+            continue
+        new_hash = _component_digest(skill)
+        if not dry_run:
+            stored["text_hash"] = new_hash
+            _store(path, stored)
+        migrated.append({"skill": name, "old_hash": old_hash, "new_hash": new_hash})
+    return {"migrated": migrated, "skipped": skipped}
 
 
 # --- Fact check: are the statements true? ---
@@ -621,7 +688,22 @@ def _print_value(report):
 
 
 def _run_value(options):
+    migrate = options.pop("migrate_hashes", False)
+    dry_run = options.pop("dry_run", False)
     names = options.pop("names")
+    if dry_run and not migrate:
+        print("  --dry-run is only valid with --migrate-hashes", file=sys.stderr)
+        return 2
+    if migrate:
+        if names:
+            print("  --migrate-hashes takes no component names", file=sys.stderr)
+            return 2
+        report = migrate_value_hashes(dry_run=dry_run)
+        action = "Would migrate" if dry_run else "Migrated"
+        print(f"  {action} {len(report['migrated'])} stored results; left {len(report['skipped'])} unchanged",
+              file=sys.stderr)
+        print(json.dumps(report, indent=2))
+        return 0
     if not names:
         rows = value_status()
         for row in rows:
