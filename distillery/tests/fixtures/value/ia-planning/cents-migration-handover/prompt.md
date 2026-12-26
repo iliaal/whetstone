@@ -1,0 +1,1 @@
+Dana was doing the float→cents migration before they left, plan's in docs/plans. can you figure out where it actually stands and plan the rest? update the doc, I'm handing it to someone else after the holidays

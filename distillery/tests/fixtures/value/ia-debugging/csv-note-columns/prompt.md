@@ -1,0 +1,1 @@
+Customers keep getting timesheet CSV exports with the "note" column two or three times and their payroll import chokes on it. Restarting the server makes it go away for a while. Tests are green. Can you sort it out? `npm test`

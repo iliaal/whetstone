@@ -1,0 +1,1 @@
+need a hotfix branch off main in its own worktree. invoice totals come out a cent short sometimes, e.g. 3 x 3.35 for DE gives 11.95, should be 11.96. fix it there and commit. I'm halfway through the pdf stuff in this checkout

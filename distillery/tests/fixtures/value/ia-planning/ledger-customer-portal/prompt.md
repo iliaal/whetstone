@@ -1,0 +1,1 @@
+sales wants customers to log in and download their own invoice PDFs so finance stops getting emailed for copies. can you plan this out? we'll build it over the next couple sprints, put the plan in the repo so the team can pick pieces off it

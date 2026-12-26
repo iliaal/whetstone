@@ -1,0 +1,1 @@
+strategy is trend_pullback.pine, tester exports + optimizer output are in results/. 212% over 2019-2024 after optimizing. plan is to hook it up to alerts and run it live with real money on monday. anything I should fix first?

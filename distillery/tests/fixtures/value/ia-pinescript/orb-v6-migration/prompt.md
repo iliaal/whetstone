@@ -1,0 +1,1 @@
+bumped my ORB indicator to v6 because the editor kept nagging about it, now it won't even compile (something about bool and na). can you fix it? it needs to behave exactly like it did on v5, I have alerts on it.

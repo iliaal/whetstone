@@ -1,0 +1,1 @@
+Ops set the maintenance banner to end at 14:00 UTC yesterday and it was still up at 19:00, people complained. Not the first time a banner overstays. Can you fix it? Tests run with `python -m unittest`.
