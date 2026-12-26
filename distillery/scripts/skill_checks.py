@@ -81,8 +81,11 @@ def _sandbox(work, network=True, skill=None, cwd="."):
             command += ["--tmpfs", str(hidden)]
     for mode, names in (("--bind", (".claude", ".codex", ".omp")), ("--ro-bind", (".claude.json", ".local", ".cargo", ".rustup", ".bun"))):
         for kept in (home / name for name in names):
-            if kept.exists():
+            if kept.exists() and kept.stat().st_nlink:
                 command += [mode, str(kept), str(kept)]
+    # A run may save a memory note; the next run, often of the other arm, would read it.
+    if (home / ".claude" / "projects").is_dir():
+        command += ["--tmpfs", str(home / ".claude" / "projects")]
     command += ["--bind", str(work), "/tmp/work"]
     if skill:
         command += ["--ro-bind", str(skill), f"/tmp/plugin/skills/{skill.name}"]
