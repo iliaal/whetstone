@@ -1,0 +1,1 @@
+Add a panel "Overdue loans" to our library dashboard (index.html, styles.css, app.js), next to the other two: title, reader, days overdue, a button "Remind" per row. GET /api/overdue gives the list, POST /api/overdue/<id>/remind sends the mail. `node server.js` starts it with test data.

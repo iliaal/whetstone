@@ -1,0 +1,1 @@
+Build index.html (one file, no external requests), the public page of the tide station "Brask Harbour": today's four high and low waters, the level now, the wind, and a link to the yearly table as PDF. Fishermen look at it on their phones at five in the morning, tourists at noon. The numbers are in data.json; put them into the page.
