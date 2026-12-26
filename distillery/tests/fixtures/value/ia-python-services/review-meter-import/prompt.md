@@ -1,0 +1,1 @@
+Please review meters/ (a service that reads scanned electricity bills with an LLM and imports them). Its tests pass; pydantic and httpx are not installed here. Real problems only, most serious first, into review.md. Do not change the code.
