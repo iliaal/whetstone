@@ -326,8 +326,17 @@ def video_bash_block(heading):
 def test_video_capture_directory_is_required(tmp_path, mktemp_fails):
     repo_dir = tmp_path / "repo"
     external_tmp = tmp_path / "ext-tmp"
+    home_dir = tmp_path / "home"
     repo_dir.mkdir()
     external_tmp.mkdir()
+    home_dir.mkdir()
+    git_env = {
+        **os.environ,
+        "HOME": str(home_dir),
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+    subprocess.run(["git", "init", "-q", str(repo_dir)], check=True, env=git_env)
     source = video_bash_block("**Create an invocation-owned capture directory outside the repository:**")
     if mktemp_fails:
         source = r"""mktemp() { return 17; }
@@ -335,7 +344,7 @@ mkdir() { printf '%s\n' "$*" >> mkdir-calls; }
 """ + source
     result = subprocess.run(
         ["bash", "-c", source], cwd=repo_dir, capture_output=True, text=True,
-        env={**os.environ, "TMPDIR": str(external_tmp)},
+        env={**git_env, "TMPDIR": str(external_tmp)},
     )
     if mktemp_fails:
         assert result.returncode == 17
@@ -350,24 +359,58 @@ mkdir() { printf '%s\n' "$*" >> mkdir-calls; }
         assert {entry.name for entry in capture.iterdir() if entry.is_dir()} == {"videos", "screenshots"}
 
 
-def test_video_capture_directory_escapes_tmpdir_inside_repo(tmp_path):
+@pytest.mark.parametrize("tmpdir_rel", ["tmp", "."])
+def test_video_capture_directory_escapes_tmpdir_inside_repo(tmp_path, tmpdir_rel):
     repo_dir = tmp_path / "repo"
-    in_repo_tmp = repo_dir / "tmp"
-    in_repo_tmp.mkdir(parents=True)
-    source = video_bash_block("**Create an invocation-owned capture directory outside the repository:**")
+    nested_dir = repo_dir / "nested"
+    in_repo_tmp = repo_dir if tmpdir_rel == "." else repo_dir / tmpdir_rel
+    home_dir = tmp_path / "home"
+    fallback_tmp = tmp_path / "fallback-tmp"
+    mktemp_args = tmp_path / "mktemp-args"
+    nested_dir.mkdir(parents=True)
+    in_repo_tmp.mkdir(parents=True, exist_ok=True)
+    home_dir.mkdir()
+    fallback_tmp.mkdir()
+    git_env = {
+        **os.environ,
+        "HOME": str(home_dir),
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+    subprocess.run(["git", "init", "-q", str(repo_dir)], check=True, env=git_env)
+    redirect_mktemp = r"""mktemp() {
+  printf '%s\n' "$*" >> "$MKTEMP_ARGS"
+  if [ "$1" = "-d" ]; then
+    case "$2" in
+      /tmp/*) command mktemp -d "$FALLBACK_TMP/${2#/tmp/}" ;;
+      "$TEST_ROOT"/*) command mktemp -d "$2" ;;
+      *) printf 'unexpected mktemp template outside tmp_path: %s\n' "$2" >&2; return 99 ;;
+    esac
+  else
+    printf 'unexpected mktemp invocation: %s\n' "$*" >&2
+    return 99
+  fi
+}
+"""
+    source = redirect_mktemp + video_bash_block("**Create an invocation-owned capture directory outside the repository:**")
     result = subprocess.run(
-        ["bash", "-c", source], cwd=repo_dir, capture_output=True, text=True,
-        env={**os.environ, "TMPDIR": str(in_repo_tmp)},
+        ["bash", "-c", source], cwd=nested_dir, capture_output=True, text=True,
+        env={
+            **git_env,
+            "TMPDIR": str(in_repo_tmp),
+            "FALLBACK_TMP": str(fallback_tmp),
+            "TEST_ROOT": str(tmp_path.resolve()),
+            "MKTEMP_ARGS": str(mktemp_args),
+        },
     )
     assert result.returncode == 0, result.stderr
+    assert mktemp_args.read_text().splitlines() == ["-d /tmp/feature-video.XXXXXXXX"]
     capture = Path(result.stdout.strip())
-    try:
-        assert capture.is_absolute()
-        assert not capture.is_relative_to(repo_dir.resolve())
-        assert list(in_repo_tmp.iterdir()) == []
-        assert {entry.name for entry in capture.iterdir() if entry.is_dir()} == {"videos", "screenshots"}
-    finally:
-        shutil.rmtree(capture, ignore_errors=True)
+    assert capture.is_absolute()
+    assert capture.parent == fallback_tmp.resolve()
+    assert not capture.is_relative_to(repo_dir.resolve())
+    assert not any(entry.name.startswith("feature-video.") for entry in in_repo_tmp.iterdir())
+    assert {entry.name for entry in capture.iterdir() if entry.is_dir()} == {"videos", "screenshots"}
 
 
 @pytest.mark.parametrize(
