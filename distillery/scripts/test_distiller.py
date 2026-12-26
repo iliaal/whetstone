@@ -1529,6 +1529,37 @@ class TestSpecGates:
         assert _findings(report, "demo", "COVERAGE_GAP_NO_ACTION")
 
 
+class TestTransitiveReferenceReachability:
+    def test_links_followed_only_from_reachable_references(self, fake_plugin):
+        sk = _add_skill(fake_plugin, "demo", "Read [guide.md](./references/guide.md) first.")
+        refs = sk / "references"
+        scripts = sk / "scripts"
+        refs.mkdir()
+        scripts.mkdir()
+        (refs / "guide.md").write_text(
+            "See [sub.md](./sub.md) and [tool.py](../scripts/tool.py).\n"
+        )
+        (refs / "sub.md").write_text(
+            "Back to [guide.md](./guide.md) and run [deep.sh](../scripts/deep.sh).\n"
+        )
+        (refs / "unlinked.md").write_text(
+            "See [unlinked_sub.md](./unlinked_sub.md) and [hidden.py](../scripts/hidden.py).\n"
+        )
+        (refs / "unlinked_sub.md").write_text("# Unreachable child\n")
+        (scripts / "tool.py").write_text("#!/usr/bin/env python3\n")
+        (scripts / "deep.sh").write_text("#!/usr/bin/env bash\n")
+        (scripts / "hidden.py").write_text("#!/usr/bin/env python3\n")
+
+        report = distiller.validate_plugin(component_filter="demo")
+        orphans = {f["message"].split(" ", 1)[0] for f in _findings(report, "demo", "ORPHAN_REFERENCE")}
+
+        assert orphans == {
+            "references/unlinked.md",
+            "references/unlinked_sub.md",
+            "scripts/hidden.py",
+        }
+
+
 class TestTriggerFloor:
     def test_below_positive_floor_fails(self, tmp_path):
         patterns_file = tmp_path / "skill-patterns.sh"

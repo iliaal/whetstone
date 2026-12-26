@@ -1077,12 +1077,48 @@ def validate_plugin(component_filter=None):
 
         # --- Reference integrity ---
         skill_dir = skill_path.parent
+        skill_dir_resolved = skill_dir.resolve()
         refs_dir = skill_dir / "references"
         scripts_dir_path = skill_dir / "scripts"
-        local_paths = {urllib.parse.unquote(parts.path) for target in link_targets(content)
-                       if not (parts := urllib.parse.urlsplit(target)).scheme and not parts.netloc}
         skill_root_path = f"/{skill_dir.relative_to(PLUGIN_DIR.parents[1]).as_posix()}/"
-        local_paths = {path.removeprefix(skill_root_path).removeprefix("./") for path in local_paths}
+
+        def _local_skill_rel_paths(md_text, base_dir):
+            found = set()
+            for target in link_targets(md_text):
+                parts = urllib.parse.urlsplit(target)
+                if parts.scheme or parts.netloc:
+                    continue
+                raw_path = urllib.parse.unquote(parts.path)
+                if not raw_path:
+                    continue
+                if raw_path.startswith(skill_root_path):
+                    candidate = skill_dir / raw_path.removeprefix(skill_root_path)
+                elif raw_path.startswith("/"):
+                    continue
+                else:
+                    candidate = base_dir / raw_path
+                resolved = candidate.resolve()
+                if resolved.is_relative_to(skill_dir_resolved):
+                    found.add(resolved.relative_to(skill_dir_resolved).as_posix())
+            return found
+
+        local_paths = _local_skill_rel_paths(content, skill_dir)
+        pending_refs = [
+            skill_dir_resolved / rel for rel in sorted(local_paths)
+            if rel.startswith("references/") and rel.endswith(".md")
+        ]
+        visited_refs = set()
+        while pending_refs:
+            ref_file = pending_refs.pop()
+            if ref_file in visited_refs or not ref_file.is_file():
+                continue
+            visited_refs.add(ref_file)
+            for rel in _local_skill_rel_paths(ref_file.read_text(), ref_file.parent):
+                if rel not in local_paths:
+                    local_paths.add(rel)
+                    if rel.startswith("references/") and rel.endswith(".md"):
+                        pending_refs.append(skill_dir_resolved / rel)
+
         for target, reason in broken_local_links(content, skill_dir, repo_root=PLUGIN_DIR.parents[1]):
             add_finding(skill_name, "BROKEN_REFERENCE_LINK",
                         f"SKILL.md links to {reason}: {target}", "MEDIUM")
