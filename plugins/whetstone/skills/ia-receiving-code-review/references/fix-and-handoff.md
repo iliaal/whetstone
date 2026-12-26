@@ -8,13 +8,13 @@ If the reference or any channel is unavailable, name each omitted channel or pag
 
 ## GitHub PR reviews
 
-Bind approval to the exact reply, channel, item, and canonical PR URL. Resolve a numeric selector or current branch through the caller's repository, and show the canonical URL before obtaining approval. Inherit a verified pin from the parent when available. Set `PR_HOST`, `PR_OWNER`, `PR_REPO`, and `PR_NUMBER` from the pin. Query `repository(owner: ..., name: ...).pullRequest(number: ...)` with `gh api graphql --hostname "$PR_HOST"` to verify the URL, node ID (`PR_ID`), and head. Recheck that identity and the expected head immediately before sending. Stop on mismatch or an unverified destination.
+Bind approval to the exact reply, channel, item, and canonical PR URL. Resolve a numeric selector or current branch through the caller's repository, and show the canonical URL before obtaining approval. Inherit a verified pin from the parent when available. Set `PR_HOST`, `PR_OWNER`, `PR_REPO`, and `PR_NUMBER` from the pin. Query `repository(owner: ..., name: ...).pullRequest(number: ...)` with `gh api graphql --hostname "$PR_HOST"` to verify the URL, node ID (`PR_ID`), `state`, and head. Recheck that identity, `state == OPEN` (unless the user explicitly authorized commenting on a closed or merged PR), and the expected head immediately before sending. Stop on mismatch, unexpected close/merge, or an unverified destination.
 
 Write the exact approved Markdown to an invocation-owned `REPLY_FILE` using a file-writing tool. Pass only its path to the shell. Use the pinned host for every read and write.
 
 ### Inline review thread
 
-Take `THREAD_ID` from `pullRequest.reviewThreads.nodes[].id`. For a comment link, first match the exact comment in the fetched feedback and map it to its enclosing thread. A REST numeric ID or a GraphQL comment ID does not identify the thread. Before posting, read `node(id: $thread) { ... on PullRequestReviewThread { id pullRequest { id url headRefOid } } }`. Require the exact thread ID and the verified PR identity and head.
+Take `THREAD_ID` from `pullRequest.reviewThreads.nodes[].id`. For a comment link, first match the exact comment in the fetched feedback and map it to its enclosing thread. A REST numeric ID or a GraphQL comment ID does not identify the thread. Before posting, read `node(id: $thread) { ... on PullRequestReviewThread { id pullRequest { id url state headRefOid } } }`. Require the exact thread ID and the verified PR identity, `state` (`OPEN` unless explicitly authorized otherwise), and head.
 
 ```bash
 gh api graphql --hostname "$PR_HOST" \
