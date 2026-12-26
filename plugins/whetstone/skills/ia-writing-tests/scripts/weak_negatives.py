@@ -253,7 +253,7 @@ def _blocks(text: str, start_re: re.Pattern[str]) -> list[tuple[int, str, str]]:
     return out
 
 
-JS_START = re.compile(r"\b(?:it|test)(?:\.(?:only|each\([^)]*\)|concurrent))?\s*\(\s*(['\"`])(?P<name>.+?)\1")
+JS_START = re.compile(r"\b(?:it|test)(?:\.(?:only|(?:each|for)\([^)]*\)|concurrent))?\s*\(\s*(['\"`])(?P<name>.+?)\1")
 JS_BARE_THROW = re.compile(r"\.(?:toThrow|toThrowError)\(\s*\)")
 JS_STATUS = re.compile(
     r"expect\([^)]*\.(?:status|statusCode|exitCode|code)\)\s*\.(?:toBe|toEqual|toStrictEqual)\(\s*(?:[45]\d\d|[1-9]\d?)\s*\)"
@@ -324,12 +324,19 @@ def scan_php(path: str, text: str) -> list[Hit]:
     return hits
 
 
-# Match the test attribute paths also recognized by duplicate_tests.rust_tests.
-# Simple macro arguments (without a closing bracket) include Tokio settings
-# and scalar parameterized test rows. This remains a heuristic scanner.
+# Heuristic subset of duplicate_tests.rust_tests. Allow two nested
+# square-bracket levels in macro arguments (e.g. test_case(vec![vec![1]])),
+# while retaining the simple form for unbalanced brackets in literal text.
+# Commit to each complete attribute so repeated attributes cannot cause a
+# combinatorial retry of the overlapping alternatives. Not a Rust tokenizer:
+# deeper nesting, comments between attributes and other modifiers may be missed.
+_RS_ATOM = r'(?:[^\[\]"]|"(?:\\[\s\S]|[^"\\])*")'
+_RS_NESTED = rf"(?:{_RS_ATOM}|\[(?:{_RS_ATOM}|\[{_RS_ATOM}*\])*\])*"
+_RS_ATTR_CONTENT = rf"(?:{_RS_NESTED}|[^\]]*)"
 RS_START = re.compile(
-    r"#\[(?:(?:\w+::)*(?:test|rstest|test_case)|quickcheck)(?:\s*\([^\]]*\))?\]"
-    r"(?P<attrs>(?:\s*#\[[^\]]*\])*)\s*(?:async\s+)?fn\s+(?P<name>\w+)"
+    rf"#\[(?:(?:\w+::)*(?:test|rstest|test_case)|quickcheck)(?>(?:\s*\((?:[^\]]*|{_RS_NESTED})\))?\])"
+    rf"(?P<attrs>(?:\s*#\[(?>{_RS_ATTR_CONTENT}\]))*)\s*"
+    r"(?:pub(?:\s*\(\s*crate\s*\))?\s+)?(?:async\s+)?fn\s+(?P<name>\w+)"
 )
 RS_IS_ERR = re.compile(r"assert!\(\s*[^;]*?\.is_err\(\)\s*\)|matches!\([^;]*Err\(\s*_\s*\)\s*\)")
 RS_DETAIL = re.compile(

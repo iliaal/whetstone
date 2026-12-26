@@ -84,7 +84,7 @@ Python (ast):
     such assertions are not grouped.
 
 Rust (#[test], #[tokio::test], #[rstest], #[test_case]), PHP (PHPUnit test methods,
-#[Test]/@test, Pest it()/test()), JS/TS (it/test blocks, including .each): token-based.
+#[Test]/@test, Pest it()/test()), JS/TS (it/test blocks, including .each and .for): token-based.
 Explicit skips, todos, and expected failures that can be resolved statically are
 listed separately and never enter comparison groups.
 Comments and whitespace are stripped; locals are canonicalized (Rust `let` bindings, PHP
@@ -96,7 +96,7 @@ An assertion whose argument calls something other than a known query or reader
 (`assertTrue($this->policy->view($user))`) is also recorded as an action. Data-driven
 tests carry their data source in the signature: PHPUnit parameters with `DataProvider*` and
 `TestWith*` attributes or their annotations, Pest `->with()` on the test or its `describe()`,
-`it.each`, `describe.each`, and `describe.for` tables, and rstest and `test_case` cases.
+`.each` and `.for` tables on `it`, `test`, and `describe`, and rstest and `test_case` cases.
 Literals are kept for exact kinds and abstracted for PARAMETRIZE. Limits: no fixture,
 `beforeEach`/`setUp`, helper-default, or constant resolution; no case expansion (a dataset
 or table is one unit); statements are compared as token strings, so reordered setup or an
@@ -1831,7 +1831,7 @@ def php_tests(toks: list[Tok], raw: list[Tok], path: str) -> list[Found]:
     return out
 
 
-JS_MODIFIERS = {"only", "skip", "concurrent", "sequential", "todo", "fails", "failing", "each"}
+JS_MODIFIERS = {"only", "skip", "concurrent", "sequential", "todo", "fails", "failing", "each", "for"}
 
 
 def js_tests(toks: list[Tok]) -> list[Found]:
@@ -1849,8 +1849,7 @@ def js_tests(toks: list[Tok]) -> list[Found]:
             j, params, table = i + 1, False, ""
             inactive = "skip" if t.text in ("xit", "xtest", "xdescribe") else None
             expected_failure = None
-            modifiers = JS_MODIFIERS | {"for"} if t.text == "describe" else JS_MODIFIERS
-            while j + 1 < len(toks) and toks[j].text == "." and toks[j + 1].text in modifiers:
+            while j + 1 < len(toks) and toks[j].text == "." and toks[j + 1].text in JS_MODIFIERS:
                 modifier = toks[j + 1].text
                 if modifier in ("skip", "todo"):
                     inactive = modifier
@@ -1861,7 +1860,8 @@ def js_tests(toks: list[Tok]) -> list[Found]:
                     j += 2
                     if j < len(toks) and toks[j].text == "(":
                         close = match_close(toks, j)
-                        table = tok_text(toks[j : close + 1])
+                        # `.each` spreads an array row over the callback's parameters; `.for` passes it whole.
+                        table = ("for " if modifier == "for" else "") + tok_text(toks[j : close + 1])
                         j = close + 1
                     elif j < len(toks) and toks[j].kind == "str":
                         table = toks[j].text
