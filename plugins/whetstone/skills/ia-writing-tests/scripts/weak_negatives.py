@@ -330,11 +330,23 @@ def scan_php(path: str, text: str) -> list[Hit]:
 # Commit to each complete attribute so repeated attributes cannot cause a
 # combinatorial retry of the overlapping alternatives. Not a Rust tokenizer:
 # deeper nesting, comments between attributes and other modifiers may be missed.
-_RS_ATOM = r'(?:[^\[\]"]|"(?:\\[\s\S]|[^"\\])*")'
-_RS_NESTED = rf"(?:{_RS_ATOM}|\[(?:{_RS_ATOM}|\[{_RS_ATOM}*\])*\])*"
-_RS_ATTR_CONTENT = rf"(?:{_RS_NESTED}|[^\]]*)"
+# Treat a complete char or raw string as a single atom, before its opening
+# characters can be interpreted individually. Lifetimes still fall through
+# to ordinary text. Each embedded raw-string pattern needs its own group name.
+def _rs_atom(group: str) -> str:
+    raw = rf'r(?P<{group}>#{{0,255}})"[\s\S]*?"(?P={group})'
+    char = r"""'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|[^\r\n])|[^'\\\r\n])'"""
+    return rf'(?>{raw}|{char}|"(?:\\[\s\S]|[^"\\])*"|[^\[\]"])'
+
+
+def _rs_nested(prefix: str) -> str:
+    outer, inner, deepest = (_rs_atom(f"{prefix}{i}") for i in range(3))
+    return rf"(?:{outer}|\[(?:{inner}|\[{deepest}*\])*\])*"
+
+
+_RS_ATTR_CONTENT = rf"(?:{_rs_nested('attr')}|[^\]]*)"
 RS_START = re.compile(
-    rf"#\[(?:(?:\w+::)*(?:test|rstest|test_case)|quickcheck)(?>(?:\s*\((?:[^\]]*|{_RS_NESTED})\))?\])"
+    rf"#\[(?:(?:\w+::)*(?:test|rstest|test_case)|quickcheck)(?>(?:\s*\((?:{_rs_nested('marker')}|[^\]]*)\))?\])"
     rf"(?P<attrs>(?:\s*#\[(?>{_RS_ATTR_CONTENT}\]))*)\s*"
     r"(?:pub(?:\s*\(\s*crate\s*\))?\s+)?(?:async\s+)?fn\s+(?P<name>\w+)"
 )

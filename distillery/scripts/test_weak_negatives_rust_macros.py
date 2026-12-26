@@ -154,3 +154,58 @@ def test_many_attributes_before_nonfunction_are_not_exponential(tmp_path):
                             cwd=tmp_path, capture_output=True, text=True,
                             check=True, timeout=5)
     assert "  [status-only]" not in result.stdout
+
+
+@pytest.mark.parametrize("marker", [
+    """#[rstest]
+#[case('"')]""",
+    r"""#[rstest]
+#[case('\"', 1)]""",
+    r"""#[rstest]
+#[case(['"', '\\', '\'', ']'])]""",
+    r"""#[rstest]
+#[case::named(b'"', '\x22', '\u{22}')]""",
+    """#[rstest]
+#[case(PhantomData::<&'static str>, '"')]""",
+    """#[test_case(vec![foo::<'a>()])]""",
+    """#[rstest]
+#[case(r#"embedded " ] then text"#)]""",
+    """#[test_case(r#"embedded )] " then text"#; "named")]""",
+    """#[test_case(vec![r##"embedded "# ] then text"##])]""",
+    """#[rstest]
+#[case(br#"embedded " ] then text"#, r##"other "# ]"##)]""",
+    """#[rstest]
+#[case(r"plain ] text", [r##"other "# ]"##])]""",
+    """#[test_case("ordinary )] text"; "named")]""",
+])
+def test_rust_literals_preserve_test_boundaries(tmp_path, marker):
+    # A later closing quote/bracket must not be consumed as part of the
+    # attribute. A following detailed test must not mask this weak assertion.
+    source = f'''{marker}
+fn weak() {{ assert!(run().is_err()); let label = "close ]"; }}
+#[test]
+fn detailed() {{ assert!(run().unwrap_err().to_string().contains("bad")); }}
+'''
+    assert scan(tmp_path, source) == [(1, "status-only", "weak")]
+
+
+def test_later_assert_message_does_not_hide_test_declaration(tmp_path):
+    # The message is not itself a status-only candidate, but the declaration
+    # must still delimit the previous test rather than borrowing its detail.
+    source = """#[test]
+fn first() { assert!(run().is_err()); }
+#[rstest]
+#[case('"')]
+fn second(#[case] value: char) {
+    assert!(run().is_err(), "close ]");
+    assert!(run().unwrap_err().to_string().contains("bad"));
+}
+"""
+    assert scan(tmp_path, source) == [(1, "status-only", "first")]
+
+
+def test_raw_literals_do_not_promote_helper(tmp_path):
+    source = '''#[test_helper(r#"embedded )] " then text"#)]
+fn helper() { assert!(run().is_err()); }
+'''
+    assert scan(tmp_path, source) == []
