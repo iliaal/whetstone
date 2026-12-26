@@ -1,0 +1,1 @@
+Let's think about dark mode for the settings page: a switch with system, light, dark, saved on the device, no flash of the wrong colours when the page loads. All colours are in theme.css. How would you do it?
