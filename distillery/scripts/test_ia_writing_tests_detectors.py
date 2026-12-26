@@ -71,6 +71,17 @@ class DetectorCliTests(unittest.TestCase):
             [(3, "status-only", "a"), (6, "status-only", "b"), (8, "status-only", "c")],
         )
 
+    def test_javascript_table_tests_are_scanned_on_their_own(self):
+        """A table test is a candidate, and its detail check does not hide the test above it."""
+        for call in ("test.each", "test.for", "it.for"):
+            with self.subTest(call=call):
+                source = (
+                    'test("a", () => { expect(res.status).toBe(400); });\n'
+                    f'{call}([1, 2])("b", (n) => {{ expect(() => run(n)).toThrow("bad input"); }});\n'
+                    f'{call}([1, 2])("c", (n) => {{ expect(() => run(n)).toThrow(); }});\n'
+                )
+                self.assertEqual(self.weak_rows("test.js", source), [(1, "status-only", "a"), (3, "bare-throw", "c")])
+
     def test_generic_python_raises_forms_are_candidates(self):
         for statement, count in (
             ("with pytest.raises(ValueError): f()", 1),
@@ -237,7 +248,7 @@ class DetectorCliTests(unittest.TestCase):
         self.assertFalse(report["input_complete"])
 
     def test_unrecognized_test_syntax_is_reported_without_a_clean_claim(self):
-        self.write("test.js", 'test.for([1, 2])("case %s", n => expect(n).toBe(n));')
+        self.write("test.js", 'test.runIf(ready)("case", () => expect(run(1)).toBe(2));')
         result = self.run_detector("duplicate_tests.py", "test.js", "--json", "--jobs", "1")
         self.assertEqual(result.returncode, 2, result.stderr)
         report = json.loads(result.stdout)
@@ -399,7 +410,10 @@ class DetectorCliTests(unittest.TestCase):
             self.assert_data_source_separates("suite.test.js", suites(call), "[1]", "[2]")
         self.assert_data_source_separates("suite.test.js", suites("describe.each`n\n${@}`"), "1", "2")
         case = "('t', (n) => { const r = run(n); expect(r.ok).toBe(true); });\n"
-        self.assert_data_source_separates("case.test.js", f"it.each(@ONE@){case}it.each(@TWO@){case}", "[1]", "[2]")
+        for call in ("it.each", "it.for", "test.for", "test.concurrent.for"):
+            self.assert_data_source_separates("case.test.js", f"{call}(@ONE@){case}{call}(@TWO@){case}", "[1]", "[2]")
+        # The same rows reach the callback differently: `.each` spreads [1, 2], `.for` passes the array.
+        self.assertEqual(self.redundant_pairs("case.test.js", f"it.each([[1, 2]]){case}it.for([[1, 2]]){case}"), [])
         table = "describe.each([1])('s', (n) => { it.each([5])('t', (m) => { expect(run(n, m)).toBe(1); }); });"
         nested = f"{table}\ndescribe('plain', () => {{ {table} }});\n"
         self.assertEqual(self.redundant_pairs("nested.test.js", nested), [["t", "t"]])
