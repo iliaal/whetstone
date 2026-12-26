@@ -286,6 +286,65 @@ def test_renamed_remote_default_is_learned_from_origin(origin_repo, tmp_path):
     assert not (repo / ".worktrees/review-main/.env").exists()
 
 
+def set_origin_head(repo, branch):
+    git(repo, "--git-dir", str(repo.parent / "origin.git"), "symbolic-ref", "HEAD", f"refs/heads/{branch}")
+
+
+def test_create_without_base_uses_origin_default_over_old_main(origin_repo):
+    repo, attacker = origin_repo
+    attacker_push(attacker, "develop")
+    set_origin_head(repo, "develop")
+    result = manager(repo, "create", "feature")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "From: develop" in result.stdout
+    assert git(repo, "rev-parse", "feature") == git(attacker, "rev-parse", "develop")
+    assert (repo / ".worktrees/feature/.env").read_text() == SECRET
+
+
+def test_create_without_base_offline_uses_cached_origin_head(origin_repo, tmp_path):
+    repo, attacker = origin_repo
+    attacker_push(attacker, "develop")
+    git(repo, "fetch", "-q", "origin", "develop:develop")
+    git(repo, "remote", "set-head", "origin", "develop")
+    git(repo, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
+    result = manager(repo, "create", "feature")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert git(repo, "rev-parse", "feature") == git(attacker, "rev-parse", "develop")
+
+
+@pytest.mark.parametrize(("branches", "expected"), [(["master"], "master"), (["main", "master"], "main")])
+def test_create_without_base_or_origin_uses_local_main_then_master(repo, branches, expected):
+    git(repo, "branch", "-m", "main", branches[0])
+    if len(branches) == 2:
+        commit_branch(repo, branches[1], lambda: (repo / "code").write_text("x"), "code")
+    result = manager(repo, "create", "feature")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert git(repo, "rev-parse", "feature") == git(repo, "rev-parse", expected)
+    assert (repo / ".worktrees/feature/.env").read_text() == SECRET
+
+
+def test_create_without_base_tries_main_when_no_default_or_local_branch_is_known(origin_repo):
+    repo, _ = origin_repo
+    set_origin_head(repo, "missing")
+    git(repo, "remote", "set-head", "origin", "-d")
+    git(repo, "branch", "-m", "main", "work")
+    result = manager(repo, "create", "feature")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "From: main" in result.stdout
+
+
+def test_option_like_origin_default_is_not_passed_to_git_fetch(origin_repo):
+    repo, _ = origin_repo
+    origin = repo.parent / "origin.git"
+    branch = "--upload-pack=touch${IFS}injected;"
+    git(repo, "--git-dir", str(origin), "update-ref", f"refs/heads/{branch}", git(repo, "rev-parse", "main"))
+    set_origin_head(repo, branch)
+    result = manager(repo, "create", "feature")
+    assert not (repo / "injected").exists()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "From: main" in result.stdout
+
+
 @pytest.mark.parametrize(("answer", "exists"), [("n\n", True), ("y\n", False)])
 def test_cleanup_respects_confirmation(repo, answer, exists):
     created = manager(repo, "create", "--no-env", "feature")

@@ -8,7 +8,7 @@ printf 'y\n' | WORKTREE_SESSION_ID=<token> bash "$M" cleanup <name>
 
 - Choose one unique token and write it in front of **every** call. An `export` does not survive to the next shell call of an agent, and cleanup refuses a tree without the matching token. Never take over another session's token.
 - `cleanup` asks for confirmation; pipe the `y` only when the removal was asked for. Without input it removes nothing and still exits 0, and so does `create` for a directory that exists. Check with `git worktree list`.
-- Name the base without `origin/`: `create x main` fetches; `create x origin/main` uses the possibly old tracking ref. The default base is literally `main`; pass `master` or another name yourself.
+- Name the base without `origin/`: `create x main` fetches; `create x origin/main` uses the possibly old tracking ref. Without a base, `create` uses the default branch that `origin` reports, then the cached `origin/HEAD`, then a local `main`, or `master` when there is no local `main`.
 - `create` always makes a new branch in `<root>/.worktrees`. Cleanup keeps the branch, so the same name fails the second time.
 - It copies every `.env*` file except `.env.example` (`.envrc` too) for the default branch or a local branch that contains the fetched commit. `cleanup` then refuses the tree until those ignored files are gone.
 - `--no-env` skips the copies and the checkout hooks. Use it for untrusted code, and never run `copy-env` there.
