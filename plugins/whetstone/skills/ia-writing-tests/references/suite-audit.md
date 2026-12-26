@@ -17,7 +17,7 @@ A missing extra case is not a defect of an existing test. Report a test when it 
 | Expected value from the same code | Do both sides share a function? | Break the shared function |
 | Only type, truth, or presence is checked | Does the name promise a value? | A wrong value of the same type |
 
-An independent calculation in the test is fine. Also follow the failure into the runner: returning `False` does not fail a test in pytest (8.4.0 excepted) or unittest, an unawaited rejection never arrives, and an assertion inside a branch or an empty loop may never run.
+An independent calculation in the test is fine. Also follow the failure into the runner: returning `False` does not fail a test in pytest (8.4.0 excepted) or unittest, an unawaited rejection may fail only the run (as in `node:test`, Jest, and Vitest) or pass silently (as in Mocha) rather than failing the test that created it, and an assertion inside a branch or an empty loop may never run.
 
 ## Proving a finding by breaking the code
 

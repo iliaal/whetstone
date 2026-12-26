@@ -11,10 +11,12 @@ git fetch --no-tags origin "+pull/123/head:refs/review/pr-123"
 # --no-env disables checkout hooks for creation and skips credential copying. Do not run copy-env, and
 # install dependencies only with lifecycle scripts and plugins disabled (npm ci --ignore-scripts,
 # composer install --no-scripts --no-plugins) or not at all:
-WORKTREE_SESSION_ID=<token> bash ${CLAUDE_PLUGIN_ROOT}/skills/ia-git-worktree/scripts/worktree-manager.sh create --no-env pr-123-feature-name refs/review/pr-123
+# Substitute the real absolute path of this skill's directory for SKILL_DIR:
+SKILL_DIR="<absolute path of this skill's directory>";
+WORKTREE_SESSION_ID=<token> bash "$SKILL_DIR/scripts/worktree-manager.sh" create --no-env pr-123-feature-name refs/review/pr-123
 
 # Apply the returned path to each review command's workdir:
-target=$(bash ${CLAUDE_PLUGIN_ROOT}/skills/ia-git-worktree/scripts/worktree-manager.sh switch pr-123-feature-name)
+target=$(bash "$SKILL_DIR/scripts/worktree-manager.sh" switch pr-123-feature-name)
 env -C "$target" git status --short
 
 # A successful fetch is not proof. Treat the worktree as the PR head only when the review
@@ -27,5 +29,5 @@ pr_head=$(gh pr view 123 --json headRefOid -q .headRefOid)
   || { echo "review ref is not the PR head; review gh pr diff 123 instead" >&2; exit 1; }
 
 # After integrating work and disposing of generated/ignored files with authorization:
-printf 'y\n' | WORKTREE_SESSION_ID=<token> bash ${CLAUDE_PLUGIN_ROOT}/skills/ia-git-worktree/scripts/worktree-manager.sh cleanup pr-123-feature-name
+printf 'y\n' | WORKTREE_SESSION_ID=<token> bash "$SKILL_DIR/scripts/worktree-manager.sh" cleanup pr-123-feature-name
 ```

@@ -25,7 +25,7 @@ Follow the changed component through each case below that applies.
 - **Every variant the control can meet.** A file type, size limit, account type, or optional field that a sibling path handles and this one does not.
 - **Dates.** `new Date('2026-07-04')` is midnight UTC, the evening before in the Americas. A pattern for `MM/DD` accepts 02/30, and `new Date()` rolls such a day into the next month.
 - **Cache keys.** Everything that changes the answer belongs in the key, the tenant or account included.
-- **Focus and layout.** Moving, hiding, or replacing the focused element drops keyboard focus to `body`. `overflow-x-auto` also clips vertically. jsdom computes no layout, and hiding an element does not move focus there.
+- **Focus and layout.** Remounting, hiding, or replacing the focused element (or raw DOM moves) drops focus to `body`. `overflow-x-auto` clips vertically; jsdom computes no layout, and hiding never moves focus.
 - **Effects.** Use them for external systems, with cleanup. Derive values during render; put reactions to a click in the handler. A component defined inside another component remounts on every render.
 - **Next.js.** Every Server Action is a public endpoint and checks access itself. Props to a client component are sent to the browser in full.
 - **Tailwind.** Class names built from pieces (`text-${color}-500`) are not generated.

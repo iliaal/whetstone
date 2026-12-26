@@ -24,7 +24,7 @@ If client and server are tested separately, both suites can be green and incompa
 
 - Wait for a condition with a deadline, not for a duration. The condition must not be able to match while the producer is still writing.
 - Test a delay policy through an injected clock: the requested delay, its cap, and the order. For complexity, count calls; do not compare times.
-- **Reproduce a race with a hook between the check and the act** that lets the second actor in. Starting threads from a barrier aligns only their start: an unguarded check-then-act then fails only now and then, or never. With the guard removed, the test must fail every time.
+- **Reproduce a race with a hook between the check and the act** that lets the second actor in. Starting threads from a barrier aligns only their start, so an unguarded check-then-act depends on timing (often failing rarely or never on narrow windows) instead of reproducing deterministically. With the guard removed, the test must fail every time.
 - For merged requests, hold the first result, let a second caller with the same key arrive later, then release. Test a call after completion separately.
 - If tests pass alone and fail together, keep the failing order and bisect the predecessors together with the victim in one process.
 - A flaky test is a defect in the test or in the code. Do not retry it to green.

@@ -2,7 +2,7 @@
 
 Load this reference when setting up or reviewing a CI pipeline for a Rust project. General CI design (matrix strategy, caching, deployment gating) lives with the `ia-infrastructure-engineer` agent; this file covers only the Rust-specific pieces.
 
-- **`rustsec/audit-check`**: runs `cargo audit` against the RustSec Advisory DB. Catches published CVEs in your dependency graph. Run it on pull requests and on a schedule: an advisory published after the merge is only seen by the schedule.
+- **`rustsec/audit-check`**: runs `cargo audit` against the RustSec Advisory DB. Catches advisories recorded in RustSec for crates in `Cargo.lock` (not every published GHSA/OSV CVE, so a clean run does not prove zero known CVEs). Run it on pull requests and on a schedule: an advisory published after the merge is only seen by the schedule.
 - **Coverage via `cargo-llvm-cov`**: `cargo llvm-cov --workspace --lcov --output-path lcov.info` produces codecov-compatible output. Prefer it for any new Rust project.
 - **`Swatinem/rust-cache`**: caches `~/.cargo/registry`, `~/.cargo/git`, and `target/` keyed on `Cargo.lock`. Cuts cold-CI time from ~5min to ~90s on typical workspaces. Install before cargo commands.
 - **`taiki-e/install-action`**: fast binary installer for cargo tools (nextest, llvm-cov, audit). Faster than `cargo install` on CI by orders of magnitude.

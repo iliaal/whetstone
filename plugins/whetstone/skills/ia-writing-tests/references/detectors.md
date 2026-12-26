@@ -9,7 +9,7 @@ is given.
 | [weak_negatives.py](../scripts/weak_negatives.py) `<test globs>` | A refusal test may accept the wrong refusal |
 | [duplicate_tests.py](../scripts/duplicate_tests.py) `<test globs> --json` | Tests with the same structure |
 | [junit_census.py](../scripts/junit_census.py) `<report.xml> --test-files <glob>` | Skipped or never collected files; PHPUnit tests without assertions |
-| [guard_pins.py](../scripts/guard_pins.py) `--src <glob> --tests <glob>` | Refusal text that no test mentions |
+| [guard_pins.py](../scripts/guard_pins.py) `--src <glob> --tests <glob>` | Refusal text unmatched by any ≥12-char test literal (candidates) |
 | [pytest_reach_probe.py](../scripts/pytest_reach_probe.py) | Which guard refused; runs the suite, so use a scratch copy ([stacks.md](./stacks.md)) |
 
 Read before trusting any detector output. The detectors are discovery aids; their

@@ -4,7 +4,7 @@ Assertion oracles that can report success without observing failure.
 
 ## Piping a command into `grep -q` to assert on its output
 
-**Symptom:** the assertion reports "absent" for a string plainly present in a manual run. Under `set -o pipefail` the pipeline's status is the *writer's*: `grep -q` exits on first match and closes the pipe, so the producer dies of SIGPIPE and the pipeline fails **because the assertion matched** (only when the output is long enough that the producer is still writing, so short output passes). Independently, a command that legitimately exits non-zero (a refusal path, a status code that is part of the contract) fails the pipeline regardless of the match. Either way the false negative reads as a behavioral finding and sends you into the production code.
+**Symptom:** the assertion reports "absent" for a string plainly present in a manual run. Under `set -o pipefail` the pipeline's status is the *writer's*: `grep -q` exits on first match and closes the pipe, so the producer dies of SIGPIPE and the pipeline fails **because the assertion matched** (whenever the producer writes again after `grep -q` exits — even two short lines across separate writes or a delay, not only long output). Independently, a command that legitimately exits non-zero (a refusal path, a status code that is part of the contract) fails the pipeline regardless of the match. Either way the false negative reads as a behavioral finding and sends you into the production code.
 
 **Fix:** capture the output and exit status before matching. Set `expected_status` to the command's exact contract: zero for success or its documented refusal code. Preserve an expected nonzero exit under `set -e`:
 

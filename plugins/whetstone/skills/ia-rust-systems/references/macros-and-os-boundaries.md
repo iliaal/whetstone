@@ -13,7 +13,7 @@ These apply when *defining* a macro. An ordinary invocation of someone else's ma
 
 ## Procedural macros
 
-- **Emit `syn::Error` / `compile_error!`, never `panic!` or `unwrap()`.** A panic is reported as "proc macro panicked" for the whole call. A `syn::Error` carries a span, so the error points at the offending token.
+- **Emit `syn::Error` / `compile_error!`, never `panic!` or `unwrap()`.** A panic reports a macro-panic error against the whole invocation (with the message only in a `help:` line). A `syn::Error` carries a span, so the error points at the offending token.
 - Compile the failure cases. `trybuild` fixtures for rejected input are the only way a macro's error contract stays honest through refactors.
 
 ## Paths and OS strings

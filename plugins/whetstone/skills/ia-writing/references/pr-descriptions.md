@@ -24,5 +24,5 @@ Required fields and the project's template come first, for every size. Without a
 ## Limits
 
 - Issue references only when the exact number appears in the request, the branch, a commit, or the tracker. `Fixes` only when the diff covers the whole issue; otherwise `Related to`.
-- `#123` becomes a link to issue 123 anywhere in the text. Do not number things that way.
+- Bare `#123` in ordinary GitHub PR prose (outside code spans and code blocks) becomes a link to issue or PR 123 if it exists. Do not number things that way.
 - A public description never names an open security hole's location, a customer, a person's address, or a secret. Write `open security finding (details reported privately)` and tell the user the details.

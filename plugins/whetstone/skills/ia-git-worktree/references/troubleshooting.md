@@ -1,10 +1,13 @@
 # The manager script
 
 ```bash
-M=${CLAUDE_PLUGIN_ROOT}/skills/ia-git-worktree/scripts/worktree-manager.sh   # or the path relative to this skill
+SKILL_DIR="<absolute path of this skill's directory>";
+M="$SKILL_DIR/scripts/worktree-manager.sh"
 WORKTREE_SESSION_ID=<token> bash "$M" create [--no-env] <branch> <base>
 printf 'y\n' | WORKTREE_SESSION_ID=<token> bash "$M" cleanup <name>
 ```
+
+Substitute this skill's real absolute directory for `SKILL_DIR` before running; `${CLAUDE_PLUGIN_ROOT}` is not substituted inside reference files or exported to Bash.
 
 - Choose one unique token and write it in front of **every** call. An `export` does not survive to the next shell call of an agent, and cleanup refuses a tree without the matching token. Never take over another session's token.
 - `cleanup` asks for confirmation; pipe the `y` only when the removal was asked for. Without input it removes nothing and still exits 0, and so does `create` for a directory that exists. Check with `git worktree list`.
@@ -25,7 +28,8 @@ The script offers to print its path. This does not transfer ownership or change 
 The tree is the current one, or the token does not match. Run cleanup with the main checkout as workdir. Obtain its path from `list`; `git rev-parse --show-toplevel` inside a linked checkout returns that linked checkout, not the main one.
 
 ```bash
-env -C "$main_checkout" bash ${CLAUDE_PLUGIN_ROOT}/skills/ia-git-worktree/scripts/worktree-manager.sh cleanup feature-name
+SKILL_DIR="<absolute path of this skill's directory>";
+env -C "$main_checkout" bash "$SKILL_DIR/scripts/worktree-manager.sh" cleanup feature-name
 ```
 
 ### .env files missing in worktree?
@@ -33,7 +37,8 @@ env -C "$main_checkout" bash ${CLAUDE_PLUGIN_ROOT}/skills/ia-git-worktree/script
 If a worktree was created without .env files (e.g., via raw `git worktree add`, `--no-env`, or a base that exists only on `origin`), copy them only when the tree holds no third-party code; never copy into a PR or fork review tree. Existing files and symlinks in the worktree are skipped, not overwritten; remove a stale copy first to refresh it:
 
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/skills/ia-git-worktree/scripts/worktree-manager.sh copy-env feature-name
+SKILL_DIR="<absolute path of this skill's directory>";
+bash "$SKILL_DIR/scripts/worktree-manager.sh" copy-env feature-name
 ```
 
 Use the main path shown by `list` for commands aimed at the main checkout:
