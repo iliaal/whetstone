@@ -153,6 +153,10 @@ re-admit them. Retain withheld paths in the local coverage ledger in
   path depth; these can contain sign-in tokens, saved API keys, or MCP server secrets
 - paths known to be encrypted in Git and materialized as plaintext in the
   workspace, such as files decrypted by Git checkout filters
+- inspect and withhold other plaintext private-key or service-credential files
+  (`*.key`, private `*.pem`, `*.p12`, `*.pfx`, `*.jks`, `*.ppk`,
+  service-account JSON) separately before dispatch; the filename rules above do
+  not match every custom key path
 
 Decide from path and trusted metadata without opening the workspace file. For
 checkout decryption, inspect the effective attributes for the captured path

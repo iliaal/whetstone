@@ -242,10 +242,12 @@ oversized or unreadable selected file; mark it failed.
 review, and a tracked `.env`, key, or `.netrc` is precisely where a
 committed-secret finding lives; dropping it from `selected` would make that
 class unreviewable. Keep the path selected, review it, and in the report cite
-`file:line` and describe the pattern, never reproduce the value. The unconditional exclusion of
-these paths applies to *external dispatch only*; the hard-exclusion list in
-[external-review-subprocess.md](./external-review-subprocess.md) keeps them out
-of any packet that leaves the machine.
+`file:line` and describe the pattern, never reproduce the value. Unconditional
+path exclusion applies to *external dispatch only*: the hard-exclusion list in
+[external-review-subprocess.md](./external-review-subprocess.md) keeps `.env`,
+`.netrc`, named credential files, SSH private keys, and Git-decrypted paths out
+of any packet that leaves the machine (check other plaintext keys such as
+`*.key`, `*.pem`, `*.p12`, or service-account JSON separately before dispatch).
 
 Use one disposition per `(path, change-status)` entry. In local scope covering both transitions, qualify each change status with base-to-index or index-to-working-tree. A tracked file modified in both transitions needs both versions reviewed, even when its working-tree content matches the base. Preserve a staged deletion and an untracked recreation (`??`) at the same path: inspect the deletion against the selected base and read the recreated file separately. Reviewing one version does not cover the other.
 
