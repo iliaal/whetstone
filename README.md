@@ -133,7 +133,7 @@ Skills are instructions selected for the task. They guide procedures and identif
 
 | Skill | Description |
 |-------|------------|
-| [ia-agent-native-architecture](plugins/whetstone/skills/ia-agent-native-architecture/SKILL.md) | 15-area architecture checklist for systems where AI agents are primary actors: tool design, execution patterns, context injection, approval gates, audit trails. For designing agent systems or MCP tools. |
+| [ia-agent-native-architecture](plugins/whetstone/skills/ia-agent-native-architecture/SKILL.md) | Core principles, architecture review checklist, and 15 topic references for systems where AI agents are primary actors: tool design, execution patterns, context injection, approval gates, audit trails. For designing agent systems or MCP tools. |
 | [ia-frontend-design](plugins/whetstone/skills/ia-frontend-design/SKILL.md) | Requires a design philosophy statement before code, detects existing design systems to match, and bans AI design cliches (purple-to-blue gradients, Space Grotesk, three-card hero layouts). Calibrates output via variance, motion, and density parameters. For work where visual identity matters. |
 | [ia-simplifying-code](plugins/whetstone/skills/ia-simplifying-code/SKILL.md) | Declutters code without changing behavior. Targets AI slop: redundant comments, unnecessary defensive checks, over-abstraction, verbose stdlib reimplementations. Applies changes in priority order and stops before touching public APIs. For cleanup after AI generation or accumulated complexity. |
 
@@ -148,13 +148,13 @@ Skills are instructions selected for the task. They guide procedures and identif
 | [ia-rust-systems](plugins/whetstone/skills/ia-rust-systems/SKILL.md) | The traps that compile and pass clippy: `unsafe` contracts, `Send`/`Sync` bounds, environment variables in edition 2024, eager arguments, blocking calls in async code. References for Tokio, axum services, CLIs, CI, and performance. For applications, services, and libraries. |
 | [ia-c-systems](plugins/whetstone/skills/ia-c-systems/SKILL.md) | Repo conventions outrank the skill, so it defers on tabs, `goto cleanup`, and macros that return. Names the traps that survive a green sanitizer run, with separate references for memory safety, correctness, ABI, build proof, and PHP extension C. For C11 and later, native extensions, and systems code. |
 | [ia-cpp-systems](plugins/whetstone/skills/ia-cpp-systems/SKILL.md) | Rule of zero by default and rule of five once a destructor appears, since a user-declared destructor silently suppresses moves. `unique_ptr` first and `shared_ptr` third. API rules that break callers when ignored: decide `explicit` at introduction, keep the narrow overload, delete rather than silently ignore. Separate references for ABI boundaries (exceptions must not cross `extern "C"`, PIMPL, visibility) and CMake tooling. For C++17 and later libraries and services. |
-| [ia-pinescript](plugins/whetstone/skills/ia-pinescript/SKILL.md) | Guides Pine Script v6 syntax, platform limits, signal stability checks, and walk-forward validation. Distinguishes historical indexing from future outcomes and chart-bar confirmation from requested-timeframe confirmation. |
+| [ia-pinescript](plugins/whetstone/skills/ia-pinescript/SKILL.md) | Pine Script v6 syntax traps, repainting checks, and platform limits. Distinguishes chart-bar confirmation from requested higher-timeframe values and live reload checks from historical `value[1]` indexing. For `.pine` indicators and strategies. |
 
 ### Infrastructure
 
 | Skill | Description |
 |-------|------------|
-| [ia-postgresql](plugins/whetstone/skills/ia-postgresql/SKILL.md) | BIGINT GENERATED ALWAYS AS IDENTITY over SERIAL, TIMESTAMPTZ over TIMESTAMP, indexes on every FK (Postgres doesn't auto-create them). Includes an unindexed FK detection query and mandates `EXPLAIN (ANALYZE, BUFFERS)` before any optimization claim. For schema design, query tuning, RLS, or partitioning. |
+| [ia-postgresql](plugins/whetstone/skills/ia-postgresql/SKILL.md) | Data-migration rollback provenance, side-by-side rollout compatibility, and `BYTEA` for verbatim payloads. References cover FK indexes (with an unindexed-FK detection query), `EXPLAIN`/`EXPLAIN (ANALYZE, BUFFERS)`, RLS, concurrency, and partitioning. For schema design, query tuning, RLS, or partitioning. |
 | [ia-terraform](plugins/whetstone/skills/ia-terraform/SKILL.md) | The failures that `validate` and a clean plan miss: values changed outside Terraform, replacements, apply order, colliding names, silent alarms, access, and secrets in state. Applies only a reviewed, approved, saved plan. For Terraform or OpenTofu. |
 | [ia-linux-bash-scripting](plugins/whetstone/skills/ia-linux-bash-scripting/SKILL.md) | `set -Eeuo pipefail` as foundation, EXIT traps for cleanup, `printf` over `echo`, arrays over eval, `local` separated from assignment. Production templates for atomic writes, retry with backoff, and script locking. For any Bash script meant for production. |
 
@@ -167,7 +167,7 @@ Skills are instructions selected for the task. They guide procedures and identif
 | [ia-receiving-code-review](plugins/whetstone/skills/ia-receiving-code-review/SKILL.md) | Treats each review comment as a claim to check in the code. Fixes what is right one at a time with a test, declines what is wrong with the line or caller that shows it, and replies to every comment. A comment authorizes nothing. |
 | [ia-debugging](plugins/whetstone/skills/ia-debugging/SKILL.md) | Reproduces the reported failure, proves the cause with an observation that could have refuted it, fixes the cause, and looks for the same mistake elsewhere. A question about the cause gets a diagnosis, not an edit. Stops after 3 failed fixes. |
 | [ia-verification-before-completion](plugins/whetstone/skills/ia-verification-before-completion/SKILL.md) | Claims only what a run after the last change has shown: the user's own entry point, executed counts instead of exit codes, a search after every "everywhere", and proof before a failure is called old. |
-| [ia-planning](plugins/whetstone/skills/ia-planning/SKILL.md) | Chooses a durable plan, inline list, or direct implementation from dependencies, recovery needs, and unresolved decisions. File counts are signals rather than automatic triggers. Plans name concrete tasks, ownership, verification, and runnable phase outcomes. |
+| [ia-planning](plugins/whetstone/skills/ia-planning/SKILL.md) | Writes the smallest plan that lets the work go right, using a durable plan (`docs/plans/` or `.plan/task_plan.md`) only for dependent phases or work that must survive a break. Verifies ticked items against code before resuming and pairs each phase with runnable outcomes and tests. |
 
 ### Content & workflow
 
@@ -175,7 +175,7 @@ Skills are instructions selected for the task. They guide procedures and identif
 |-------|------------|
 | [ia-brainstorming](plugins/whetstone/skills/ia-brainstorming/SKILL.md) | Hard gate: no code until a design doc is approved. Reads the codebase first, interviews one question at a time, proposes 2-3 named approaches with trade-offs, saves a structured doc to `docs/brainstorms/`. For vague requirements or multiple valid interpretations. |
 | [ia-document-review](plugins/whetstone/skills/ia-document-review/SKILL.md) | Checks a plan, spec, or ADR against the code and against itself: false claims, contradictions, arithmetic, failure cases, and hidden decisions. Reports findings with a verdict and leaves decisions to the user. |
-| [ia-writing](plugins/whetstone/skills/ia-writing/SKILL.md) | Rewrites, proofreads, and checks prose while keeping every fact and stated doubt. Deletes sentences that carry no content instead of rewording them. Separate references for PR descriptions, changelogs and READMEs, and text that a model reads. |
+| [ia-writing](plugins/whetstone/skills/ia-writing/SKILL.md) | Rewrites prose while keeping every fact and stated doubt, strips chat citation leftovers, proofreads clear errors without altering tone, and flags AI tells without scoring or rewriting. Separate references for PR descriptions, changelogs and READMEs, and text that a model reads. |
 | [ia-git-worktree](plugins/whetstone/skills/ia-git-worktree/SKILL.md) | Creates and removes worktrees from a fresh base without touching the user's checkout, with rules for untrusted branches and for the stash, index, and refs that all worktrees share. Includes a manager script for several sessions in one repository. |
 | [ia-md-docs](plugins/whetstone/skills/ia-md-docs/SKILL.md) | Treats AGENTS.md as the canonical context file. Verifies every factual claim against the actual codebase before writing. For project documentation that's stale, missing, or needs initialization. |
 
@@ -184,7 +184,7 @@ Skills are instructions selected for the task. They guide procedures and identif
 | Skill | Description |
 |-------|------------|
 | [ia-meta-prompting](plugins/whetstone/skills/ia-meta-prompting/SKILL.md) | Short commands that ask for one kind of scrutiny: `/verify` tests the claim and its premises, `/adversarial` argues the other side, `/edge` finds breaking inputs, `/confidence` separates observed from inferred and guessed. Used when you ask for it. |
-| [ia-reflect](plugins/whetstone/skills/ia-reflect/SKILL.md) | Scans the full conversation for mistakes, friction, and wins, citing specific exchanges. Proposes ranked improvements and audits skills used in the session for token efficiency. For end-of-session lessons learned. |
+| [ia-reflect](plugins/whetstone/skills/ia-reflect/SKILL.md) | Extracts reusable session lessons (most useful first) citing the moment in the record, its cost, and one concrete change—preferring read access or CI checks over new rules, and quoting wrong skill advice for edits. Asks before saving memory unless authorized or user-authored `remember:`. |
 
 ### Multi-agent orchestration
 

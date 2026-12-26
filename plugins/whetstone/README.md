@@ -95,7 +95,7 @@ All workflow commands use the `ia-` prefix to avoid collisions with built-in com
 |-------|-------------|
 | [`ia-agent-native-architecture`](skills/ia-agent-native-architecture/SKILL.md) | Build AI agents using prompt-native architecture |
 | [`ia-frontend-design`](skills/ia-frontend-design/SKILL.md) | Create production-grade frontend interfaces |
-| [`ia-react-frontend`](skills/ia-react-frontend/SKILL.md) | React, TypeScript, Next.js patterns, Vitest/RTL testing |
+| [`ia-react-frontend`](skills/ia-react-frontend/SKILL.md) | React and Next.js failure modes, state, dates, cache keys, focus, Tailwind, and locale checks |
 | [`ia-simplifying-code`](skills/ia-simplifying-code/SKILL.md) | Simplify, polish, and declutter code |
 
 ### Language & Framework
