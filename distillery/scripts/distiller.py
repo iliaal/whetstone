@@ -8,6 +8,7 @@ import functools
 import hashlib
 import json
 import math
+import operator
 import os
 import stat
 import subprocess
@@ -3495,7 +3496,7 @@ def check_budget_cli(skill_name=None, ratio_cap=BUDGET_DEFAULT_RATIO_CAP,
 def _diagnose_load(skill_name, max_examples, include_stale):
     """Load skill text + sampled negative sessions. Shared by the direct and
     sub-agent paths. Hard-exits on missing skill/sessions; returns a dict with
-    skill_text, negatives, relevant_negatives, sample (sample empty if no negatives)."""
+    skill_text, counts, sample (sample empty if no negatives)."""
     if max_examples < 1:
         raise ValueError("max_examples must be positive")
     skill_path = _find_skill_path(skill_name)
@@ -3510,8 +3511,10 @@ def _diagnose_load(skill_name, max_examples, include_stale):
         print(f"Error: no session data for '{skill_name}'. Run harvest-sessions first.", file=sys.stderr)
         sys.exit(1)
 
-    negatives = []
-    stale_count = 0
+    negative_count = relevant_count = stale_count = 0
+    first_negatives = []
+    first_relevant = []
+    skill_keywords = None
     for ex in _iter_report_history_rows(sessions_path):
         if ex.get("signal") != "negative":
             continue
@@ -3524,28 +3527,29 @@ def _diagnose_load(skill_name, max_examples, include_stale):
             if staleness["content_stale"] or staleness["model_stale"]:
                 stale_count += 1
                 continue
-        negatives.append(ex)
+        if skill_keywords is None:
+            skill_keywords = _extract_skill_keywords(skill_text)
+            sample_limit = operator.index(max_examples)
+        negative_count += 1
+        # Keep the first bounded sample of each possible pool, but count every
+        # eligible row. The relevant-only choice requires at least three
+        # relevant negatives, even when max_examples is smaller than three.
+        if len(first_negatives) < sample_limit:
+            first_negatives.append(ex)
+        is_rel, _ = _check_skill_relevance(ex.get("task_input", ""), skill_keywords)
+        if is_rel:
+            relevant_count += 1
+            if len(first_relevant) < sample_limit:
+                first_relevant.append(ex)
 
     if stale_count:
         print(f"  Filtered {stale_count} stale negative examples (use --include-stale to include)", file=sys.stderr)
 
-    relevant_negatives = []
-    if negatives:
-        skill_keywords = _extract_skill_keywords(skill_text)
-        for ex in negatives:
-            is_rel, _ = _check_skill_relevance(ex.get("task_input", ""), skill_keywords)
-            if is_rel:
-                relevant_negatives.append(ex)
-        pool = relevant_negatives if len(relevant_negatives) >= 3 else negatives
-        sample = pool[:max_examples]
-    else:
-        sample = []
-
     return {
         "skill_text": skill_text,
-        "negatives": negatives,
-        "relevant_negatives": relevant_negatives,
-        "sample": sample,
+        "negative_count": negative_count,
+        "relevant_count": relevant_count,
+        "sample": first_relevant if relevant_count >= 3 else first_negatives,
     }
 
 
@@ -3588,10 +3592,10 @@ def _diagnose_build_prompt(skill_name, skill_text, sample):
     )
 
 
-def _diagnose_parse(skill_name, response_text, negatives, relevant_negatives, sample, cost_usd=0):
+def _diagnose_parse(skill_name, response_text, negative_count, relevant_count, sample, cost_usd=0):
     """Parse + validate a diagnosis judge response into the report dict."""
     if not isinstance(response_text, str):
-        return {"skill": skill_name, "negative_count": len(negatives),
+        return {"skill": skill_name, "negative_count": negative_count,
                 "error": "Diagnosis response must be text"}
     if response_text.startswith("```"):
         response_text = response_text.split("\n", 1)[1] if "\n" in response_text else response_text[3:]
@@ -3613,7 +3617,7 @@ def _diagnose_parse(skill_name, response_text, negatives, relevant_negatives, sa
         else:
             return {
                 "skill": skill_name,
-                "negative_count": len(negatives),
+                "negative_count": negative_count,
                 "error": f"Could not parse analysis: {response_text[:200]}",
             }
 
@@ -3623,7 +3627,7 @@ def _diagnose_parse(skill_name, response_text, negatives, relevant_negatives, sa
     elif not isinstance(analysis.get("findings") or [], list):
         error = "Diagnosis findings must be a list"
     if error:
-        return {"skill": skill_name, "negative_count": len(negatives), "error": error}
+        return {"skill": skill_name, "negative_count": negative_count, "error": error}
 
     valid: list[dict] = []
     invalid: list[dict] = []
@@ -3639,8 +3643,8 @@ def _diagnose_parse(skill_name, response_text, negatives, relevant_negatives, sa
 
     return {
         "skill": skill_name,
-        "negative_count": len(negatives),
-        "relevant_negatives": len(relevant_negatives),
+        "negative_count": negative_count,
+        "relevant_negatives": relevant_count,
         "analyzed": len(sample),
         "summary": analysis.get("summary", ""),
         "findings": findings_by_category,
@@ -3662,28 +3666,28 @@ def diagnose_negatives(skill_name, max_examples=10, include_stale=False):
     reports return an error.
     """
     loaded = _diagnose_load(skill_name, max_examples, include_stale)
-    if not loaded["negatives"]:
+    if not loaded["negative_count"]:
         print(f"No negative-signal sessions for '{skill_name}'.", file=sys.stderr)
         return {"skill": skill_name, "negative_count": 0, "patterns": [], "suggestions": []}
 
     sample = loaded["sample"]
     print(f"Analyzing {len(sample)} negative sessions for '{skill_name}' "
-          f"({len(loaded['relevant_negatives'])} relevant of {len(loaded['negatives'])} total)", file=sys.stderr)
+          f"({loaded['relevant_count']} relevant of {loaded['negative_count']} total)", file=sys.stderr)
 
     prompt = _diagnose_build_prompt(skill_name, loaded["skill_text"], sample)
     result = _claude_cli_request(prompt, model=DEFAULT_CLI_MODEL)
     if result["status"] != "ok":
         return {"skill": skill_name, "error": result.get("error", "unknown")}
 
-    return _diagnose_parse(skill_name, result["response"], loaded["negatives"],
-                           loaded["relevant_negatives"], sample, result.get("cost_usd", 0))
+    return _diagnose_parse(skill_name, result["response"], loaded["negative_count"],
+                           loaded["relevant_count"], sample, result.get("cost_usd", 0))
 
 
 def diagnose_emit_prompt(skill_name, max_examples=10, include_stale=False):
     """Sub-agent path step 1: emit the diagnosis prompt for one sub-agent dispatch.
     No LLM call. Returns {skill, count, prompt, meta}."""
     loaded = _diagnose_load(skill_name, max_examples, include_stale)
-    if not loaded["negatives"]:
+    if not loaded["negative_count"]:
         return {"skill": skill_name, "count": 0, "prompt": None,
                 "meta": {"negative_count": 0, "relevant_negatives": 0, "analyzed": 0}}
     sample = loaded["sample"]
@@ -3693,8 +3697,8 @@ def diagnose_emit_prompt(skill_name, max_examples=10, include_stale=False):
         "count": len(sample),
         "prompt": prompt,
         "meta": {
-            "negative_count": len(loaded["negatives"]),
-            "relevant_negatives": len(loaded["relevant_negatives"]),
+            "negative_count": loaded["negative_count"],
+            "relevant_negatives": loaded["relevant_count"],
             "analyzed": len(sample),
         },
     }
@@ -3704,10 +3708,10 @@ def diagnose_format_result(skill_name, response_text, max_examples=10, include_s
     """Sub-agent path step 2: turn a sub-agent's JSON response into the report.
     Reloads sessions to recompute counts deterministically (same filtering)."""
     loaded = _diagnose_load(skill_name, max_examples, include_stale)
-    if not loaded["negatives"]:
+    if not loaded["negative_count"]:
         return {"skill": skill_name, "negative_count": 0, "patterns": [], "suggestions": []}
-    return _diagnose_parse(skill_name, response_text, loaded["negatives"],
-                           loaded["relevant_negatives"], loaded["sample"])
+    return _diagnose_parse(skill_name, response_text, loaded["negative_count"],
+                           loaded["relevant_count"], loaded["sample"])
 
 
 # --- Prompt-injection scanner -------------------------------------------------
