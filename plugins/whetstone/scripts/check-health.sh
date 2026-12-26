@@ -31,7 +31,7 @@ deps=(
   # Optional: Codex cycle workflow
   "codex||optional|npm install -g @openai/codex|npm install -g @openai/codex|https://github.com/openai/codex"
   # Optional: browser automation & visual verification
-  "agent-browser||optional|npm install -g agent-browser|npm install -g agent-browser|https://agent-browser.dev"
+  "agent-browser||optional|npm install -g agent-browser && agent-browser install|npm install -g agent-browser && agent-browser install|https://agent-browser.dev"
   "playwright||optional|pip install playwright && playwright install|pip install playwright && playwright install|https://playwright.dev/python"
 )
 

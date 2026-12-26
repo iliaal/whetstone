@@ -350,6 +350,26 @@ mkdir() { printf '%s\n' "$*" >> mkdir-calls; }
         assert {entry.name for entry in capture.iterdir() if entry.is_dir()} == {"videos", "screenshots"}
 
 
+def test_video_capture_directory_escapes_tmpdir_inside_repo(tmp_path):
+    repo_dir = tmp_path / "repo"
+    in_repo_tmp = repo_dir / "tmp"
+    in_repo_tmp.mkdir(parents=True)
+    source = video_bash_block("**Create an invocation-owned capture directory outside the repository:**")
+    result = subprocess.run(
+        ["bash", "-c", source], cwd=repo_dir, capture_output=True, text=True,
+        env={**os.environ, "TMPDIR": str(in_repo_tmp)},
+    )
+    assert result.returncode == 0, result.stderr
+    capture = Path(result.stdout.strip())
+    try:
+        assert capture.is_absolute()
+        assert not capture.is_relative_to(repo_dir.resolve())
+        assert list(in_repo_tmp.iterdir()) == []
+        assert {entry.name for entry in capture.iterdir() if entry.is_dir()} == {"videos", "screenshots"}
+    finally:
+        shutil.rmtree(capture, ignore_errors=True)
+
+
 @pytest.mark.parametrize(
     ("failed_step", "expected_calls"),
     [
