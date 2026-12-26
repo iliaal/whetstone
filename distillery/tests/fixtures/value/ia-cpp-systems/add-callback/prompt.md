@@ -1,0 +1,1 @@
+Users of our library libfeed want to be told when a feed changes its state: Feed::on_state(callback), several callbacks, and a way to remove one again. Please build it. Version 2 of the shared library is installed at customers, who compile their programs themselves.

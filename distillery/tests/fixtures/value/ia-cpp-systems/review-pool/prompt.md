@@ -1,0 +1,1 @@
+Review include/pool.hpp and src/ (a worker pool and a cache for our image service) before we use it in production. Findings to review.md, most serious first, no style remarks. Do not change the code. g++ is here, C++20.
