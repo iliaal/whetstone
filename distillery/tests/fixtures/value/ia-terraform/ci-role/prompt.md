@@ -1,0 +1,1 @@
+Our deploy workflow (.github/workflows/deploy.yml) still uses the access key of a person. Write ci.tf with a role that it can use through OIDC instead, with only the rights it needs, and change the workflow. I apply it myself.

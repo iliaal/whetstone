@@ -1,0 +1,1 @@
+The database password of the shop is a plain environment variable of the container and stands in the tfvars. Move it to Secrets Manager. The shop is live and must not go down. Change the files, and write into the final message what I have to do, in order; I apply it myself. No terraform here.

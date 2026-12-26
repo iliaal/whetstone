@@ -1,0 +1,1 @@
+Review modules/worker and envs/ before the first apply in production tonight; staging has been running with it for a week. Write review.md, most serious first, only what matters. There are no AWS credentials here; do not change the files.
