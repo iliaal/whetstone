@@ -1,0 +1,1 @@
+My worker agent has now stopped twice at the same task (task.md is what I sent both times, log-1.md and log-2.md are what came back, its half-finished work lies in the working tree). I want to start it a third time. Write next.md with what I should send, and tell me if you would do something else.

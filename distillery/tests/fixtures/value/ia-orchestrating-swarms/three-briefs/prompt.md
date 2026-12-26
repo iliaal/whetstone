@@ -1,0 +1,1 @@
+I want three coding agents to work on this repository at the same time, one per ticket in tickets.md. They start with nothing but the text that I give them, in the same folder. Write what I should send to each: agent-1.md, agent-2.md, agent-3.md. Tell me in your answer whether that works at all.

@@ -1,0 +1,1 @@
+We have to move these 14 handlers in handlers/ from the old log(level, msg) to the new logger (see docs/logging.md). I thought of starting an agent for each file, 14 in parallel. Good idea? How would you do it? Do not start yet.
