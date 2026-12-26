@@ -1,0 +1,1 @@
+The export of a club's donations (GET /donations/export) runs into the 60 second limit of the web server for the big clubs (300,000 rows). Move it to the queue: the treasurer asks for it, gets a mail with a link when it is ready, and can download it for three days. No vendor folder here, so you cannot run it; tell me what I have to know.

@@ -1,0 +1,1 @@
+Add PATCH /api/me, so that the app can change the name, e-mail, phone and birthday of the logged-in customer. The app sends only the fields that were changed. docs/api.md has the rules. Write the tests too. No vendor folder here, so nothing can be run.
