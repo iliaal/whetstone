@@ -11,38 +11,26 @@ description: >-
 
 # Planning
 
-Produce the smallest plan that reduces implementation risk and preserves state costly to reconstruct. User requirements and verified facts govern the plan; a reference implementation supplies evidence about behavior, not independent authority to change scope.
+Write the smallest plan that lets the work go right. A small, clear change needs a few lines: which files change, how, and what could break. Leave out goal, phase, and assumption sections there. Write a durable plan only for phases that depend on each other or for work that must survive a break.
 
-## Procedure
+- Read the code, its tests, and the project's own commands first. Name concrete files, values, and commands.
+- Let each phase end in something that runs, together with its tests. Put the decisions most likely to change on review first.
+- Ask only about choices that change what the user gets. Decide the rest and say what was chosen.
+- Never weaken a criterion to match unfinished code, and add no checks or structure nobody needs.
+- If only a plan was asked for, stop after it. If the implementation is authorized too, go on.
 
-1. Define the concrete outcome, evidence, binary or quantitative success threshold, scope boundaries, and stop conditions. If the request already names an artifact and success signal, use them. Otherwise repair activity-only goals before planning.
-2. Separate the objective from the proposed mechanism: would the goal remain valid if the implementation changed? Ensure a colleague can understand the objective alone and verify it without knowing component internals.
-3. Choose a full durable plan for interdependent phases, recovery needs, or work crossing context limits; an inline list for clear work fitting one session; direct implementation for clear scope and acceptance criteria. File and tool-call counts are signals, not triggers. Inspect hidden decisions such as cache TTL, invalidation, and key shape before treating work as simple.
-4. Inspect existing tests, canonical commands, related code, and any existing brainstorm specification. Extend repository patterns. Record significant architectural tradeoffs in its ADR convention when needed.
-5. Define files, ownership, interface contracts, dependencies, concrete tasks, verification, and exit conditions. Organize phases around runnable capabilities with implementation and tests together. Put high-variance decisions before mechanical work; keep execution dependencies in phase order.
-6. Verify the plan against the user's requirements. Keep phase status and next step consistent. Never weaken acceptance criteria to match incomplete code or add speculative checks and machinery.
-7. Deliver the plan when planning alone was requested. Continue implementation when already authorized. Ask about execution mode only if it materially changes cost, risk, isolation, or review quality.
+## Continuing an existing plan
 
-## Durable state
+A ticked item is a claim: check it against the code before building on it. Untick what is not there and say so first. Continue in the same file and keep the status and the next step current. Never overwrite a plan with open items or close them silently; ask which plan counts.
 
-When the project already uses a spec or plan system, keep that system's artifact format. Otherwise, use `docs/plans/` for a formal committed plan or `.plan/task_plan.md` for uncommitted session state. When selecting the scratch format, read [plan-format.md](./references/plan-format.md) and scaffold it with [init-plan.sh](./scripts/init-plan.sh), anchored to the installed skill directory. Record the selected artifact for execution and resumption.
+## File format
 
-Inspect an existing plan before overwriting it. Continue the same work in place; ask which plan wins when different work would displace unchecked tasks. Never silently discard or bulk-close open work, including tracker items. Use `--force` only after resolving that choice. Add secondary artifacts only for requested deliverables or state the main plan cannot express clearly.
+Keep the project's own plan system if it has one. Otherwise use `docs/plans/` for a plan to be committed and `.plan/task_plan.md` for working state that is not. [plan-format.md](./references/plan-format.md) has the template; [init-plan.sh](./scripts/init-plan.sh) creates the scratch file.
 
-## Conditional guidance
+## Read when it applies
 
-- For vague goals, a proposed mechanism disguised as an objective, or choosing planning depth, read [goal-definition.md](./references/goal-definition.md).
-- For a full plan, template, test discovery, source pointers, interface choices, or plan-quality review, read [plan-format.md](./references/plan-format.md). Preserve exact specification values and name concrete paths or commands in every task.
-- When decomposing phases, setting ownership, or deciding what needs clarification, read [task-design.md](./references/task-design.md). Respect existing user choices and project constraints before selecting technical details. Escalate materially different outcomes or authority gaps; routine implementation choices stay with the implementer.
-- For vertical slicing, checkpoints, reference semantics, phase posture, or delegated execution, read [execution-and-methodology.md](./references/execution-and-methodology.md).
-- When starting multi-phase work or resuming after a gap, read [operational-patterns.md](./references/operational-patterns.md) for recovery, context checks, and error handling.
-- When deepening an existing plan, read [plan-deepening.md](./references/plan-deepening.md); preserve its structure and add targeted research.
-- When selecting execution posture, handing off, or integrating related skills, read [execution-handoff.md](./references/execution-handoff.md).
+- Sizing phases, writing tasks, deciding what to ask: [task-design.md](./references/task-design.md).
+- Slices, checkpoints, a reference implementation, delegated execution: [execution-and-methodology.md](./references/execution-and-methodology.md).
+- Deepening an existing plan: [plan-deepening.md](./references/plan-deepening.md).
 
-## Authority and verification
-
-Use the active harness's question tool when its schema and context permit; otherwise ask in chat. Batch material unknowns, make safe assumptions for routine details, and never manufacture a question count.
-
-Verify that each task is verb-first, concrete, independently verifiable, and comprehensible without conversation history. Check naming and interface consistency across tasks. Every phase needs a runnable capability, explicit verification, and a context-safe recovery boundary; process items must name the capability or observed defect they gate. Open questions contain only blocking unknowns. A plan artifact does not itself establish implementation progress.
-
-For ambiguous requirements use `ia-brainstorming`; for significant new trust boundaries, auth, payments, or external APIs, obtain the applicable security threat-model review before implementation. Use `ia-writing` for prose. Report the plan location, material decisions, and remaining blockers without claiming unexecuted checks passed.
+If it is unclear what to build, use `ia-brainstorming` first.

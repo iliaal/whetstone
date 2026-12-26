@@ -6,7 +6,7 @@ argument-hint: "[feature description, bug report, or improvement idea]"
 
 # Create a plan for a new feature or bug fix
 
-Follow the `ia-planning` skill for phase sizing, context management, and continuity on the selected artifact. This command adds structured research, issue templates, and `docs/plans/` output.
+Follow the `ia-planning` skill for phase sizing, plan format, and continuing an existing plan. This command adds structured research, issue templates, and `docs/plans/` output.
 
 **Interaction mode:** Only explicit caller-provided non-interactive context enables pipeline mode. In that mode, replace routine questions with conservative in-scope defaults, preserve material unresolved choices in the plan, and return its exact path to the parent. `disable-model-invocation` metadata does not imply approval or headless execution.
 
