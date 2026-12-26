@@ -49,3 +49,9 @@
 {"prompt": "Review the pull request description and verify the rollout plan.", "expect": false, "source": "audit-2026-12-26-repair"}
 {"prompt": "Update the auth tests and check the PR description.", "expect": false, "source": "audit-2026-12-26-repair"}
 {"prompt": "Fix the race condition (see PR description).", "expect": false, "source": "audit-2026-12-26-repair"}
+{"prompt": "Review the fix against the PR description.", "expect": false, "source": "audit-2026-12-26-repair2"}
+{"prompt": "Review the fix against the pull request description.", "expect": false, "source": "audit-2026-12-26-repair2"}
+{"prompt": "Write a parser for the pull request description.", "expect": false, "source": "audit-2026-12-26-repair2"}
+{"prompt": "Write a pull request description parser in Python.", "expect": false, "source": "audit-2026-12-26-repair2"}
+{"prompt": "Update the PR description parser to handle fenced code blocks.", "expect": false, "source": "audit-2026-12-26-repair2"}
+{"prompt": "Fix the pull request description validator in TypeScript.", "expect": false, "source": "audit-2026-12-26-repair2"}
