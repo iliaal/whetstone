@@ -2,6 +2,7 @@
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -59,6 +60,51 @@ def test_value_check_scores_arms_blind_and_stores_the_result_for_this_text(plugi
     assert skill_checks.value_status()[0]["state"] == "current"
     (plugin / "SKILL.md").write_text(text.replace("Add a test.", "Add two tests."))
     assert skill_checks.value_status()[0]["state"] == "changed"
+
+
+def test_reference_only_change_triggers_before_arm_and_marks_stored_result_stale(plugin, monkeypatch):
+    refs = plugin / "references"
+    refs.mkdir()
+    guide = refs / "guide.md"
+    guide.write_text("# Guide\n\nVersion one.\n")
+
+    root = skill_checks.REPO_ROOT
+    git_env = {
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_AUTHOR_NAME": "Test",
+        "GIT_AUTHOR_EMAIL": "test@example.com",
+        "GIT_COMMITTER_NAME": "Test",
+        "GIT_COMMITTER_EMAIL": "test@example.com",
+    }
+    subprocess.run(["git", "-C", str(root), "init", "-q"], check=True, env=git_env)
+    subprocess.run(["git", "-C", str(root), "add", "."], check=True, env=git_env)
+    subprocess.run(["git", "-C", str(root), "commit", "-q", "-m", "initial"], check=True, env=git_env)
+
+    monkeypatch.setattr(skill_checks, "_ask", _fake_ask({"with skill": 9, "bare": 6}))
+    skill_checks.value_check("ia-demo", runs=1)
+    assert skill_checks.value_status()[0]["state"] == "current"
+
+    # Frontmatter-only SKILL.md change keeps state current even when references/ exists.
+    skill_text = (plugin / "SKILL.md").read_text()
+    (plugin / "SKILL.md").write_text(skill_text.replace("name: ia-demo", "name: ia-demo\nclass: tool"))
+    assert skill_checks.value_status()[0]["state"] == "current"
+    (plugin / "SKILL.md").write_text(skill_text)
+
+    # Edit only references/guide.md; SKILL.md stays untouched.
+    guide.write_text("# Guide\n\nVersion two.\n")
+    assert skill_checks.value_status()[0]["state"] == "changed"
+
+    seen_guides = {}
+    def sandbox_recording(work, skill=None, **options):
+        if skill is not None:
+            seen_guides[Path(work).parent.name] = (skill / "references" / "guide.md").read_text()
+        return [str(work)]
+    monkeypatch.setattr(skill_checks, "_sandbox", sandbox_recording)
+
+    report = skill_checks.value_check("ia-demo", runs=1, against="HEAD", arms=["before", "now"])
+    assert set(report["means"]) == {"before", "now"}
+    assert seen_guides["before1"] == "# Guide\n\nVersion one.\n"
+    assert seen_guides["now1"] == "# Guide\n\nVersion two.\n"
 
 
 def test_value_check_exits_1_without_gain_and_2_without_a_decision(plugin, monkeypatch, capsys):

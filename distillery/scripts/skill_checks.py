@@ -66,6 +66,27 @@ def _digest(text):
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
+def _component_digest(path):
+    """Hash a component's body, plus every file under references/ for a skill."""
+    skill_md = path / "SKILL.md" if path.is_dir() else path
+    body = _body(skill_md.read_text())
+    refs_dir = skill_md.parent / "references" if skill_md.name == "SKILL.md" else None
+    refs = sorted(
+        p for p in refs_dir.rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts
+    ) if refs_dir and refs_dir.is_dir() else []
+    if not refs:
+        return _digest(body)
+    digest = hashlib.sha256()
+    digest.update(body.encode())
+    for ref in refs:
+        rel = ref.relative_to(skill_md.parent).as_posix()
+        data = ref.read_bytes()
+        digest.update(f"\0{rel}\0{len(data)}\0".encode())
+        digest.update(data)
+    return digest.hexdigest()[:16]
+
+
 # --- Sandboxed model runs ---
 
 def _sandbox(work, network=True, skill=None, cwd="."):
@@ -177,19 +198,19 @@ def _setup(task, box, target="/tmp/work"):
 
 
 def _export(name, ref, target):
-    """Copy a component as of ref (None: working tree) and return (body, skill directory or None)."""
+    """Copy a component as of ref (None: working tree) and return (body, skill directory or None, digest)."""
     path = _component(name)
     source = path.parent if path.name == "SKILL.md" else path
     if ref is None:
         copy = target / source.name
-        shutil.copytree(source, copy) if source.is_dir() else shutil.copy(source, copy)
+        shutil.copytree(source, copy, ignore=_BUILD_OUTPUT) if source.is_dir() else shutil.copy(source, copy)
     else:
         relative = source.relative_to(REPO_ROOT)
         archive = _git("archive", "--format=tar", ref, "--", str(relative), text=False)
         tarfile.open(fileobj=io.BytesIO(archive)).extractall(target, filter="data")
         copy = target / relative
     text = (copy / "SKILL.md" if copy.is_dir() else copy).read_text()
-    return _body(text), copy if copy.is_dir() else None
+    return _body(text), copy if copy.is_dir() else None, _component_digest(copy)
 
 
 def _run_arm(name, task, arm, number, export, scratch, model, runner):
@@ -199,7 +220,7 @@ def _run_arm(name, task, arm, number, export, scratch, model, runner):
     cwd = _setup(task, work)
     prompt, skill = (task / "prompt.md").read_text().strip(), None
     if export:
-        body, skill = export
+        body, skill, _ = export
         body = body.replace("${CLAUDE_PLUGIN_ROOT}", "/tmp/plugin")
         prompt = (f'<skill name="{name}">\nBase directory for this skill: /tmp/plugin/skills/{name}\n\n'
                   f"{body}\n</skill>\n\n{prompt}")
@@ -280,7 +301,7 @@ def summarize(scores, base="none"):
 def value_check(name, runs=DEFAULT_RUNS, model=WORKER_MODEL, judge_model=JUDGE_MODEL, against=None, only=None,
                 arms=None, jobs=4, runner=None, judge_runner=None, keep=False):
     """Run a component's tasks per arm, judge them blind, and store the result with the text's hash."""
-    text_hash = _digest(_body(_component(name).read_text()))
+    text_hash = _component_digest(_component(name))
     tasks = [task for task in _tasks(name) if not only or task.name in only]
     if not tasks:
         raise CheckError(f"{name} has no matching task in {TASKS_DIR.relative_to(REPO_ROOT)}/{name}/")
@@ -295,7 +316,7 @@ def value_check(name, runs=DEFAULT_RUNS, model=WORKER_MODEL, judge_model=JUDGE_M
         except subprocess.CalledProcessError:
             print(f"  {name} has no text at {against or 'any release'}; arm 'before' left out", file=sys.stderr)
             before = None
-        if before and before[0] != exports["now"][0]:
+        if before and before[2] != exports["now"][2]:
             exports["before"] = before
         if arms:
             missing = set(arms) - set(exports)
@@ -357,7 +378,7 @@ def value_status():
     for skill in sorted((PLUGIN_DIR / "skills").glob("*/SKILL.md")):
         name, path = skill.parent.name, EVAL_DATA_DIR / skill.parent.name / "value.json"
         stored = json.loads(path.read_text()) if path.is_file() else {}
-        state = ("current" if stored.get("text_hash") == _digest(_body(skill.read_text()))
+        state = ("current" if stored.get("text_hash") == _component_digest(skill)
                  else "changed" if stored else "never checked")
         rows.append({"skill": name, "tasks": len(_tasks(name)), "state": state,
                      **{key: stored[key] for key in ("verdict", "gain", "date") if key in stored}})
