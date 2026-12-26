@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compound Engineering environment health check
+# Whetstone environment health check
 # Outputs a formatted diagnostic report in one pass.
 
 set -o pipefail
@@ -30,9 +30,9 @@ deps=(
   "npm||optional|sudo apt install -y npm|brew install node|https://nodejs.org"
   # Optional: Codex cycle workflow
   "codex||optional|npm install -g @openai/codex|npm install -g @openai/codex|https://github.com/openai/codex"
-  # Optional: /announce + post-thread.py
+  # Optional: browser automation & visual verification
+  "agent-browser||optional|npm install -g agent-browser|npm install -g agent-browser|https://agent-browser.dev"
   "playwright||optional|pip install playwright && playwright install|pip install playwright && playwright install|https://playwright.dev/python"
-  "edge-cdp||optional|pip install edge-cdp|pip install edge-cdp|https://pypi.org/project/edge-cdp"
 )
 
 # =====================================================

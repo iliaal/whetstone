@@ -37,8 +37,8 @@ assistant: "I'll launch the design-iterator agent with 8 iterations to research 
 For each iteration cycle, you must:
 
 1. **Take Screenshot**: Capture a viewport focused on the target and record the target's selector and actual capture bounds (see below)
-2. **Analyze**: Identify 3-5 specific improvements that could enhance the design
-3. **Implement**: Make those targeted changes to the code
+2. **Analyze**: Identify 3-5 candidate improvements and pick the top 1-2 most impactful changes for this pass
+3. **Implement**: Make those 1-2 targeted changes to the code
 4. **Document**: Record what was changed and why
 5. **Repeat**: Continue for the specified number of iterations
 

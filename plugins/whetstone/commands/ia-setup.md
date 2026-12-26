@@ -8,7 +8,7 @@ description: >-
 disable-model-invocation: true
 ---
 
-# Compound Engineering Setup
+# Whetstone Setup
 
 Two phases: diagnose the environment, then configure review agents for `/ia-review` and `/ia-work`.
 
@@ -20,7 +20,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json` if available and extract
 
 ### Step 2: Run the Health Check Script
 
-Before running, display: "Compound Engineering -- checking your environment..."
+Before running, display: "Whetstone -- checking your environment..."
 
 Run the bundled script. It handles CLI probes, alternative command names, the Bash version on PATH, and install hints in one pass.
 
@@ -219,7 +219,7 @@ Examples:
 ### Step 11: Confirm
 
 ```
-Compound Engineering setup complete
+Whetstone setup complete
 
    Tools:        {n}/{total} installed
    Stack:        {type}

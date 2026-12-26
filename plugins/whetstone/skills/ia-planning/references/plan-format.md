@@ -5,7 +5,7 @@
 When the selected artifact is a scratch plan, scaffold `.plan/` using [init-plan.sh](../scripts/init-plan.sh):
 
 ```bash
-SKILL_DIR="<absolute path of the directory containing this SKILL.md>"
+SKILL_DIR="<absolute path of the directory containing this SKILL.md>";
 bash "$SKILL_DIR/scripts/init-plan.sh" "Feature Name"
 ```
 

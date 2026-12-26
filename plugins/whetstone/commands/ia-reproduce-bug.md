@@ -1,6 +1,6 @@
 ---
 name: ia-reproduce-bug
-description: Reproduce a GitHub issue bug with visual evidence (browser screenshots, log analysis). Takes a GitHub issue number. For non-issue bug validation, use the bug-reproduction-validator agent.
+description: Reproduce a GitHub issue bug with visual evidence (browser screenshots, log analysis). Takes a GitHub issue number. For non-issue bug validation, use the ia-bug-reproduction-validator agent.
 argument-hint: "[GitHub issue number]"
 disable-model-invocation: true
 ---

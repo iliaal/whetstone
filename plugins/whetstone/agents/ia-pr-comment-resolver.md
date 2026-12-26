@@ -2,7 +2,7 @@
 name: ia-pr-comment-resolver
 model: sonnet
 tools: Read, Grep, Glob, Edit, Write, Bash
-description: "Implements a single pre-agreed PR review comment: side-effect tracing, pattern compliance, and verification. Use when a comment's action is decided; not for judgment calls (use receiving-code-review skill) or bulk resolution (use /ia-resolve-pr command)."
+description: "Implements a single pre-agreed PR review comment: side-effect tracing, pattern compliance, and verification. Use when a comment's action is decided; not for judgment calls (use ia-receiving-code-review skill) or bulk resolution (use /ia-resolve-pr command)."
 ---
 
 <examples>

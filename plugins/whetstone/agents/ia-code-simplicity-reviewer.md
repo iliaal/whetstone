@@ -2,7 +2,7 @@
 name: ia-code-simplicity-reviewer
 model: sonnet
 tools: Read, Grep, Glob, Bash
-description: "Produces a simplification analysis report (no code changes). Use when YAGNI violations or over-engineering are suspected, or before merging a feature with high LOC. For actual refactoring, use the simplifying-code skill."
+description: "Produces a simplification analysis report (no code changes). Use when YAGNI violations or over-engineering are suspected, or before merging a feature with high LOC. For actual refactoring, use the ia-simplifying-code skill."
 ---
 
 <examples>

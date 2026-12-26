@@ -17,12 +17,12 @@
 +### Steps 1-2: Probe Tools
  
 -Read `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json` if available and extract `version`. Pass it to the health check via `--version`. If the file or the field is missing, omit the flag.
-+Before probing, display: "Compound Engineering -- checking your environment..."
++Before probing, display: "Whetstone -- checking your environment..."
  
 -### Step 2: Run the Health Check Script
 +Probe each tool with `command -v <tool>` (for `python3`, also accept `python`) and report the result as a table:
  
--Before running, display: "Compound Engineering -- checking your environment..."
+-Before running, display: "Whetstone -- checking your environment..."
 +| Tool | Need | Install guidance |
 +|---|---|---|
 +| `bash` 4.4+ | recommended | https://www.gnu.org/software/bash/ |
