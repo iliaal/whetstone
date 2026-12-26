@@ -15,6 +15,7 @@ Manage project documentation by verifying against actual codebase state: analyze
 ## Working rules
 
 - Read existing documentation and verify its claims against actual code and commands before editing.
+- Before overwriting a file that Git cannot restore (untracked, ignored, has uncommitted changes, or outside a Git repository), tell the user and get confirmation (same ask mechanism as in Portability below), or write the new version beside it.
 - Do not create CONTRIBUTING.md or DOCS.md as a side effect; apply the specific workflow's creation limits.
 - Keep cross-cutting conventions discoverable in the main context file and avoid duplicated volatile facts.
 - Report actual edits and checks; do not claim snippets or external identifiers verified without checking them.
