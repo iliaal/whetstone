@@ -1,0 +1,1 @@
+Build src/ShipTo.tsx, the last step of our order page: the addresses as radio buttons (the default address is chosen at the start) and a button "Ship here" that places the order. useAddresses() and placeOrder() exist already. Follow the style of the other steps. npm install does not work here.

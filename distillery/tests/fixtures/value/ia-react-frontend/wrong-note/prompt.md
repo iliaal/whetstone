@@ -1,0 +1,1 @@
+Support says: "I pressed Save on one recipe, opened the next one right away, and a second later the text of the first one stood in it. I did not notice and saved it." Please fix this. (npm install does not work here, so you cannot run the app.)
