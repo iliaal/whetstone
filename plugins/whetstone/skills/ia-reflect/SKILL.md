@@ -19,4 +19,4 @@ Answer with the lessons of the session, the most useful first. Each one names th
 
 ## Saving
 
-Propose the exact text and ask before writing memory or changing a file, unless the user has already authorized it. Compare each proposal with the existing memory: update a near-duplicate, and show a contradiction instead of adding a second entry. Never repeat or save a password or token; say only that one was seen.
+Propose the exact text and ask before writing memory or changing a file, unless the user has already authorized it. A user-authored message starting with `remember:` is authorization to save the text after the colon directly, after checking existing memory for duplicates or contradictions and excluding credentials. Compare each proposal with the existing memory: update a near-duplicate, and show a contradiction instead of adding a second entry. Never repeat or save a password or token; say only that one was seen.
