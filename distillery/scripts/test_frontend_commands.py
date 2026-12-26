@@ -324,21 +324,29 @@ def video_bash_block(heading):
 
 @pytest.mark.parametrize("mktemp_fails", [False, True])
 def test_video_capture_directory_is_required(tmp_path, mktemp_fails):
-    source = video_bash_block("**Create an invocation-owned capture directory:**")
+    repo_dir = tmp_path / "repo"
+    external_tmp = tmp_path / "ext-tmp"
+    repo_dir.mkdir()
+    external_tmp.mkdir()
+    source = video_bash_block("**Create an invocation-owned capture directory outside the repository:**")
     if mktemp_fails:
         source = r"""mktemp() { return 17; }
 mkdir() { printf '%s\n' "$*" >> mkdir-calls; }
 """ + source
-    result = subprocess.run(["bash", "-c", source], cwd=tmp_path, capture_output=True, text=True)
+    result = subprocess.run(
+        ["bash", "-c", source], cwd=repo_dir, capture_output=True, text=True,
+        env={**os.environ, "TMPDIR": str(external_tmp)},
+    )
     if mktemp_fails:
         assert result.returncode == 17
         assert not result.stdout
-        assert (tmp_path / "mkdir-calls").read_text().splitlines() == ["-p tmp"]
+        assert not (repo_dir / "mkdir-calls").exists()
     else:
         assert result.returncode == 0, result.stderr
         capture = Path(result.stdout.strip())
         assert capture.is_absolute()
-        assert capture.parent == tmp_path / "tmp"
+        assert capture.parent == external_tmp.resolve()
+        assert not (repo_dir / "tmp").exists()
         assert {entry.name for entry in capture.iterdir() if entry.is_dir()} == {"videos", "screenshots"}
 
 
