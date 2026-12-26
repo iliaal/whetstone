@@ -5,7 +5,7 @@
 # Fetch the PR head into a review ref; the caller's checkout and branches stay untouched.
 # On GitHub, pull/<n>/head also resolves fork PRs. A same-named branch on origin may be unrelated.
 git fetch --no-tags origin "+pull/123/head:refs/review/pr-123"
-# Pass the review ref as the base. Without it the manager branches from origin/main.
+# Pass the review ref as the base. Without it the manager branches from origin's default branch.
 # Its own `git fetch origin refs/review/pr-123` fails (no such remote ref) and it
 # falls back to the local ref, which is the intended base. For untrusted PR code,
 # --no-env disables checkout hooks for creation and skips credential copying. Do not run copy-env, and
