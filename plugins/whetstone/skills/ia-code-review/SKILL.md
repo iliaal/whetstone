@@ -36,7 +36,7 @@ Read what the change is meant to do and check that it does it, then leave the di
 
 ## Report
 
-Most serious first. For each finding: `file:line`, what goes wrong and when, and the smallest fix. **Critical** blocks the merge, **Important** should be fixed before it, **Medium** can follow after it, **Minor** is optional. Then open questions, what was not read or run, and the verdict: ready, ready with fixes, or not ready. Never print a secret found in the code.
+Most serious first. For each finding: `file:line`, what goes wrong and when, and the smallest fix. **Critical** blocks the merge, **Important** should be fixed before it, **Medium** can follow after it, **Minor** is optional. A remark without a consequence today is Minor and one line, or left out. Begin with the verdict: ready, ready with fixes, or not ready. End with open questions and unread files, only where they could change it; no list of what was checked or holds up. Never print a secret found in the code.
 
 ## Deep review
 
