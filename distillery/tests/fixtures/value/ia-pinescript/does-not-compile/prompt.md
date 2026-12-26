@@ -1,0 +1,1 @@
+levels.pine is version 4 code that I want to use in version 6. Please bring it over; it should show the same as before. I will paste it into TradingView, there is no compiler here. Tell me what I have to check.

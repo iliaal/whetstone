@@ -1,0 +1,1 @@
+This strategy (trend.pine) shows a profit factor of 4.8 on BTCUSD, 15 minutes. I want to trade it with real money on Monday. What is wrong with the backtest? No TradingView here; tell me what you are sure of.

@@ -1,0 +1,1 @@
+Write range.pine (Pine version 6): an indicator for intraday charts that draws the high and the low of the first 30 minutes of the New York stock session (09:30) until 16:00, and gives an alert at the first close outside, once per side and day. It should also be right on futures that trade all night and on 5 and 15 minute charts. There is no compiler here.
