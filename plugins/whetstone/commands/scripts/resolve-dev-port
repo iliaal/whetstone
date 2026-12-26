@@ -14,20 +14,76 @@ literal_port="([0-9]+|\"[0-9]+\"|'[0-9]+')"
 # Inspect only quote/escape boundaries. This is not shell evaluation; the
 # launcher is data and substitutions, variables and commands are never run.
 closes_launcher_quote() {
-    local prefix="$1" expected="$2" quote="" character i
-    for ((i = 0; i < ${#prefix}; i++)); do
-        character=${prefix:i:1}
-        if [[ "$quote" == "'" ]]; then
-            [[ "$character" != "'" ]] || quote=""
-        elif [[ "$character" == '\' ]]; then
-            ((i += 1))
-        elif [[ -n "$quote" ]]; then
-            [[ "$character" != "$quote" ]] || quote=""
-        elif [[ "$character" == '"' || "$character" == "'" ]]; then
-            quote="$character"
-        fi
+    local prefix="$1" expected="$2" rest="$3" quote content inner inner_rest tail closed character next i
+    while [[ -n "$expected" ]]; do
+        quote=""
+        content=""
+        for ((i = 0; i < ${#prefix}; i++)); do
+            character=${prefix:i:1}
+            if [[ "$quote" == "'" ]]; then
+                if [[ "$character" == "'" ]]; then quote=""; else content+="$character"; fi
+            elif [[ "$character" == "\\" ]]; then
+                ((i += 1))
+                if [[ -n "$quote" && $i -lt ${#prefix} ]]; then
+                    next=${prefix:i:1}
+                    case "$next" in
+                    '"' | "\\" | '$' | '`') content+="$next" ;;
+                    $'\n') ;;
+                    *) content+="\\$next" ;;
+                    esac
+                fi
+            elif [[ -n "$quote" ]]; then
+                if [[ "$character" == "$quote" ]]; then quote=""; else content+="$character"; fi
+            elif [[ "$character" == '"' || "$character" == "'" ]]; then
+                quote="$character"
+                content=""
+            fi
+        done
+        [[ -n "$quote" ]] || return 1
+        [[ "$expected" != "$quote" ]] || return 0
+
+        # The quoted word may itself contain a literal command: e.g.
+        # concurrently "sh -c 'vite --port 4511'". Strip only the active
+        # enclosing quote/its literal escapes, then inspect the inner layer.
+        inner=""
+        inner_rest=""
+        tail="$expected$rest"
+        closed=false
+        for ((i = 0; i < ${#tail}; i++)); do
+            character=${tail:i:1}
+            if [[ "$character" == "$quote" ]]; then
+                # An outer word must close, and cannot close before the
+                # candidate's quote sequence ends.
+                ((i >= ${#expected} - 1)) || return 1
+                closed=true
+                break
+            elif [[ "$quote" == '"' && "$character" == "\\" ]]; then
+                next=${tail:i+1:1}
+                case "$next" in
+                '"' | "\\" | '$' | '`')
+                    character="$next"
+                    ((i += 1))
+                    ;;
+                $'\n')
+                    character=""
+                    ((i += 1))
+                    ;;
+                esac
+            fi
+            if [[ $i -lt ${#expected} ]]; then
+                inner+="$character"
+            else
+                inner_rest+="$character"
+            fi
+        done
+        [[ "$closed" == true ]] || return 1
+        # Each pass removes an opening quote from the prefix. Neither
+        # substitutions nor commands are evaluated.
+        prefix="$content"
+        expected="$inner"
+        rest="$inner_rest"
     done
-    [[ "$quote" == "$expected" ]]
+    return 1
 }
 
 # 1. Explicit argument wins.
@@ -45,10 +101,11 @@ if [[ -z "${port}" && -f package.json ]]; then
             (. as $scripts | first(keys[] | select(test("^(dev|start|serve)")) | $scripts[.]))
         end | select(type == "string")
     ' package.json 2>/dev/null) || launcher=""
-    # A port can end a quoted subcommand (concurrently "vite --port 4511").
+    # A port can end one or more literal quoted subcommands.
     # Only treat a quote followed by a separator/end as a boundary when it
-    # closes the surrounding quote, not when it opens an adjacent word span.
-    launcher_pattern="(^|[[:space:]])(--port|-p)[[:space:]=]+${literal_port}([[:space:];|&<>()]|([\"'])([[:space:];|&<>()]|$)|$)"
+    # closes the surrounding quote layers, not when it opens an adjacent word span.
+    quote_tail="(\\\\*[\"'])+"
+    launcher_pattern="(^|[[:space:]])(--port|-p)[[:space:]=]+${literal_port}([[:space:];|&<>()]|(${quote_tail})([[:space:];|&<>()]|$)|$)"
     scanned=""
     while [[ "${launcher}" =~ $launcher_pattern ]]; do
         matched=${BASH_REMATCH[0]}
@@ -56,13 +113,14 @@ if [[ -z "${port}" && -f package.json ]]; then
         boundary=${BASH_REMATCH[4]}
         closing_quote=${BASH_REMATCH[5]}
         before=${launcher%%"$matched"*}
+        remaining=${launcher#*"$matched"}
         if [[ -z "$closing_quote" ]] ||
-            closes_launcher_quote "${scanned}${before}${matched%"$boundary"}" "$closing_quote"; then
+            closes_launcher_quote "${scanned}${before}${matched%"$boundary"}" "$closing_quote" "${boundary#"$closing_quote"}$remaining"; then
             port=${candidate//[\'\"]/}
             break
         fi
         scanned+="${before}${matched}"
-        launcher=${launcher#*"$matched"}
+        launcher="$remaining"
     done
 fi
 
