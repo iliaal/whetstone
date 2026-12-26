@@ -18,7 +18,7 @@ Take the base from the remote and leave the user's checkout alone:
 
 ```bash
 git fetch origin main
-git worktree add --no-track -b <branch> .worktrees/<name> origin/main
+git worktree add --no-track -b <branch> ../<repository>-<name> origin/main
 ```
 
 - Use the repository's real default branch and its existing place for worktrees. A place inside the repository must be ignored; if it is not, add it to `$(git rev-parse --path-format=absolute --git-path info/exclude)`, not to `.gitignore`.
