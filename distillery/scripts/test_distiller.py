@@ -2307,6 +2307,63 @@ class TestDiagnoseParsing:
         assert r["schema_violations"][0]["index"] == 0
         assert r["findings"] == []
 
+    @pytest.mark.parametrize("format_result", [False, True])
+    def test_cli_retains_rejected_findings_as_diagnostics(
+            self, tmp_path, monkeypatch, capsys, format_result):
+        skill = tmp_path / "SKILL.md"
+        skill.write_text("# Widget calibration\nCalibrate widgets.\n")
+        monkeypatch.setattr(distiller, "_find_skill_path", lambda _: skill)
+        monkeypatch.setattr(distiller, "_load_skill_manifest", lambda: {})
+        monkeypatch.setattr(distiller, "EVAL_DATA_DIR", tmp_path)
+        _write_session_examples(tmp_path, "widget", [
+            {"signal": "negative", "task_input": "Calibrate widget", "session_id": "s1"}])
+        good = self._valid()
+        bad = [
+            None, 3, ["synthetic rejection"], "unstructured finding",
+            {**good, "category": "unrecognized", "smallest_failing_decision": "retain this diagnosis"},
+            {**good, "proposed_edit": {"file": None, "change": {"nested": "keep this edit"}}},
+            {**good, "proposed_edit": {"file": "SKILL.md", "change": {"nested": "keep this too"}}},
+        ]
+        response = self._resp([good, *bad, good])
+        judge = mock.Mock(return_value={"status": "ok", "response": response, "cost_usd": 0.125})
+        monkeypatch.setattr(distiller, "_claude_cli_request", judge)
+        argv = ["distiller.py", "diagnose-negatives", "widget", "--include-stale"]
+        if format_result:
+            path = tmp_path / "response.json"
+            path.write_text(response)
+            argv += ["--format-result", "--response", "@" + str(path)]
+        monkeypatch.setattr(sys, "argv", argv)
+        with pytest.raises(SystemExit) as exc:
+            distiller.main()
+        assert exc.value.code == 2
+        captured = capsys.readouterr()
+        report = json.loads(captured.out)
+        assert report["findings"] == [good, good]
+        assert [v["index"] for v in report["schema_violations"]] == list(range(1, len(bad) + 1))
+        assert [v["finding"] for v in report["schema_violations"]] == bad
+        assert all(v["issues"] for v in report["schema_violations"])
+        assert report["cost_usd"] == (0 if format_result else 0.125)
+        assert judge.call_count == int(not format_result)
+        assert "retain this diagnosis" not in captured.err
+        assert "keep this edit" not in captured.err
+
+    def test_direct_cli_request_failure_keeps_exit_two(self, tmp_path, monkeypatch, capsys):
+        skill = tmp_path / "SKILL.md"
+        skill.write_text("# Widget calibration\nCalibrate widgets.\n")
+        monkeypatch.setattr(distiller, "_find_skill_path", lambda _: skill)
+        monkeypatch.setattr(distiller, "_load_skill_manifest", lambda: {})
+        monkeypatch.setattr(distiller, "EVAL_DATA_DIR", tmp_path)
+        _write_session_examples(tmp_path, "widget", [
+            {"signal": "negative", "task_input": "Calibrate widget", "session_id": "s1"}])
+        judge = mock.Mock(return_value={"status": "error", "error": "synthetic request failure"})
+        monkeypatch.setattr(distiller, "_claude_cli_request", judge)
+        monkeypatch.setattr(sys, "argv", ["distiller.py", "diagnose-negatives", "widget", "--include-stale"])
+        with pytest.raises(SystemExit) as exc:
+            distiller.main()
+        assert exc.value.code == 2
+        assert json.loads(capsys.readouterr().out) == {"skill": "widget", "error": "synthetic request failure"}
+        judge.assert_called_once()
+
     def test_fenced_response_parsed(self):
         findings = [{"category": "other", "smallest_failing_decision": "cause unclear",
                      "frequency": "1 of 1", "example_cases": [1],
