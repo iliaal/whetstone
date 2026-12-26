@@ -2140,8 +2140,9 @@ def _unverified_completion_claims(turns):
 
     Walks the trace in order: a typed user message opens a new agent turn and
     clears the evidence counter; a result answering a test/build/lint run adds
-    evidence. A completion claim raised before any such result in that turn is
-    unverified.
+    evidence. Link results to verifying calls by tool-use ID when available;
+    only ID-less legacy calls/results use the next-record heuristic. A claim
+    raised before any such result in that turn is unverified.
 
     Evidence is deliberately narrower than "any tool result". A Read, an Edit,
     or a `git status` answered in the same turn establishes nothing about
@@ -2156,19 +2157,31 @@ def _unverified_completion_claims(turns):
     claims = 0
     unverified = 0
     evidence = 0
-    verify_pending = False
+    pending_ids = set()
+    legacy_pending = False
     examples = []
     for turn in turns:
         if turn["role"] != "assistant":
             # Tool results answer the calls made before this message, so they
             # count toward the turn that is ending, not the one a typed message
             # starts here.
-            if verify_pending and (turn.get("tool_results") or []):
-                evidence += 1
-            verify_pending = False
+            # Claude may emit one result record per parallel tool call.
+            # An unrelated read/edit result must not answer a pending check.
+            result_ids = turn.get("tool_result_ids")
+            if result_ids is None:
+                result_ids = [None] if turn.get("tool_results") else []
+            for result_id in result_ids:
+                if isinstance(result_id, str) and result_id in pending_ids:
+                    evidence += 1
+                    pending_ids.remove(result_id)
+                elif result_id is None and legacy_pending:
+                    evidence += 1
+            # Preserve the next-record heuristic only for old ID-less traces.
+            legacy_pending = False
             typed = turn.get("typed_text", "")
             if typed.strip() and not _is_harness_typed_text(typed):
                 evidence = 0
+                pending_ids.clear()
             continue
         match = _first_agent_claim(turn["content_text"])
         if match:
@@ -2180,8 +2193,14 @@ def _unverified_completion_claims(turns):
                     examples.append(_scrub_text(excerpt).strip())
         # Checked after the claim: a runner invoked in the same message as the
         # claim has not answered yet, so it cannot back it.
-        if any(_is_verifying_call(tc) for tc in turn.get("tool_calls", [])):
-            verify_pending = True
+        for tc in turn.get("tool_calls", []):
+            if not _is_verifying_call(tc):
+                continue
+            call_id = tc.get("id")
+            if isinstance(call_id, str) and call_id:
+                pending_ids.add(call_id)
+            elif call_id is None:
+                legacy_pending = True
     return {"claims": claims, "unverified": unverified, "examples": examples}
 
 
@@ -2279,6 +2298,7 @@ def _parse_session(jsonl_path, *, is_subagent=False):
             content_text = ""
             tool_calls = []
             tool_results = []
+            tool_result_ids = []
 
             typed_text = ""
             if isinstance(content, str):
@@ -2303,6 +2323,7 @@ def _parse_session(jsonl_path, *, is_subagent=False):
                             break
                         tool_calls.append({
                             "tool": name,
+                            "id": block.get("id"),
                             "key": _tool_call_key(name, block.get("input")),
                         })
                     elif block.get("type") == "tool_result":
@@ -2316,6 +2337,7 @@ def _parse_session(jsonl_path, *, is_subagent=False):
                         result_str = str(result_content)[:2000]
                         if result_str.strip():
                             tool_results.append(result_str)
+                            tool_result_ids.append(block.get("tool_use_id"))
                         text_parts.append(result_str[:500])
                 else:
                     content_text = "\n".join(text_parts)
@@ -2350,6 +2372,7 @@ def _parse_session(jsonl_path, *, is_subagent=False):
                 "typed_text": typed_text,
                 "tool_calls": tool_calls,
                 "tool_results": tool_results,
+                "tool_result_ids": tool_result_ids,
                 "timestamp": timestamp,
                 "message_id": message_id,
             })
