@@ -167,6 +167,19 @@ remote_default_branch() {
   printf '%s\n' "${default#refs/remotes/origin/}"
 }
 
+# The base for create without one. Git allows a branch name that starts with "-", which
+# git fetch would read as an option, so a name that --branch rejects is not used.
+default_base_branch() {
+  local default
+  if default=$(remote_default_branch) && git check-ref-format --branch "$default" >/dev/null 2>&1; then
+    printf '%s\n' "$default"
+  elif ! git show-ref --verify --quiet refs/heads/main && git show-ref --verify --quiet refs/heads/master; then
+    printf 'master\n'
+  else
+    printf 'main\n'
+  fi
+}
+
 base_is_trusted_branch() {
   local base="$1" base_sha="$2" default
   case "$base" in
@@ -196,7 +209,7 @@ create_worktree() {
     shift
   done
   local branch_name="${args[0]:-}"
-  local from_branch="${args[1]:-main}"
+  local from_branch="${args[1]:-}"
   if [[ -z "$branch_name" ]]; then
     echo -e "${RED}Error: Branch name required${NC}"
     exit 1
@@ -224,6 +237,8 @@ create_worktree() {
     fi
     return
   fi
+
+  [[ -n "$from_branch" ]] || from_branch=$(default_base_branch)
 
   echo -e "${BLUE}Creating worktree: $branch_name${NC}"
   echo "  From: $from_branch"
@@ -473,7 +488,8 @@ Usage: worktree-manager.sh <command> [options]
 
 Commands:
   create [--no-env] <branch-name> [from-branch]
-                                      Create new worktree (from-branch defaults to main)
+                                      Create new worktree (from-branch defaults to
+                                      origin's default branch, else main or master)
   list | ls                           List all worktrees
   switch | go [name]                  Print registered worktree path for caller workdir
   copy-env | env [name]               Copy .env files from main repo to worktree

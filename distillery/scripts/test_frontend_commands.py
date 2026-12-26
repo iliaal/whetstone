@@ -68,6 +68,14 @@ def test_port_is_bounded_before_arithmetic(tmp_path, value, expected):
     assert resolve_port(tmp_path) == expected
 
 
+@pytest.mark.parametrize("value", ["0", "65536"])
+def test_nested_literal_out_of_range_uses_same_bounded_default(tmp_path, value):
+    launcher = f"""concurrently "sh -c 'vite --port {value}'" "node api.js" """
+    (tmp_path / "package.json").write_text(json.dumps({"scripts": {"dev": launcher}}))
+    (tmp_path / ".env").write_text("PORT=6789\n")
+    assert resolve_port(tmp_path) == "3000"
+
+
 @pytest.mark.parametrize("reverse", [False, True])
 def test_port_follows_the_selected_launcher(tmp_path, reverse):
     launchers = [("start", "vite preview -p 4299"), ("dev", "vite --port=4511")]
@@ -111,6 +119,13 @@ def test_port_accepts_literal_quoted_launcher_arguments(tmp_path, launcher):
 @pytest.mark.parametrize(
     "launcher",
     [
+        """concurrently "sh -c 'vite --port 4511'" "node api.js" """,
+        """concurrently 'sh -c "vite --port 4511"' 'node api.js'""",
+        r'concurrently "sh -c \"vite --port 4511\"" "node api.js"',
+        r'sh -c "sh -c \"sh -c \\\"vite --port 4511\\\"\""',
+        """concurrently "sh -c 'vite --port=04511' --flag" "node api.js" """,
+        """concurrently "sh -c 'vite -p 4511'; echo done" "node api.js" """,
+        """concurrently "sh -c 'vite --port 4511'" "vite --port 4822" """,
         'concurrently "vite --port 4511" "node api.js"',
         "concurrently 'vite --port 4511' 'node api.js'",
         'sh -c "vite --port=04511"',
@@ -137,6 +152,13 @@ def test_port_accepts_literal_at_end_of_quoted_command(tmp_path, launcher):
 @pytest.mark.parametrize(
     "launcher",
     [
+        """concurrently "vite --port 4511' x'" "node api.js" """,
+        """concurrently "sh -c 'vite --port 4511'abc" "node api.js" """,
+        """concurrently "sh -c 'vite --port 4511'"x "node api.js" """,
+        """concurrently "sh -c 'vite --port 4511''" "node api.js" """,
+        """concurrently "sh -c 'vite --port 4511'""",
+        """concurrently "sh -c 'vite --port 4511'"' "node api.js" """,
+        """concurrently "sh -c 'vite --port 4511' --flag""",
         'concurrently "vite --port 4511abc" "node api.js"',
         'concurrently "vite --port 4511.5" "node api.js"',
         'vite --port 4511"x"',
@@ -157,6 +179,19 @@ def test_port_skips_invalid_quote_boundary_before_later_valid_argument(tmp_path)
     launcher = 'vite --port 4511" x" --port 4822'
     (tmp_path / "package.json").write_text(json.dumps({"scripts": {"dev": launcher}}))
     assert resolve_port(tmp_path) == "4822"
+
+
+def test_port_skips_invalid_nested_quote_before_later_valid_argument(tmp_path):
+    launcher = """concurrently "sh -c 'vite --port 4511'abc" "vite --port 4822" """
+    (tmp_path / "package.json").write_text(json.dumps({"scripts": {"dev": launcher}}))
+    assert resolve_port(tmp_path) == "4822"
+
+
+def test_nested_launcher_is_read_as_data(tmp_path):
+    launcher = """concurrently "sh -c 'touch should-not-exist; vite --port 4511'" """
+    (tmp_path / "package.json").write_text(json.dumps({"scripts": {"dev": launcher}}))
+    assert resolve_port(tmp_path) == "4511"
+    assert not (tmp_path / "should-not-exist").exists()
 
 
 @pytest.mark.parametrize(

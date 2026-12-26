@@ -30,13 +30,12 @@ def census(tmp_path, *args, measure=False):
 
 @pytest.mark.parametrize("collection", [False, True])
 def test_large_report_releases_parsed_cases_as_it_reads(tmp_path, collection):
-    # In collection mode supply a repeated case identity so the existing
-    # collection evidence is bounded independently of the XML tree.
+    # Parameterized suites report distinct case IDs but the same source file.
     report = tmp_path / "report.xml"
     with report.open("w", encoding="utf-8") as stream:
         stream.write('<testsuite name="test_orders" file="test_orders.py">')
         for i in range(25000):
-            name = "test_order" if collection else f"test_order_{i}"
+            name = f"test_order_{i}"
             stream.write(f'<testcase name="{name}" classname="test_orders" '
                          'file="test_orders.py" assertions="1"/>')
         stream.write("</testsuite>")
@@ -51,7 +50,7 @@ def test_large_report_releases_parsed_cases_as_it_reads(tmp_path, collection):
     if collection:
         assert "never mentioned by any report (0 of 1)" in result.stdout
     # A cleared but still attached Element per case exceeds this generous
-    # parser-buffer budget, as does retaining every unused case identity.
+    # parser-buffer budget, as does retaining labels for every explicit path.
     assert int(result.stderr.strip()) < 1_500_000
 
 
@@ -109,3 +108,20 @@ def test_late_malformed_xml_never_prints_partial_census(tmp_path, bad):
     with pytest.raises(ET.ParseError) as exc:
         ET.parse(tmp_path / "bad.xml")
     assert result.stderr == f"junit_census: cannot read bad.xml: {exc.value}; audit input is incomplete\n"
+
+
+def test_file_evidence_does_not_fall_back_to_labels_when_path_is_present(tmp_path):
+    for name in ("test_orders.py", "test_stock.py", "test_returns.py", "test_unknown.py", "test_suite.py"):
+        (tmp_path / name).touch()
+    (tmp_path / "reports.xml").write_text(
+        '<testsuites><testsuite file="test_orders.py" name="test_unknown.py">'
+        '<testcase file="test_orders.py" classname="test_unknown" name="test_returns.py"/>'
+        '<testcase file="missing.py" classname="test_unknown" name="test_returns.py"/>'
+        '<testcase file="" classname="test_stock" name="param-1"/>'
+        '<testcase classname="test_returns" name="param-2"/>'
+        '</testsuite><testsuite name="test_suite.py"/></testsuites>', encoding="utf-8",
+    )
+    result = census(tmp_path, "reports.xml", "--test-files", "test_*.py")
+    assert result.returncode == 0, result.stderr
+    assert "never mentioned by any report (1 of 5)" in result.stdout
+    assert result.stdout.rstrip().endswith("test_unknown.py")
