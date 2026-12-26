@@ -10,7 +10,7 @@ paths: "**/*.pine"
 
 # Pine Script
 
-Look up version-specific syntax and new built-ins in the [TradingView Pine Script docs](https://www.tradingview.com/pine-script-docs/) before writing code; training data may be stale. If the script could not be compiled in TradingView, say so.
+Before writing code, read the [TradingView Pine Script docs](https://www.tradingview.com/pine-script-docs/) for the script's version. TradingView updates Pine Script frequently and training data may be stale. If the script could not be compiled in TradingView, say so.
 
 ## Syntax
 
@@ -22,7 +22,7 @@ Look up version-specific syntax and new built-ins in the [TradingView Pine Scrip
 
 ## Repainting
 
-- Say in the answer whether signals change inside a bar or wait for its close, and do the same for each requested timeframe. `barstate.isconfirmed` confirms only the chart's bar; check the offset and lookahead of `request.security()` separately.
+- Use `barstate.isconfirmed` when signals require the chart bar's closing values. It does not establish that requested higher-timeframe values are confirmed; inspect `request.security()` offsets and lookahead separately.
 - To test it, record live signals with timestamps and compare the same bars after a reload. `value[1]` is the preceding bar and does not show that an earlier value was revised.
 
 ## Limits
