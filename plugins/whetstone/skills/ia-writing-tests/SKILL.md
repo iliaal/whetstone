@@ -34,11 +34,11 @@ If tests are all you were asked for and one exposes a defect, report it and leav
 
 ## Auditing
 
-Read-only unless asked. Per test, say what stays green and which wrong implementation shows it, with `file:line`. For a doubtful or important case, break the code in a scratch copy and run the test there; say which findings you ran and which you only read.
+Read-only unless asked. Per weak test, name the wrong implementation that stays green, with `file:line`. List a test as good if it fails when the behavior in its name is removed, even if a contrived change gets past it. Try doubtful cases on broken code in a scratch copy; say which findings you ran and which you read.
 
 Do not report these as weak: a mock of something outside the program, a spy where the call itself is the contract, a test that a documented input does not throw, exact bytes where the format is the contract.
 
-Collected, executed, and blocking a merge are three separate questions. Read the CI configuration for each: skipped files, a job that may fail, a pattern that misses a directory.
+Collected, executed, and blocking a merge are separate questions: check the CI configuration for each.
 
 ## Read when it applies
 
