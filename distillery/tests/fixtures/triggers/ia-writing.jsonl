@@ -37,3 +37,7 @@
 {"prompt": "Inspect citation links in the API reference for HTTP failures.", "expect": false, "source": "audit-2026-10-25"}
 {"prompt": "Write the commit message parser in Rust.", "expect": false, "source": "audit-2026-10-25"}
 {"prompt": "Fix the parser crash in src/lexer.c.\n\nKeep the existing error wording.", "expect": false, "source": "multiline-matcher-2026-10-31"}
+{"prompt": "Draft a pull request description for the billing retry fix.", "expect": true, "source": "audit-2026-12-26"}
+{"prompt": "Check the PR description against the diff for missing migration notes.", "expect": false, "source": "audit-2026-12-26"}
+{"prompt": "Write the output to /tmp/work/plan-design.md and report blockers.", "expect": false, "source": "audit-2026-12-26"}
+{"prompt": "Write a comment to the pull request flagging the N+1 query.", "expect": false, "source": "audit-2026-12-26"}
