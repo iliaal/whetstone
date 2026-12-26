@@ -20,7 +20,7 @@ The repository's own file layout, naming, and version pins decide form.
 
 Follow each changed resource through each case below that applies.
 
-- **Who else changes this value?** Autoscaling owns `desired_count`, a deploy pipeline owns the task definition or image, a person updates an SSM parameter. Without `ignore_changes` apply resets drifted fields (`ignore_changes` covers updates only, never create or replacement).
+- **Who else changes this value?** Autoscaling owns `desired_count`, a deploy pipeline owns the task definition or image, a person updates an SSM parameter. Without `ignore_changes` apply resets drifted fields; `ignore_changes` covers updates only, so a create or replacement writes the configured placeholder again.
 - **What gets replaced or destroyed?** Immutable arguments, a changed `for_each` key, a `count` list that loses a middle item, a renamed resource without `moved`. `prevent_destroy` stops protecting once the block is deleted; use `removed` with `destroy = false` to let go of a resource.
 - **Order, on first apply and during rollout.** A function or service can start before its policy, queue, or secret value exists: add `depends_on` where no reference creates the order. The old version still runs while the new one deploys, so do not remove a permission, queue, or variable it needs in the same apply.
 - **Computed names.** Two inputs that become equal after `lower`, `replace`, or cutting share one resource or one identity; reject that in a `validation` block. A name built from a pattern instead of a reference may match nothing; tie it to the real resource or a `precondition`.
