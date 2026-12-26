@@ -1,0 +1,1 @@
+Write src/import.js: importContacts(db, stream, listId) reads a CSV upload (email,name,subscribed,born) and stores the contacts with db.upsert(); the route in src/routes.js should use it and answer with what happened. Files have up to 300,000 lines. No packages, please.
