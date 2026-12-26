@@ -1,0 +1,1 @@
+We run PostgreSQL 16. Review db/migrations/0042_ledger.sql and db/queries.sql: they go live on Monday with a rolling deploy. Only real problems, most serious first, to review.md. There is no database here.

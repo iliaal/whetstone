@@ -1,0 +1,1 @@
+Our three workers sometimes send the same newsletter mail twice, and after a crash some mails are never sent. Fix db/outbox.sql (PostgreSQL 16). Both statements are called from worker.py. There is no database here; do not install one.

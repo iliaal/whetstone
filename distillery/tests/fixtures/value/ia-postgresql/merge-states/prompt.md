@@ -1,0 +1,1 @@
+In the table parcels the states "lost" and "missing" mean the same. Write the migration that turns "missing" into "lost", and the way back in case the depot complains next week. Look at how we write migrations here. There is no database here; do not install one.
