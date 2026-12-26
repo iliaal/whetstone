@@ -27,6 +27,10 @@ from collections import Counter
 from itertools import accumulate, chain
 from pathlib import Path
 
+if sys.version_info < (3, 11):
+    print("weak_negatives: Python 3.11+ required", file=sys.stderr)
+    sys.exit(2)
+
 SKIP_DIRS = {
     "node_modules",
     "vendor",
@@ -334,7 +338,7 @@ _RS_ATOM = r'(?:[^\[\]"]|"(?:\\[\s\S]|[^"\\])*")'
 _RS_NESTED = rf"(?:{_RS_ATOM}|\[(?:{_RS_ATOM}|\[{_RS_ATOM}*\])*\])*"
 _RS_ATTR_CONTENT = rf"(?:{_RS_NESTED}|[^\]]*)"
 RS_START = re.compile(
-    rf"#\[(?:(?:\w+::)*(?:test|rstest|test_case)|quickcheck)(?>(?:\s*\((?:[^\]]*|{_RS_NESTED})\))?\])"
+    rf"#\[(?:(?:\w+::)*(?:test|rstest|test_case)|quickcheck)(?>(?:\s*\({_RS_ATTR_CONTENT}\))?\])"
     rf"(?P<attrs>(?:\s*#\[(?>{_RS_ATTR_CONTENT}\]))*)\s*"
     r"(?:pub(?:\s*\(\s*crate\s*\))?\s+)?(?:async\s+)?fn\s+(?P<name>\w+)"
 )

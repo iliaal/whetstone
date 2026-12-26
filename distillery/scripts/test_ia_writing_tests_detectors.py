@@ -1297,6 +1297,20 @@ class DetectorCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertEqual(result.stderr.strip(), "duplicate_tests: Python 3.11+ required")
 
+    @unittest.skipUnless(shutil.which("python3.10"), "python3.10 not installed")
+    def test_weak_negatives_refuses_old_python_with_a_message(self):
+        self.write("test_valid.py", "def test_sum():\n    assert sum([1, 2]) == 3\n")
+        result = subprocess.run(
+            [shutil.which("python3.10"), str(SCRIPTS / "weak_negatives.py"), "test_valid.py"],
+            cwd=self.root,
+            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stderr.strip(), "weak_negatives: Python 3.11+ required")
+
     def test_valid_unique_test_is_a_successful_scan(self):
         self.write("test_valid.py", "def test_sum():\n    assert sum([1, 2]) == 3\n")
         result = self.run_detector("duplicate_tests.py", "test_valid.py", "--json", "--jobs", "1")

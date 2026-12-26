@@ -100,6 +100,8 @@ def duplicate_detector(monkeypatch):
     ('#[test_case(vec![1], "label"; "case")]', "fn weak()"),
     ('#[test_case("[")]', "fn weak()"),
     ('#[test_case("]")]', "fn weak()"),
+    ('#[test_case(")]")]', "fn weak()"),
+    ('#[test_case(")]", 1)]', "fn weak()"),
     ('#[rstest]\n#[case("]")]', "fn weak()"),
     ("#[test_case(vec![1])]\n#[case(vec![2])]", "fn weak()"),
     ("#[rstest]\n#[case([1, 2])]", "fn weak()"),
