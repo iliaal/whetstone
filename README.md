@@ -133,7 +133,7 @@ Skills are instructions selected for the task. They guide procedures and identif
 
 | Skill | Description |
 |-------|------------|
-| [ia-agent-native-architecture](plugins/whetstone/skills/ia-agent-native-architecture/SKILL.md) | Core principles, architecture review checklist, and 15 topic references for systems where AI agents are primary actors: tool design, execution patterns, context injection, approval gates, audit trails. For designing agent systems or MCP tools. |
+| [ia-agent-native-architecture](plugins/whetstone/skills/ia-agent-native-architecture/SKILL.md) | Core principles, architecture review checklist, and 25 references covering 15 topics for systems where AI agents are primary actors: tool design, execution patterns, context injection, approval gates, audit trails. For designing agent systems or MCP tools. |
 | [ia-frontend-design](plugins/whetstone/skills/ia-frontend-design/SKILL.md) | Requires a design philosophy statement before code, detects existing design systems to match, and bans AI design cliches (purple-to-blue gradients, Space Grotesk, three-card hero layouts). Calibrates output via variance, motion, and density parameters. For work where visual identity matters. |
 | [ia-simplifying-code](plugins/whetstone/skills/ia-simplifying-code/SKILL.md) | Declutters code without changing behavior. Targets AI slop: redundant comments, unnecessary defensive checks, over-abstraction, verbose stdlib reimplementations. Applies changes in priority order and stops before touching public APIs. For cleanup after AI generation or accumulated complexity. |
 
@@ -173,7 +173,7 @@ Skills are instructions selected for the task. They guide procedures and identif
 
 | Skill | Description |
 |-------|------------|
-| [ia-brainstorming](plugins/whetstone/skills/ia-brainstorming/SKILL.md) | Hard gate: no code until a design doc is approved. Reads the codebase first, interviews one question at a time, proposes 2-3 named approaches with trade-offs, saves a structured doc to `docs/brainstorms/`. For vague requirements or multiple valid interpretations. |
+| [ia-brainstorming](plugins/whetstone/skills/ia-brainstorming/SKILL.md) | Explores what to build before coding. Grounds in existing code first, interviews to clarify open requirements, compares 2-3 alternatives only for open questions (skipping alternatives when the choice is settled), and produces either a short summary or a saved design doc in `docs/brainstorms/`. For vague requirements or multiple valid interpretations. |
 | [ia-document-review](plugins/whetstone/skills/ia-document-review/SKILL.md) | Checks a plan, spec, or ADR against the code and against itself: false claims, contradictions, arithmetic, failure cases, and hidden decisions. Reports findings with a verdict and leaves decisions to the user. |
 | [ia-writing](plugins/whetstone/skills/ia-writing/SKILL.md) | Rewrites prose while keeping every fact and stated doubt, strips chat citation leftovers, proofreads clear errors without altering tone, and flags AI tells without scoring or rewriting. Separate references for PR descriptions, changelogs and READMEs, and text that a model reads. |
 | [ia-git-worktree](plugins/whetstone/skills/ia-git-worktree/SKILL.md) | Creates and removes worktrees from a fresh base without touching the user's checkout, with rules for untrusted branches and for the stash, index, and refs that all worktrees share. Includes a manager script for several sessions in one repository. |
