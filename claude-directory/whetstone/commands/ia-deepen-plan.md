@@ -197,7 +197,7 @@ Record all interview outcomes (revised decisions, confirmed choices, anti-requir
 
 ### 8. Enhance Plan Sections
 
-Apply the `ia-planning` skill's Plan Deepening format. Preserve supported decisions; revise disproved or explicitly superseded instructions in place so the plan has one current direction. Retain decision history separately when it explains the change. Do not leave conflicting live instructions above an addendum.
+Apply the `ia-planning` skill's [Plan Deepening](../skills/ia-planning/references/plan-deepening.md) format. Preserve supported decisions; revise disproved or explicitly superseded instructions in place so the plan has one current direction. Retain decision history separately when it explains the change. Do not leave conflicting live instructions above an addendum.
 
 ### 9. Update Plan File
 
@@ -209,7 +209,7 @@ Apply the `ia-planning` skill's Plan Deepening format. Preserve supported decisi
 
 ## Output Format
 
-Update the plan file in place (or if user requests a separate file, append `-deepened` after `-plan`, e.g., `2026-01-15-feat-auth-plan-deepened.md`). The per-section enhancement format and top-level Enhancement Summary template are owned by the `ia-planning` skill's Plan Deepening section; apply them as-is.
+Update the plan file in place (or if user requests a separate file, append `-deepened` after `-plan`, e.g., `2026-01-15-feat-auth-plan-deepened.md`). The per-section enhancement format and top-level Enhancement Summary template are owned by the `ia-planning` skill's [Plan Deepening](../skills/ia-planning/references/plan-deepening.md) reference; apply them as-is.
 
 ## Quality Checks
 

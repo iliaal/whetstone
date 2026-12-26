@@ -173,7 +173,7 @@ Be thorough. Be paranoid.
 
 Read [security-patterns.md](../skills/ia-code-review/references/security-patterns.md) for grep-able detection patterns across the common vulnerability classes (deployment, config, auth, CSRF, XSS, cache, file handling and archive extraction, SQL/NoSQL injection, command/argument injection, SSRF and cross-origin credential forwarding, redirects, CORS, deserialization/XXE, weak randomness/TLS, fail-open integrity checks). Use these patterns to systematically scan the codebase.
 
-If the security-patterns reference is unavailable, apply OWASP Top 10 checks inline: injection (SQL, NoSQL, command, LDAP), broken auth, sensitive data exposure, XXE, broken access control, security misconfiguration, XSS, insecure deserialization, known vulnerable components, insufficient logging.
+If the security-patterns reference is unavailable, apply OWASP Top 10:2025 checks inline: broken access control (including SSRF), security misconfiguration, software supply chain failures, cryptographic failures, injection (SQL, NoSQL, command, XSS, LDAP), insecure design, authentication failures, software or data integrity failures, security logging and alerting failures, and mishandling of exceptional conditions (fail-open error paths).
 
 This agent provides deep security analysis. For general code reviews that include a security check as one step among many, the `ia-code-review` skill handles that broader workflow.
 

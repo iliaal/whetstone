@@ -10,7 +10,7 @@ Manage project documentation by verifying against actual codebase state: analyze
 ## Working rules
 
 - Read existing documentation and verify its claims against actual code and commands before editing.
-- Preserve request authority, external-action boundaries, proof standards, and failure-attribution rules when condensing context.
+- Before overwriting a file that Git cannot restore (untracked, ignored, has uncommitted changes, or outside a Git repository), tell the user and get confirmation (same ask mechanism as in Portability below), or write the new version beside it.
 - Do not create CONTRIBUTING.md or DOCS.md as a side effect; apply the specific workflow's creation limits.
 - Keep cross-cutting conventions discoverable in the main context file and avoid duplicated volatile facts.
 - Report actual edits and checks; do not claim snippets or external identifiers verified without checking them.
@@ -37,28 +37,6 @@ Treat these as user-request modifiers: apply when the request contains the flag 
 - `--preserve`: keep existing structure, fix inaccuracies only
 - `--minimal`: quick pass, high-level structure only
 - `--thorough`: deep analysis of all files
-
-
-## Backup Handling
-
-Before overwriting, create a unique adjacent backup path with exclusive creation (for example, `mktemp FILE.backup.XXXXXX`). Copy the source bytes into that new path. Report the backup path. If creation or copying fails, stop before overwriting the source. Never replace or auto-delete an existing backup.
-
-
-## Report Format
-
-After every operation, display a summary:
-
-```
-[OK] Updated AGENTS.md
-  - Fixed build command
-  - Added new directory to structure
-
-[OK] Updated README.md
-  - Added installation section
-  - Updated badges
-
-[--] CONTRIBUTING.md not found (skipped)
-```
 
 
 ## Verify

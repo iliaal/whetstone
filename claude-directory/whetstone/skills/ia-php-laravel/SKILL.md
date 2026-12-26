@@ -12,6 +12,8 @@ Scoped to framework-level PHP. Work on php-src internals or a native PHP extensi
 - Keep simple CRUD simple; extract cross-model orchestration only when it has a concrete use.
 - Validate and authorize at request boundaries; serialize through explicit resources and validate third-party responses.
 - Preserve deployed migration history, queued payload compatibility, and concurrent writes.
+- Normalize input before the rules run, so that the compared form is the stored form.
+- A job that a person starts and waits for refuses a second start (`ShouldBeUnique` with `uniqueId()`) and tells that person when it finally fails (`failed()`).
 - Verify cache compilation, queue execution, and HTTP behavior through their real entrypoints when those paths change.
 
 ## Code Style

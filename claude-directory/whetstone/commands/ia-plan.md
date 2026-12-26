@@ -5,7 +5,7 @@ argument-hint: "[feature description, bug report, or improvement idea]"
 
 # Create a plan for a new feature or bug fix
 
-Follow the `ia-planning` skill for phase sizing, context management, and continuity on the selected artifact. This command adds structured research, issue templates, and `docs/plans/` output.
+Follow the `ia-planning` skill for phase sizing, plan format, and continuing an existing plan. This command adds structured research, issue templates, and `docs/plans/` output.
 
 **Interaction mode:** Only explicit caller-provided non-interactive context enables pipeline mode. In that mode, replace routine questions with conservative in-scope defaults, preserve material unresolved choices in the plan, and return its exact path to the parent. `disable-model-invocation` metadata does not imply approval or headless execution.
 
@@ -95,7 +95,7 @@ Draft a clear, searchable title using conventional format (`feat:`, `fix:`, `ref
 
 Example: `feat: Add User Authentication` → `2026-01-21-feat-add-user-authentication-plan.md`
 
-Choose the detail level in Step 4 based on scope. Plans this command writes under `docs/plans/` use the detail-level templates in [workflow-plan-templates.md](../shared-references/workflow-plan-templates.md); the `ia-planning` skill's Plan Template governs `.plan/task_plan.md` execution plans. Do not restate sections here.
+Choose the detail level in Step 4 based on scope. Plans this command writes under `docs/plans/` use the detail-level templates in [workflow-plan-templates.md](../shared-references/workflow-plan-templates.md); the `ia-planning` skill's [Plan Template](../skills/ia-planning/references/plan-format.md#plan-template) governs `.plan/task_plan.md` execution plans. Do not restate sections here.
 
 ### 3. SpecFlow Analysis
 

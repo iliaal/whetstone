@@ -107,10 +107,12 @@ Does this look right?
 
 <setup_recording>
 
-**Create an invocation-owned capture directory:**
+**Create an invocation-owned capture directory outside the repository:**
 ```bash
-mkdir -p tmp &&
-  CAPTURE_DIR=$(mktemp -d -p tmp feature-video.XXXXXXXX) &&
+REPO_ROOT=$(realpath -- "$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)") &&
+  BASE_TMP=$(realpath -- "${TMPDIR:-/tmp}") &&
+  case "$BASE_TMP/" in "$REPO_ROOT/"*) BASE_TMP=/tmp ;; esac &&
+  CAPTURE_DIR=$(mktemp -d "$BASE_TMP/feature-video.XXXXXXXX") &&
   CAPTURE_DIR=$(realpath -- "$CAPTURE_DIR") &&
   mkdir -p -- "${CAPTURE_DIR:?}/videos" "$CAPTURE_DIR/screenshots" &&
   printf '%s\n' "$CAPTURE_DIR"

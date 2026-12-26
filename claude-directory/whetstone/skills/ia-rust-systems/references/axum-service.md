@@ -270,5 +270,5 @@ Serve the spec at `/openapi.json` and Swagger UI at `/docs` in non-prod environm
 
 - Don't put an `Arc<Mutex<T>>` in `AppState` for things that should be behind a DB. Shared mutable state across requests is almost always a design smell.
 - Don't use `tokio::sync::RwLock` where `arc-swap::ArcSwap` fits: config reloads, rarely-changing snapshots.
-- Don't forget `with_state` at the end of router assembly. The compiler error is confusing (E0277: `Router<AppState>: Service<...>` is not satisfied).
+- Don't forget `with_state` at the end of router assembly. Omitting it gives `E0308` (`expected Router, found Router<AppState>`) on a `-> Router` return, or `E0277` (`Router<AppState>: Service<...>` not satisfied) when passed to `axum::serve`.
 - Don't bind to `0.0.0.0` in local dev unless you mean it. Use `127.0.0.1` by default; make the bind address configurable.

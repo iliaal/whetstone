@@ -5,6 +5,54 @@ All notable changes to the whetstone plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.1] - 2026-12-26
+
+Patch: seven more skills are shorter, wrong statements in the reference files were corrected, and several scripts were fixed. 86 commits. Component counts stay at 28 skills, 18 agents, and 19 commands.
+
+### Changed
+
+- `ia-planning` scales the plan to the job: a small, clear change gets a few lines, and a plan file is written only for dependent phases or work that must survive a break. A resumed plan has its ticked items checked against the code.
+- `ia-reflect` returns a short list of reusable lessons instead of scored tables. Lines you mark with `remember:` are still saved directly.
+- `ia-pinescript` covers Pine Script v6 syntax traps, repainting, and platform limits. The performance, debugging, backtesting, visualization, and publishing sections are gone.
+- `ia-postgresql` keeps three migration rules in the skill itself and links the reference files for everything else.
+- `ia-agent-native-architecture` has one short table of its references.
+- `ia-brainstorming` compares alternatives only for choices you left open.
+- `ia-md-docs` no longer leaves `.backup.*` files in the repository. It asks before it overwrites a file that Git cannot restore.
+- `ia-writing` is a shorter guide to rewriting, proofreading, and signs of AI text.
+- `ia-code-review` puts the verdict first and leaves out lists of what was checked. Private keys and service credentials are checked before anything goes to an external reviewer.
+- `ia-receiving-code-review` declines comments that are only a matter of taste.
+- `ia-php-laravel` adds two rules: normalize input before validating it, and make jobs a person waits for unique, with a visible final failure.
+- `ia-git-worktree` puts new worktrees beside the checkout, not inside it.
+- `ia-debugging` reads the comments, tests, and callers of similar code before changing it, and reports deliberate differences instead of removing them.
+- `ia-writing-tests` counts a test as good when it fails without the behavior in its name, even if a contrived change could get past it.
+- `/ia-resolve-pr` and `ia-receiving-code-review` check that the pull request is still open. On a closed or merged one, `/ia-resolve-pr` changes nothing and replies only when you allow it.
+- `ia-design-iterator` makes the one or two changes with the most effect per pass, not all candidates.
+- `ia-security-sentinel` falls back to the OWASP Top 10 of 2025.
+
+### Fixed
+
+- `ia-writing` no longer starts on review, parser, and plan prompts that only mention a pull request description.
+- `ia-writing-tests` detector scripts find Vitest `.for` tables, `unittest` `assertRaises`, statement-form `raises`, and Rust tests with `pub`, nested brackets, or quoted cases. They report correct Pest line numbers and reject unknown `--kind` values, and `weak_negatives.py` says that it needs Python 3.11.
+- `ia-git-worktree`'s manager script starts new branches from the repository's default branch instead of a branch named `main`. Its reference commands run outside the skill file and in other shells.
+- `/ia-feature-video` records outside the repository.
+- `/ia-feature-video`, `/ia-reproduce-bug`, and `/ia-test-browser` find development ports in quoted and nested launcher commands.
+- `/ia-setup` checks for `agent-browser` instead of `edge-cdp`.
+- `ia-php-laravel` names the exact Laravel versions in which a form field can hide an uploaded file, and the versions that escape the action text in notification mails.
+- `ia-c-systems` and `ia-rust-systems` correct the statements on FMA contraction, float conversion, `with_state` errors, and what `cargo-audit` covers.
+- `ia-debugging` and `ia-verification-before-completion` correct the statements on checking out a baseline with local changes, `LD_PRELOAD` allocators, `sed -i` on symlinks, and empty `node --test` runs.
+- `ia-react-frontend`, `ia-nodejs-backend`, and `ia-terraform` narrow statements on focus after DOM moves, failed conditional writes, and `ignore_changes`.
+- `ia-agent-native-architecture` adds `--no-relative` to the Git diffs that hooks parse, so a personal Git setting cannot hide files.
+- Agents and commands name the skills and reference files that exist, with their `ia-` prefix.
+
+### Removed
+
+- Reference files `execution-handoff.md`, `goal-definition.md`, and `operational-patterns.md` of `ia-planning`, and `capture-and-routing.md` of `ia-reflect`.
+
+### For contributors
+
+- `value-check` measures whether a skill helps by running tasks with and without it, `fact-check` looks for false statements, and `reference-use` counts which reference files sessions open.
+- `validate-plugin` follows links between reference files, and session harvesting survives malformed lines.
+
 ## [6.0.0] - 2026-12-24
 
 Major: fifteen skills are much shorter, `ia-test-audit` was folded into `ia-writing-tests`, and wrong statements in the reference files were corrected. 44 commits. Component counts go from 29 skills to 28, with 18 agents and 19 commands.

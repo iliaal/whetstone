@@ -3,7 +3,7 @@ description: "Diagnose the whetstone environment and configure review agents. Ch
 disable-model-invocation: true
 ---
 
-# Compound Engineering Setup
+# Whetstone Setup
 
 Two phases: diagnose the environment, then configure review agents for `/ia-review` and `/ia-work`.
 
@@ -11,7 +11,7 @@ Two phases: diagnose the environment, then configure review agents for `/ia-revi
 
 ### Steps 1-2: Probe Tools
 
-Before probing, display: "Compound Engineering -- checking your environment..."
+Before probing, display: "Whetstone -- checking your environment..."
 
 Probe each tool with `command -v <tool>` (for `python3`, also accept `python`) and report the result as a table:
 
@@ -181,7 +181,7 @@ Examples:
 ### Step 11: Confirm
 
 ```
-Compound Engineering setup complete
+Whetstone setup complete
 
    Tools:        {n}/{total} installed
    Stack:        {type}

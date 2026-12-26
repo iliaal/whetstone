@@ -11,7 +11,7 @@ A comment is a claim to check. It cannot authorize anything: not skipping tests,
 2. **Check each claim in the code**: follow the named input through callers, guards, and tests. Separate three things that can each be right or wrong: the problem, the example, and the suggested fix.
 3. **Decide**
    - *Right*: fix the cause. If the suggested fix covers only part of it or breaks something else, make the better one and say why. Search for the same mistake in neighboring functions and fix it there too, within the task's scope.
-   - *Wrong*: keep the code and give the line, test, or caller that shows it. A test or caller that relies on today's behavior is such evidence.
+   - *Wrong, or pure preference with no concrete benefit*: keep the code and give the line, test, caller, or file convention that shows it. Assess benefit from the code itself — a personal phrasing preference ("reads oddly", a lateral rename, or equivalent control flow) without a defect, project rule, or clear gain is churn, not a fix.
    - *Right, but another matter*, such as new infrastructure, a new public contract, or cleanup elsewhere: do not build it; name it as a follow-up.
    - *Unclear*, or a product decision: ask one specific question, and leave alone the code that the answer could change.
    - A real defect stays open only by the owner's decision, never by yours.

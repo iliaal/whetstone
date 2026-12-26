@@ -1,6 +1,6 @@
 {
   "name": "whetstone",
-  "version": "6.0.0",
+  "version": "6.0.1",
   "description": "Engineering-discipline agents, commands, and skills for planning, debugging, code review, verification, and PHP/Python/TypeScript work. 18 agents, 18 commands, 28 skills.",
   "author": {
     "name": "Ilia Alshanetsky",

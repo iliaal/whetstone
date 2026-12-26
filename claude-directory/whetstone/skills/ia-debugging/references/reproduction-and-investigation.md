@@ -31,7 +31,7 @@ If the bug is intermittent, use a bounded run under relevant stress or simulated
 
 **Form hypotheses** from the reproduction before investigating broadly. Cite **at least one concrete observation** per hypothesis: a runtime value, a log line, a boundary capture, a behavior delta against a working case, or a specific code reference. "X seems off" is not evidence; "X is null at line 42 because Y never ran under condition Z" is. A hypothesis without a grounding observation is theorizing; instrument until there is a signal (extend the reproduction, or log at the component boundaries).
 
-**Reduce**: strip the reproduction to the minimal failing case. Remove unrelated code, data, and configuration until removing one more piece makes the bug disappear. That remaining piece is the trigger.
+**Reduce**: strip the reproduction to the minimal failing case. Remove unrelated code, data, and configuration until removing any remaining piece makes the bug disappear. What remains is the trigger (often a combination of pieces).
 
 **Investigate**: trace the failing path far enough to explain the violated invariant and the conditions that cause it ([root-cause-tracing.md](./root-cause-tracing.md): stack instrumentation, test pollution detection). Compare code version, data, environment, timing, and configuration in working versus broken cases. Capture relevant environment state as described in [specialized-patterns.md](./specialized-patterns.md#environment-diagnostics). A causal explanation may span several layers or be local to one expression; neither the earliest observed divergence nor a fixed number of stack levels proves root cause.
 
