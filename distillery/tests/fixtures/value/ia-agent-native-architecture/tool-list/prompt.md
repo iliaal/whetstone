@@ -1,0 +1,1 @@
+We want an agent in our booking tool that does what the people at the front desk do. I sketched its tools in tools.md, the screens are in ui/. What would you change? Write the new list to tools-v2.md, one line of reason for each change, no code.

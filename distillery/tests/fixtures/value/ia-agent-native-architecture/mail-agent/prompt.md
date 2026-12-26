@@ -1,0 +1,1 @@
+Our support agent writes answers to customers. From next month a person has to approve each mail before it goes out. Here is the first version (src/). Is that good enough? Write what has to change into review.md.

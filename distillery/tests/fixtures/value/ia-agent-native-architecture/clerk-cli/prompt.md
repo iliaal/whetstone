@@ -1,0 +1,1 @@
+Our coding agents use stock.py through their shell and keep getting it wrong: they miscount, run things twice, and once deleted an article. Improve the program for them; people use it too. `python3 stock.py --help` shows it.
