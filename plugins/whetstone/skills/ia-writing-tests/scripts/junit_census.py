@@ -208,12 +208,16 @@ def main() -> int:
             for element in report_elements(report):
                 if element.tag == "testsuite":
                     if args.test_files:
-                        mentioned.add((element.get("file", ""), (element.get("name", ""),)))
+                        file = element.get("file", "")
+                        mentioned.add((file, () if file else (element.get("name", ""),)))
                     continue
                 case = element
                 total += 1
                 if args.test_files:
-                    mentioned.add((case.get("file", ""), (case.get("classname", ""), case.get("name", ""))))
+                    file = case.get("file", "")
+                    # Explicit paths are the entire collection evidence; case labels
+                    # are only consulted when no path is supplied.
+                    mentioned.add((file, () if file else (case.get("classname", ""), case.get("name", ""))))
                 ident = "::".join(p for p in (case.get("classname"), case.get("name")) if p)
                 skip = case.find("skipped")
                 if skip is not None:
