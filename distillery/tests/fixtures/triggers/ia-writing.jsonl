@@ -41,3 +41,11 @@
 {"prompt": "Check the PR description against the diff for missing migration notes.", "expect": false, "source": "audit-2026-12-26"}
 {"prompt": "Write the output to /tmp/work/plan-design.md and report blockers.", "expect": false, "source": "audit-2026-12-26"}
 {"prompt": "Write a comment to the pull request flagging the N+1 query.", "expect": false, "source": "audit-2026-12-26"}
+{"prompt": "Write the PR description in Markdown.", "expect": true, "source": "audit-2026-12-26-repair"}
+{"prompt": "Write a PR description based on this diff.", "expect": true, "source": "audit-2026-12-26-repair"}
+{"prompt": "Generate a PR description.", "expect": true, "source": "audit-2026-12-26-repair"}
+{"prompt": "Write a pull request body.", "expect": true, "source": "audit-2026-12-26-repair"}
+{"prompt": "Shorten this MR summary before we open it.", "expect": true, "source": "audit-2026-12-26-repair"}
+{"prompt": "Review the pull request description and verify the rollout plan.", "expect": false, "source": "audit-2026-12-26-repair"}
+{"prompt": "Update the auth tests and check the PR description.", "expect": false, "source": "audit-2026-12-26-repair"}
+{"prompt": "Fix the race condition (see PR description).", "expect": false, "source": "audit-2026-12-26-repair"}
