@@ -16,6 +16,7 @@ Write the smallest plan that lets the work go right. A small, clear change needs
 - Read the code, its tests, and the project's own commands first. Name concrete files, values, and commands.
 - Let each phase end in something that runs, together with its tests. Put the decisions most likely to change on review first.
 - Ask only about choices that change what the user gets. Decide the rest and say what was chosen.
+- For significant new trust boundaries, auth, payments, or external APIs, plan a security threat-model review before the implementation, and put what it must settle into the plan.
 - Never weaken a criterion to match unfinished code, and add no checks or structure nobody needs.
 - If only a plan was asked for, stop after it. If the implementation is authorized too, go on.
 
