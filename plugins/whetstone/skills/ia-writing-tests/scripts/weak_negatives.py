@@ -359,6 +359,74 @@ RS_DETAIL = re.compile(
     r"unwrap_err\(\)|\.err\(\)|to_string\(\)|expect_err|Err\(\s*[A-Z]\w*(?:::\w+)+|contains\("
 )
 
+# An assertion's optional diagnostic message is only printed on failure; it
+# does not constrain the error. Recognize a top-level comma after is_err(),
+# not an argument inside another call. Reuse the attribute literal grammar,
+# and skip comments (including Rust's nested block comments).
+_RS_ASSERT_TOKEN = re.compile(
+    rf"(?P<assert_open>\bassert\s*!\s*[(\[{{])|(?P<comment>//[^\n]*|/\*)"
+    rf"|(?P<turbofish>::\s*<)|->|=>|(?P<punct>[()\[\]{{}},<>])|(?P<space>\s+)"
+    rf"|{_rs_atom('assert_raw')}"
+)
+_RS_MESSAGE_SUFFIX = re.compile(r"\.is_err\s*\(\s*\)\s*$")
+_RS_COMMENT_EDGE = re.compile(r"/\*|\*/")
+_RS_CLOSERS = {"(": ")", "[": "]", "{": "}"}
+
+
+def _rs_message_status(body: str) -> str | None:
+    if not re.search(r"\.is_err\s*\(\s*\)\s*(?:,|/)", body):
+        return None
+    position = 0
+    assertion = argument = end = None
+    stack: list[str] = []
+    while position < len(body):
+        token = _RS_ASSERT_TOKEN.match(body, position)
+        if token is None:
+            position += 1
+            continue
+        position = token.end()
+        if token.group("comment"):
+            if token.group() == "/*":
+                depth = 1
+                while depth and (edge := _RS_COMMENT_EDGE.search(body, position)):
+                    depth += 1 if edge.group() == "/*" else -1
+                    position = edge.end()
+                if depth:
+                    break
+            continue
+        if token.group("space"):
+            continue
+        if token.group("assert_open"):
+            if assertion is None:
+                assertion, argument, end = token.start(), position, position
+                stack.clear()
+                continue
+            stack.append(_RS_CLOSERS[token.group()[-1]])
+        elif assertion is not None and token.group("turbofish"):
+            stack.append(">")
+        elif assertion is not None and (punct := token.group("punct")):
+            if punct in _RS_CLOSERS:
+                stack.append(_RS_CLOSERS[punct])
+            elif punct == "<" and (stack and stack[-1] == ">" or end == argument):
+                # Nested generic parameters or a leading qualified path;
+                # ordinary comparison operators do not open delimiters.
+                stack.append(">")
+            elif stack and punct == stack[-1]:
+                stack.pop()
+            elif not stack and punct == "," and argument is not None:
+                assert end is not None
+                value = body[argument:end].strip()
+                if not value.startswith("!") and _RS_MESSAGE_SUFFIX.search(value):
+                    return body[assertion:position]
+                # Keep skipping the macro until its closing delimiter; an
+                # assertion in its failure-only message is not a test check.
+                argument = None
+            elif punct in (")", "]", "}") and not stack:
+                assertion = None
+        if assertion is not None:
+            end = position
+    return None
+
 
 def scan_rust(path: str, text: str) -> list[Hit]:
     hits: list[Hit] = []
@@ -390,8 +458,10 @@ def scan_rust(path: str, text: str) -> list[Hit]:
             leading.append(prior)
         if "#[should_panic]" in attrs or any("#[should_panic]" in p for p in leading):
             hits.append((path, line, "should-panic", name, "#[should_panic] without expected ="))
-        if (m := RS_IS_ERR.search(body)) and not RS_DETAIL.search(body):
-            hits.append((path, line, "status-only", name, m.group(0)[:140]))
+        m = RS_IS_ERR.search(body)
+        status = m.group(0) if m else _rs_message_status(body)
+        if status and not RS_DETAIL.search(body):
+            hits.append((path, line, "status-only", name, status[:140]))
     return hits
 
 
