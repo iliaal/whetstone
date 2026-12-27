@@ -2598,10 +2598,27 @@ def _write_snapshot(path, chunks, *, prefix, suffix):
             temporary.unlink(missing_ok=True)
 
 
-def _write_harvest_snapshot(path, examples):
-    """Publish one complete JSONL snapshot without truncating the previous one."""
-    _write_snapshot(path, (json.dumps(example) + "\n" for example in examples),
-                    prefix=".sessions-", suffix=".jsonl")
+def _spool_harvest_example(spool_dir, snapshots, skill_name, example):
+    """Stage an eval row, keeping only file paths and counts in memory."""
+    if skill_name not in snapshots:
+        # Use an internal numeric name, not a transcript-derived path.
+        snapshots[skill_name] = {
+            "spool": spool_dir / f"{len(snapshots)}.jsonl",
+            "signals": Counter(),
+        }
+    snapshot = snapshots[skill_name]
+    row = json.dumps(example) + "\n"
+    # Open only for this append: a corpus may contain many skill identities.
+    with snapshot["spool"].open("a", encoding="utf-8") as handle:
+        if handle.write(row) != len(row):
+            raise OSError("Incomplete harvest spool write")
+    snapshot["signals"][example["signal"]] += 1
+
+
+def _write_harvest_snapshot(path, spool):
+    """Publish staged JSONL through the existing atomic snapshot writer."""
+    with spool.open(encoding="utf-8") as rows:
+        _write_snapshot(path, rows, prefix=".sessions-", suffix=".jsonl")
 
 
 def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, include_stale=False):
@@ -2623,11 +2640,6 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
         return {"error": "no projects directory"}
 
     manifest = _load_skill_manifest()
-    stale_count = 0
-    model_stale_count = 0
-    synthetic_count = 0
-    maintenance_count = 0
-
     session_files = []
     subagent_files = []
 
@@ -2655,7 +2667,27 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
                       ((path, True) for path in subagent_files))
     print(f"Found {len(session_files)} sessions, {len(subagent_files)} subagent traces", file=sys.stderr)
 
-    skill_examples = defaultdict(list)
+    # Stage away from live datasets. The scratch directory is private and
+    # removed on normal exit or exception, including KeyboardInterrupt.
+    # Prefer the output directory's parent to avoid filling system /tmp.
+    # An existing writable dataset may have a read-only parent, or its
+    # parent may not exist yet, so do not require a new directory there.
+    try:
+        staging = tempfile.TemporaryDirectory(prefix=".harvest-", dir=EVAL_DATA_DIR.parent)
+    except OSError:
+        staging = tempfile.TemporaryDirectory(prefix=".harvest-")
+    with staging as spool:
+        return _harvest_session_files(all_files, manifest, skill_filter, min_turns,
+                                      include_stale, Path(spool))
+
+
+def _harvest_session_files(all_files, manifest, skill_filter, min_turns,
+                           include_stale, spool_dir):
+    stale_count = 0
+    model_stale_count = 0
+    synthetic_count = 0
+    maintenance_count = 0
+    snapshots = {}
     stats = {
         "files_parsed": 0,
         "files_skipped": 0,
@@ -2731,32 +2763,34 @@ def harvest_sessions(project_filter=None, skill_filter=None, min_turns=3, includ
                 if not include_stale and example.get("project") in _PRE_RENAME_PROJECT_PATHS:
                     stale_count += 1
                     continue
-                skill_examples[skill_name].append(example)
+                _spool_harvest_example(spool_dir, snapshots, skill_name, example)
 
         # For main sessions (no injection), still useful as general task examples
         # but don't attribute to any specific skill
         elif not parsed["is_subagent"] and skill_filter in (None, "", "_unattributed"):
             example = _build_eval_example(parsed)
-            skill_examples["_unattributed"].append(example)
+            _spool_harvest_example(spool_dir, snapshots, "_unattributed", example)
 
     EVAL_DATA_DIR.mkdir(parents=True, exist_ok=True)
     written = {}
 
-    for skill_name, examples in sorted(skill_examples.items()):
+    for skill_name, snapshot in sorted(snapshots.items()):
         skill_dir = EVAL_DATA_DIR / skill_name
         skill_dir.mkdir(parents=True, exist_ok=True)
         out_path = skill_dir / "sessions.jsonl"
 
-        _write_harvest_snapshot(out_path, examples)
+        _write_harvest_snapshot(out_path, snapshot["spool"])
 
+        signals = snapshot["signals"]
+        count = sum(signals.values())
         written[skill_name] = {
-            "count": len(examples),
-            "positive": sum(1 for e in examples if e["signal"] == "positive"),
-            "negative": sum(1 for e in examples if e["signal"] == "negative"),
-            "ambiguous": sum(1 for e in examples if e["signal"] == "ambiguous"),
+            "count": count,
+            "positive": signals["positive"],
+            "negative": signals["negative"],
+            "ambiguous": signals["ambiguous"],
             "path": str(out_path),
         }
-        print(f"  {skill_name}: {len(examples)} examples → {out_path}", file=sys.stderr)
+        print(f"  {skill_name}: {count} examples → {out_path}", file=sys.stderr)
 
     if stale_count:
         print(f"  Filtered {stale_count} stale examples (use --include-stale to include)", file=sys.stderr)

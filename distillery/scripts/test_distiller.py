@@ -3149,6 +3149,120 @@ class TestHarvestSessions:
         assert {row["task_input"] for row in rows} == {"render invoice 1", "render invoice 2"}
         assert list(directory.iterdir()) == [snapshot]
 
+    def test_harvest_does_not_retain_every_output_row(self):
+        import tracemalloc
+
+        # Each trace yields about 12 KiB of evaluated work. This exercises the
+        # real JSONL parser, attribution, output construction and publication.
+        for i in range(300):
+            project = self.projects / f"project-{i % 5}"
+            project.mkdir(exist_ok=True)
+            records = [
+                {"type": "user", "sessionId": f"session-{i:03}",
+                 "message": {"role": "user", "content": f"Compare inventory {i}"}},
+                *({"type": "assistant", "message": {"role": "assistant",
+                    "content": f"Inventory section {j}: " + "item details " * 300}}
+                  for j in range(3)),
+                {"type": "user", "message": {"role": "user", "content": "Looks good, thanks."}},
+            ]
+            (project / f"session-{i:03}.jsonl").write_text(
+                "".join(json.dumps(record) + "\n" for record in records), encoding="utf-8",
+            )
+        tracemalloc.start()
+        try:
+            result = distiller.harvest_sessions()
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+
+        snapshot = self.eval_dir / "_unattributed" / "sessions.jsonl"
+        assert snapshot.stat().st_size > 3_000_000
+        assert result["total_examples"] == 300
+        assert result["skills"]["_unattributed"]["positive"] == 300
+        assert peak < 2 * 1024 * 1024, f"peak traced Python allocation: {peak}"
+        assert not list(self.eval_dir.parent.glob(".harvest-*"))
+        with snapshot.open(encoding="utf-8") as rows:
+            assert len({json.loads(row)["session_id"] for row in rows}) == 300
+
+    def test_harvest_spool_failure_preserves_all_skill_snapshots(self, monkeypatch):
+        for name in ("skill-x", "skill-y"):
+            directory = self.eval_dir / name
+            directory.mkdir(parents=True)
+            (directory / "sessions.jsonl").write_text("previous snapshot\n")
+        _write_subagent_session(self.projects, "project", "session-a", "agent-a",
+                                ["skill-x"], task="render invoice")
+        _write_subagent_session(self.projects, "project", "session-b", "agent-b",
+                                ["skill-y"], task="calculate totals")
+        original_dumps = json.dumps
+
+        def fail_second(row, *args, **kwargs):
+            if isinstance(row, dict) and row.get("task_input") == "calculate totals":
+                # Earlier skill is staged, not published.
+                raise OSError("simulated staging failure")
+            return original_dumps(row, *args, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(distiller.json, "dumps", fail_second)
+            with pytest.raises(OSError, match="simulated staging failure"):
+                distiller.harvest_sessions()
+        for name in ("skill-x", "skill-y"):
+            directory = self.eval_dir / name
+            snapshot = directory / "sessions.jsonl"
+            assert snapshot.read_text() == "previous snapshot\n"
+            assert list(directory.iterdir()) == [snapshot]
+        assert not list(self.eval_dir.parent.glob(".harvest-*"))
+        result = distiller.harvest_sessions()
+        assert result["total_examples"] == 2
+        assert not list(self.eval_dir.parent.glob(".harvest-*"))
+
+    def test_harvest_spool_falls_back_if_output_parent_cannot_host_it(self, tmp_path, monkeypatch):
+        self._build_tree()
+        fallback = tmp_path / "scratch"
+        fallback.mkdir()
+        original = tempfile.TemporaryDirectory
+        attempts = []
+
+        def temporary_directory(*args, **kwargs):
+            attempts.append(kwargs.get("dir"))
+            if kwargs.get("dir") == self.eval_dir.parent:
+                raise PermissionError("simulated read-only parent")
+            return original(*args, **kwargs, dir=fallback)
+
+        monkeypatch.setattr(distiller.tempfile, "TemporaryDirectory", temporary_directory)
+        result = distiller.harvest_sessions()
+        assert attempts == [self.eval_dir.parent, None]
+        assert result["total_examples"] == 1
+        assert (self.eval_dir / "skill-x" / "sessions.jsonl").exists()
+        assert list(fallback.iterdir()) == []
+
+    def test_harvest_short_spool_write_never_publishes_partial_row(self, monkeypatch):
+        from contextlib import contextmanager
+
+        self._build_tree()
+        directory = self.eval_dir / "skill-x"
+        directory.mkdir(parents=True)
+        snapshot = directory / "sessions.jsonl"
+        snapshot.write_text("previous snapshot\n")
+        original_open = Path.open
+
+        @contextmanager
+        def open_short(path, mode="r", *args, **kwargs):
+            with original_open(path, mode, *args, **kwargs) as handle:
+                if mode == "a" and path.parent.name.startswith(".harvest-"):
+                    class ShortWriter:
+                        def write(self, row):
+                            return handle.write(row[:-1])
+                    yield ShortWriter()
+                else:
+                    yield handle
+
+        monkeypatch.setattr(Path, "open", open_short)
+        with pytest.raises(OSError, match="Incomplete harvest spool write"):
+            distiller.harvest_sessions()
+        assert snapshot.read_bytes() == b"previous snapshot\n"
+        assert list(directory.iterdir()) == [snapshot]
+        assert not list(self.eval_dir.parent.glob(".harvest-*"))
+
     def test_harvest_rename_failure_keeps_existing_snapshot(self, monkeypatch):
         self._build_tree()
         directory = self.eval_dir / "skill-x"
