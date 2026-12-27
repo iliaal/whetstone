@@ -63,6 +63,73 @@ class DetectorCliTests(unittest.TestCase):
         rows = re.findall(r"^[^:\n]+:(\d+)  \[([\w-]+)\]  (.+?)  -- ", result.stdout, re.MULTILINE)
         return [(int(line), kind, test) for line, kind, test in rows]
 
+    def test_unittest_status_comparisons_ignore_failure_diagnostics(self):
+        cases = [
+            ("self.assertEqual(result.returncode, 2)", True),
+            ("self.assertEqual(2, result.returncode, 'wrong guard refused')", True),
+            ("self.assertEqual(response.status_code, 403, msg='expected the auth guard')", True),
+            ("self.assertEqual(second=404, first=response.status_code, msg='not found')", True),
+            ("self.assertNotEqual(result.returncode, 0, result.stderr)", True),
+            ("self.assertNotEqual(0, result.exit_code, msg='expected refusal')", True),
+            ("self.assertNotEqual(first=0, second=rc)", True),
+            ("self.assertEqual(result.returncode, 0)", False),
+            ("self.assertEqual(response.status_code, 200)", False),
+            ("self.assertNotEqual(response.status_code, 0)", False),
+            ("self.assertNotEqual(result.returncode, 1)", False),
+            ("self.assertEqual(result.returncode, True)", False),
+            ("self.assertEqual(result.returncode, 2, second=2)", False),
+            ("self.assertEqual(result.returncode, typo=2)", False),
+            ("self.assertEqual(result.returncode, 2, typo=3)", False),
+            ("self.assertEqual(result.returncode)", False),
+            ("self.assertEqual(result.returncode, 2, 'msg', 'extra')", False),
+            ("self.assertEqual(result.returncode, 2, *messages)", False),
+            ("self.assertEqual(*operands)", False),
+            ("self.assertEqual(result.returncode, **operands)", False),
+            ("other.assertEqual(result.returncode, 2)", False),
+            ("assertEqual(result.returncode, 2)", False),
+        ]
+        for statement, weak in cases:
+            with self.subTest(statement=statement):
+                source = f"class Tests:\n    def test_refusal(self):\n        {statement}\n"
+                self.assertEqual(self.weak_rows("test.py", source),
+                                 [(3, "status-only", "test_refusal")] if weak else [])
+
+    def test_unittest_status_comparisons_keep_real_detail_and_neighbor_boundaries(self):
+        cases = [
+            ("self.assertIn('bad', result.stderr)", False),
+            ("self.assertEqual(result.stderr, 'bad')", False),
+            ("self.assertRegex(text=result.stderr, expected_regex='bad')", False),
+            ("self.assertNotRegex(result.stderr, 'bad')", False),
+            ("self.assertNotIn('bad', result.stderr)", False),
+            ("self.assertTrue(result.stderr.startswith('bad'))", False),
+            ("self.assertFalse(result.stderr.startswith('bad'))", False),
+            ("assert 'bad' in result.stderr", False),
+            ("self.assertEqual(1, 1, 'a diagnostic is not refusal evidence')", True),
+            ("self.assertTrue(True, msg='a diagnostic is not refusal evidence')", True),
+            ("self.assertEqual(result.returncode, 0, msg='prior success')", True),
+            ("self.assertIn(1, [1], msg='a diagnostic is not refusal evidence')", True),
+        ]
+        for statement, weak in cases:
+            with self.subTest(statement=statement):
+                source = ("class Tests:\n    def test_refusal(self):\n"
+                          "        self.assertEqual(result.returncode, 2, 'expected failure')\n"
+                          f"        {statement}\n"
+                          "    def test_detailed(self):\n"
+                          "        self.assertEqual(result.returncode, 2)\n"
+                          "        self.assertIn('bad', result.stderr)\n")
+                self.assertEqual(self.weak_rows("test.py", source),
+                                 [(3, "status-only", "test_refusal")] if weak else [])
+
+    def test_unittest_status_does_not_replace_preexisting_native_assert_location(self):
+        source = ("def test_native(self):\n"
+                  "    self.assertEqual(result.returncode, 2)\n"
+                  "    assert result.returncode != 0\n"
+                  "async def test_async(self):\n"
+                  "    if True:\n"
+                  "        self.assertNotEqual(result.returncode, 0)\n")
+        self.assertEqual(self.weak_rows("test.py", source),
+                         [(3, "status-only", "test_native"), (6, "status-only", "test_async")])
+
     def test_pest_hits_name_the_line_of_the_test(self):
         body = "function () { $this->get('/x')->assertForbidden(); });\n"
         source = f"<?php\n\nit('a', {body}\n\n    test('b', {body}\t\r\nit('c', {body}"

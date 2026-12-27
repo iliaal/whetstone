@@ -131,7 +131,10 @@ def _is_exit_name(node: ast.AST) -> bool:
 def _py_status_assert(test: ast.AST) -> bool:
     if not isinstance(test, ast.Compare) or len(test.ops) != 1:
         return False
-    left, right, op = test.left, test.comparators[0], test.ops[0]
+    return _py_status_compare(test.left, test.comparators[0], test.ops[0])
+
+
+def _py_status_compare(left: ast.AST, right: ast.AST, op: ast.cmpop) -> bool:
     if isinstance(op, ast.Eq):
         if (attr := _status_name(left)) is not None and _is_refusal_value(attr, right):
             return True
@@ -141,7 +144,51 @@ def _py_status_assert(test: ast.AST) -> bool:
     return False
 
 
-def _py_detail_checked(func: ast.AST) -> bool:
+# unittest.TestCase uses these operand names and a separate optional msg.
+# Recognize only direct self calls; this is not general method resolution.
+_PY_UNITTEST_ARGS = {
+    "assertEqual": ("first", "second"),
+    "assertNotEqual": ("first", "second"),
+    "assertIn": ("member", "container"),
+    "assertNotIn": ("member", "container"),
+    "assertRegex": ("text", "expected_regex"),
+    "assertNotRegex": ("text", "unexpected_regex"),
+    "assertTrue": ("expr",),
+    "assertFalse": ("expr",),
+}
+
+
+def _py_unittest_args(call: ast.Call) -> tuple[str, list[ast.AST]] | None:
+    target = call.func
+    if not (isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name)
+            and target.value.id == "self" and target.attr in _PY_UNITTEST_ARGS):
+        return None
+    names = (*_PY_UNITTEST_ARGS[target.attr], "msg")
+    if len(call.args) > len(names) or any(isinstance(arg, ast.Starred) for arg in call.args):
+        return None
+    bound = dict(zip(names, call.args))
+    for kw in call.keywords:
+        if kw.arg not in names or kw.arg in bound:
+            return None
+        bound[kw.arg] = kw.value
+    if any(name not in bound for name in names[:-1]):
+        return None
+    return target.attr, [bound[name] for name in names[:-1]]
+
+
+def _py_unittest_status(call: ast.Call) -> bool:
+    parsed = _py_unittest_args(call)
+    if parsed is None:
+        return False
+    method, args = parsed
+    if method == "assertEqual":
+        return _py_status_compare(*args, ast.Eq())
+    if method == "assertNotEqual":
+        return _py_status_compare(*args, ast.NotEq())
+    return False
+
+
+def _py_detail_checked(func: ast.AST, *, unittest_status: bool = False) -> bool:
     for node in ast.walk(func):
         if isinstance(node, ast.Assert) and not _py_status_assert(node.test):
             test = node.test
@@ -154,6 +201,22 @@ def _py_detail_checked(func: ast.AST) -> bool:
                 return True
         if isinstance(node, ast.Call):
             name = ast.unparse(node.func)
+            if unittest_status and (parsed := _py_unittest_args(node)) is not None:
+                method, operands = parsed
+                # A status comparison's diagnostic is only printed if the
+                # assertion fails. It cannot distinguish which guard refused.
+                if method in ("assertEqual", "assertNotEqual") and any(
+                    _status_name(arg) is not None for arg in operands
+                ):
+                    continue
+                if any(
+                    isinstance(n, ast.Name | ast.Attribute)
+                    and PY_DETAIL_WORDS.search(n.id if isinstance(n, ast.Name) else n.attr)
+                    or isinstance(n, ast.Constant) and isinstance(n.value, str | bytes) and len(n.value) >= 6
+                    for arg in operands for n in ast.walk(arg)
+                ):
+                    return True
+                continue
             if "raises" in name and any(k.arg == "match" for k in node.keywords):
                 return True
             if PY_CHECKER_CALL.search(name) and any(
@@ -192,7 +255,7 @@ def scan_python(path: str, text: str) -> list[Hit]:
     for func in _functions(tree):
         if not func.name.startswith("test"):
             continue
-        status_line = None
+        status_line = unittest_line = None
         for node in ast.walk(func):
             if isinstance(node, ast.Assert):
                 if _py_status_assert(node.test) and status_line is None:
@@ -206,6 +269,11 @@ def scan_python(path: str, text: str) -> list[Hit]:
                     ]
                     if len(ins) >= 2:
                         hits.append((path, node.lineno, "or-alternative", func.name, ast.unparse(t)[:140]))
+            if (unittest_line is None and isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr in ("assertEqual", "assertNotEqual")
+                    and _py_unittest_status(node)):
+                unittest_line = node.lineno
             if isinstance(node, ast.With | ast.AsyncWith):
                 for item in node.items:
                     call = item.context_expr
@@ -235,6 +303,10 @@ def scan_python(path: str, text: str) -> list[Hit]:
         if status_line is not None and not _py_detail_checked(func):
             hits.append(
                 (path, status_line, "status-only", func.name, "status/exit code is the only refusal evidence")
+            )
+        elif status_line is None and unittest_line is not None and not _py_detail_checked(func, unittest_status=True):
+            hits.append(
+                (path, unittest_line, "status-only", func.name, "status/exit code is the only refusal evidence")
             )
     return hits
 
