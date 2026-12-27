@@ -125,3 +125,39 @@ def test_file_evidence_does_not_fall_back_to_labels_when_path_is_present(tmp_pat
     assert result.returncode == 0, result.stderr
     assert "never mentioned by any report (1 of 5)" in result.stdout
     assert result.stdout.rstrip().endswith("test_unknown.py")
+
+
+@pytest.mark.parametrize("limit", [0, 1, 4])
+def test_detail_limit_keeps_counts_and_first_examples_across_reports(tmp_path, limit):
+    for part in range(2):
+        report = tmp_path / f"report-{part}.xml"
+        with report.open("w", encoding="utf-8") as stream:
+            stream.write("<testsuite>")
+            for i in range(12500):
+                name = f"test_inventory[{part}-{i}]"
+                if i % 4 == 0:
+                    stream.write(f'<testcase name="{name}" assertions="0"><skipped message="service offline"/></testcase>')
+                elif i % 4 == 1:
+                    stream.write(f'<testcase name="{name}" assertions="0"><skipped>optional service</skipped></testcase>')
+                elif i % 4 == 2:
+                    stream.write(f'<testcase name="{name}" assertions="0"><failure/></testcase>')
+                else:
+                    stream.write(f'<testcase name="{name}" assertions="0"/>')
+            stream.write("</testsuite>")
+    result = census(tmp_path, "report-0.xml", "report-1.xml", "--limit", str(limit), measure=True)
+    assert result.returncode == 0, result.stderr
+    assert "testcases 25000  skipped 12500  failed/errored 6250" in result.stdout
+    assert "skip reasons (2 distinct)" in result.stdout
+    assert "zero assertions (12500)" in result.stdout
+    expected = []
+    for reason, offset in [("service offline", 0), ("optional service", 1)][:limit]:
+        expected.append(f" 6250  {reason}")
+        expected.extend(f"         e.g. test_inventory[0-{i}]" for i in range(offset, offset + 12, 4))
+    # Equal-sized reason groups are ordered by first occurrence, not alphabetically.
+    details = result.stdout.split("tool the gate never installs) makes every test under it dead in the gate.\n")[1]
+    reason_lines, zero_lines = details.split("\n== executed tests reporting zero assertions (12500)\n")
+    assert reason_lines.splitlines() == expected
+    assert zero_lines.splitlines() == [f"  test_inventory[0-{i}]" for i in (2, 3, 6, 7)[:limit]]
+    # Only a few samples per reason and the first limit zero-assertion IDs
+    # should survive, independently of the number of cases in the report.
+    assert int(result.stderr.strip()) < 1_200_000

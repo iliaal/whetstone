@@ -22,7 +22,7 @@ import posixpath
 import re
 import sys
 import xml.etree.ElementTree as ET
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 SKIP_DIRS = {
@@ -198,7 +198,10 @@ def main() -> int:
         parser.error("--limit must be non-negative")
 
     total = skipped = failed = 0
-    skips: dict[str, list[str]] = defaultdict(list)
+    # Only the counts and displayed examples are needed after streaming.
+    skip_counts: Counter[str] = Counter()
+    skip_examples: dict[str, list[str]] = defaultdict(list)
+    zero_count = 0
     zero_assertions: list[str] = []
     mentioned: set[tuple[str, tuple[str, ...]]] = set()
     counts_assertions = False
@@ -218,19 +221,26 @@ def main() -> int:
                     # Explicit paths are the entire collection evidence; case labels
                     # are only consulted when no path is supplied.
                     mentioned.add((file, () if file else (case.get("classname", ""), case.get("name", ""))))
-                ident = "::".join(p for p in (case.get("classname"), case.get("name")) if p)
                 skip = case.find("skipped")
                 if skip is not None:
                     skipped += 1
                     reason = (skip.get("message") or skip.text or "(no reason)").strip()
                     reason = re.sub(r"\s+", " ", reason)[:200]
-                    skips[reason].append(ident)
+                    skip_counts[reason] += 1
+                    if args.limit and skip_counts[reason] <= 3:
+                        skip_examples[reason].append(
+                            "::".join(p for p in (case.get("classname"), case.get("name")) if p)
+                        )
                 elif case.find("failure") is not None or case.find("error") is not None:
                     failed += 1
                 if case.get("assertions") is not None:
                     counts_assertions = True
                 if case.get("assertions") == "0" and skip is None:
-                    zero_assertions.append(ident)
+                    zero_count += 1
+                    if len(zero_assertions) < args.limit:
+                        zero_assertions.append(
+                            "::".join(p for p in (case.get("classname"), case.get("name")) if p)
+                        )
         except (OSError, ET.ParseError) as error:
             print(f"junit_census: cannot read {report}: {error}; audit input is incomplete", file=sys.stderr)
             return 2
@@ -244,17 +254,17 @@ def main() -> int:
 
     print(f"testcases {total}  skipped {skipped}  failed/errored {failed}")
 
-    print(f"\n== skip reasons ({len(skips)} distinct)")
+    print(f"\n== skip reasons ({len(skip_counts)} distinct)")
     print("A reason that is constant in the gate environment (build profile, unset env var,")
     print("tool the gate never installs) makes every test under it dead in the gate.")
-    for reason, cases in sorted(skips.items(), key=lambda kv: -len(kv[1]))[: args.limit]:
-        print(f"{len(cases):5d}  {reason}")
-        for ident in cases[:3]:
+    for reason, count in skip_counts.most_common(args.limit):
+        print(f"{count:5d}  {reason}")
+        for ident in skip_examples[reason]:
             print(f"         e.g. {ident}")
 
     if counts_assertions:
-        print(f"\n== executed tests reporting zero assertions ({len(zero_assertions)})")
-        for ident in zero_assertions[: args.limit]:
+        print(f"\n== executed tests reporting zero assertions ({zero_count})")
+        for ident in zero_assertions:
             print(f"  {ident}")
 
     unmatched: list[str] = []
