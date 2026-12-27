@@ -107,8 +107,16 @@ class DetectorCliTests(unittest.TestCase):
             with self.subTest(statement=statement):
                 rows = self.weak_rows("test_a.py", f"def test_a(self):\n    {statement}\n")
                 self.assertEqual(rows, [(2, "bare-throw", "test_a")] * count)
-        source = "def test_a(self):\n    with self.assertRaises(ValueError) as caught:\n        f()\n    check(caught)\n"
-        self.assertEqual(self.weak_rows("test_a.py", source), [])
+        for target, check, count in (
+            ("caught", "check(caught)", 0),
+            ("self.cm", "self.assertIn('x', str(self.cm.exception))", 0),
+            ("seen['cm']", "check(seen['cm'])", 0),
+            ("self.cm", "check(self.other, cm)", 1),
+            ("self.cm", "self.cm = None", 1),
+        ):
+            with self.subTest(target=target, check=check):
+                source = f"def test_a(self):\n    with self.assertRaises(ValueError) as {target}:\n        f()\n    {check}\n"
+                self.assertEqual(self.weak_rows("test_a.py", source), [(2, "bare-throw", "test_a")] * count)
 
     def test_detectors_refuse_an_unknown_kind(self):
         body = "    with pytest.raises(ValueError): f()\n"

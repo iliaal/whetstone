@@ -217,8 +217,10 @@ def scan_python(path: str, text: str) -> list[Hit]:
                         and _expects_generic(call.args[0])
                     ):
                         var = item.optional_vars
+                        # `var` may also be an attribute, as in `as self.cm`.
+                        target = var and ast.unparse(var)
                         used = var is not None and any(
-                            isinstance(n, ast.Name) and n.id == ast.unparse(var) and n is not var
+                            isinstance(n, type(var)) and isinstance(n.ctx, ast.Load) and ast.unparse(n) == target
                             for stmt in func.body
                             for n in ast.walk(stmt)
                             if stmt is not node
