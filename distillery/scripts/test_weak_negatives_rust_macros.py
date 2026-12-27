@@ -192,7 +192,7 @@ fn detailed() {{ assert!(run().unwrap_err().to_string().contains("bad")); }}
 
 
 def test_later_assert_message_does_not_hide_test_declaration(tmp_path):
-    # The message is not itself a status-only candidate, but the declaration
+    # The second test checks error detail, but its declaration
     # must still delimit the previous test rather than borrowing its detail.
     source = """#[test]
 fn first() { assert!(run().is_err()); }
@@ -211,3 +211,65 @@ def test_raw_literals_do_not_promote_helper(tmp_path):
 fn helper() { assert!(run().is_err()); }
 '''
     assert scan(tmp_path, source) == []
+
+
+@pytest.mark.parametrize("assertion", [
+    'assert!(run().is_err(), "expected rejection");',
+    'assert!(run().is_err(), "still accepted {}", value);',
+    'assert!(run().is_err(),);',
+    'assert![run().is_err(), "expected rejection"];',
+    'assert!{run().is_err(), "expected rejection"};',
+    'assert!(\n    run_with(1, nested(2, [3, 4])).is_err(),\n    "failed to reject"\n);',
+    'assert!(run(r#"embedded ) , ]"#).is_err() /* note */, "expected rejection");',
+    'assert!(run(/* outer /* nested */ comment */ 3).is_err(), "expected rejection");',
+    'assert!(run::<Vec<A>, fn() -> B>().is_err(), "expected rejection");',
+    'assert!(<Value as Convert<A, B>>::run().is_err(), "expected rejection");',
+    'assert ! (run().is_err ( ), "expected rejection");',
+    'assert!(run().is_err() // refusal\n, "expected rejection");',
+])
+def test_rust_status_only_assertion_with_diagnostic(tmp_path, assertion):
+    source = f"#[test]\nfn weak() {{ {assertion} }}\n"
+    assert scan(tmp_path, source) == [(1, "status-only", "weak")]
+
+
+@pytest.mark.parametrize("assertion", [
+    'assert!(check(run().is_err(), "expected rejection"));',
+    'assert!(check(run().is_err(), "expected rejection"), "check failed");',
+    'assert!(!run().is_err(), "expected success");',
+    'assert!(run().is_err() && guard(), "expected rejection");',
+    'assert!(n < limit, "diagnostic {} {}", run().is_err(), 0);',
+    'assert!(guard(), "diagnostic {}", { assert!(run().is_err(), "nested"); 1 });',
+    'let example = r#"assert!(run().is_err(), "expected rejection");"#;',
+    '// assert!(run().is_err(), "expected rejection");\nlet x = 1;',
+    '/* outer /* nested */ assert!(run().is_err(), "expected rejection"); */ let x = 1;',
+    'assert!(run().is_err(), "expected rejection"); assert_eq!(run().unwrap_err().code(), Code::Bad);',
+])
+def test_rust_status_message_does_not_promote_nonstatus_or_detailed_test(tmp_path, assertion):
+    source = f"#[test]\nfn control() {{ {assertion} }}\n"
+    assert scan(tmp_path, source) == []
+
+
+def test_rust_message_assertions_and_neighbor_details(tmp_path):
+    source = '''#[test]
+fn weak() { assert!(run().is_err(), "expected rejection"); }
+#[test]
+fn detailed() { assert!(run().unwrap_err().to_string().contains("bad")); }
+'''
+    assert scan(tmp_path, source) == [(1, "status-only", "weak")]
+
+
+def test_rust_diagnostic_scan_handles_deep_delimiters(tmp_path):
+    nested = "f(" * 120 + "run().is_err(), 0" + ")" * 120
+    source = (
+        "#[test]\nfn control() { assert!(" + nested + ', "not a direct status"); }\n'
+        "#[test]\nfn weak() { assert!(run().is_err() "
+        + "/* nested " * 128 + "*/ " * 128 + ', "expected rejection"); }\n'
+    )
+    file = tmp_path / "test.rs"
+    file.write_text(source, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, str(DETECTOR), file.name], cwd=tmp_path,
+        capture_output=True, text=True, check=True, timeout=5,
+    )
+    assert "  [status-only]  weak " in result.stdout
+    assert "  [status-only]  control " not in result.stdout
