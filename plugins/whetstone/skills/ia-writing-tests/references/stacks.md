@@ -33,6 +33,9 @@ an earlier report. Use separate directories for concurrent packages and retries.
   `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=<this skill's directory>/scripts REACH_PROBE_OUT="$reach_probe_dir/reach.jsonl"
   pytest -p pytest_reach_probe <tests>`, then
   `python3 <this skill's directory>/scripts/pytest_reach_probe.py "$reach_probe_dir/reach.jsonl"`.
+  The report keeps the last nonzero setup/body call and its count, and displays
+  the last teardown refusal and its count separately. A teardown-only entry is
+  cleanup evidence, not evidence that a case reached its intended guard.
   Share that invocation's path among its xdist workers; use a new directory for
   each concurrent invocation or retry.
   An append failure leaves the test result intact and marks reach evidence incomplete

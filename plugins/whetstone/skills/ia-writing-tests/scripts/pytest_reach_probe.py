@@ -9,10 +9,12 @@ basename, exit code, and the first and last non-empty stderr lines.
 
     python3 <skill>/scripts/pytest_reach_probe.py /tmp/reach.jsonl [--grep TEXT]
 
-The second form prints, per test, the LAST nonzero call (usually the one the assertion
-checks) and its last stderr line (the refusal, after any warnings), so each can be compared with the guard the test is
-named for. An append failure leaves the subprocess result intact and marks reach evidence
-incomplete in the pytest terminal summary. The output file is
+The probe records fixture setup, the test body, and fixture teardown. The second form
+prints the LAST nonzero setup/body call per test and its last stderr line (the
+refusal, after any warnings). Teardown rows carry phase=teardown and appear in
+a separate last-call summary and count, including when only cleanup refused;
+cleanup never replaces the setup/body refusal. An append failure leaves the
+subprocess result intact and marks reach evidence incomplete in the pytest terminal summary. The output file is
 truncated once per session, so rows from an earlier run never mix in. Without
 REACH_PROBE_OUT it is reach-probe-<pid>.jsonl in the system temp directory, and the path
 is printed in the terminal summary. It works under xdist: the controller truncates and
@@ -30,6 +32,7 @@ import tempfile
 from pathlib import Path
 
 _current_item = None
+_in_teardown = False
 _recording_disabled = False
 _recording_errors: set[str] = set()
 _original_communicate = subprocess.Popen.communicate
@@ -104,6 +107,8 @@ def _recording_communicate(self, *args, **kwargs):
             "stderr_first": first,
             "stderr_last": last,
         }
+        if _in_teardown:
+            row["phase"] = "teardown"
         try:
             with _output_path().open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(row) + "\n")
@@ -147,16 +152,6 @@ def pytest_unconfigure(config):
     subprocess.Popen.communicate = _original_communicate
 
 
-def pytest_runtest_setup(item):
-    global _current_item
-    _current_item = item
-
-
-def pytest_runtest_teardown(item, nextitem):
-    global _current_item
-    _current_item = None
-
-
 def _report() -> int:
     import argparse
 
@@ -166,20 +161,61 @@ def _report() -> int:
     args = parser.parse_args()
     last: dict[str, dict] = {}
     calls: dict[str, int] = {}
+    teardown_last: dict[str, dict] = {}
+    teardown_calls: dict[str, int] = {}
     for line in Path(args.jsonl).read_text(encoding="utf-8").splitlines():
         row = json.loads(line)
-        last[row["test"]] = row
-        calls[row["test"]] = calls.get(row["test"], 0) + 1
-    for test, row in last.items():
-        if args.grep and args.grep not in test:
-            continue
+        test = row["test"]
+        if row.get("phase") == "teardown":
+            teardown_last[test] = row
+            teardown_calls[test] = teardown_calls.get(test, 0) + 1
+        else:
+            last[test] = row
+            calls[test] = calls.get(test, 0) + 1
+
+    def print_summary(row: dict, count: int, prefix: str = "") -> None:
         print(
-            f"{test}\n    rc {row['rc']}  {row['program']}  ({calls[test]} nonzero calls)\n    last:  {row['stderr_last']}"
+            f"    {prefix}rc {row['rc']}  {row['program']}  ({count} nonzero calls)"
+            f"\n    {prefix}last:  {row['stderr_last']}"
         )
         if row["stderr_first"] != row["stderr_last"]:
-            print(f"    first: {row['stderr_first']}")
+            print(f"    {prefix}first: {row['stderr_first']}")
+
+    # Preserve the first-seen order and last/count summary of legacy rows.
+    # Tests with teardown-only evidence follow the ordinary summaries.
+    for test in dict.fromkeys([*last, *teardown_last]):
+        if args.grep and args.grep not in test:
+            continue
+        print(test)
+        if test in last:
+            print_summary(last[test], calls[test])
+        if test in teardown_last:
+            print_summary(teardown_last[test], teardown_calls[test], "teardown ")
     return 0
 
 
 if __name__ == "__main__":
     raise SystemExit(_report())
+else:
+    # The standalone JSONL reporter does not require pytest to be installed.
+    import pytest
+
+    @pytest.hookimpl(hookwrapper=True, tryfirst=True)
+    def pytest_runtest_protocol(item, nextitem):
+        global _current_item
+        previous = _current_item
+        _current_item = item
+        try:
+            yield
+        finally:
+            _current_item = previous
+
+    @pytest.hookimpl(hookwrapper=True, tryfirst=True)
+    def pytest_runtest_teardown(item, nextitem):
+        global _in_teardown
+        previous = _in_teardown
+        _in_teardown = True
+        try:
+            yield
+        finally:
+            _in_teardown = previous
