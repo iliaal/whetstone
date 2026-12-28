@@ -221,6 +221,100 @@ def test_parallel_same_type_starts_each_receive_own_context(queue_env, order):
     assert "started together" not in context
 
 
+@pytest.mark.parametrize("event", ["PostToolUseFailure", "PermissionDenied"])
+def test_ended_batch_cannot_supply_next_context(queue_env, event):
+    record(queue_env, "write Python CLI", tool="first")
+    record(queue_env, "implement Rust CLI", tool="denied")
+    first = start(queue_env)
+    assert "ia-python-services/SKILL.md" in first
+    assert "ia-rust-systems/SKILL.md" in first
+    finish(queue_env, event, tool="denied")
+    record(queue_env, "build Laravel controller", tool="fresh")
+    context = start(queue_env)
+    assert "ia-php-laravel/SKILL.md" in context
+    assert "ia-python-services/SKILL.md" not in context
+    assert "ia-rust-systems/SKILL.md" not in context
+    assert "started together" not in context
+
+
+def test_new_record_keeps_used_context_while_same_type_has_pending(queue_env):
+    record(queue_env, "write Python CLI", tool="first")
+    record(queue_env, "implement Rust CLI", tool="second")
+    first = start(queue_env)
+    assert "ia-python-services/SKILL.md" in first
+    record(queue_env, "build Laravel controller", tool="third")
+    for _ in range(2):
+        context = start(queue_env)
+        for name in ("ia-python-services", "ia-rust-systems", "ia-php-laravel"):
+            assert f"{name}/SKILL.md" in context
+    assert not list(queue_dir(queue_env).glob(".used-*"))
+
+
+def test_expired_pending_record_does_not_join_later_batch(queue_env):
+    record(queue_env, "write Python CLI", tool="first")
+    record(queue_env, "implement Rust CLI", tool="expired")
+    start(queue_env)
+    expired = next(queue_dir(queue_env).glob("*-expired.json"))
+    old = time.time() - 901
+    os.utime(expired, (old, old))
+    record(queue_env, "build Laravel controller", tool="fresh")
+    assert not expired.exists()
+    context = start(queue_env)
+    assert "ia-php-laravel/SKILL.md" in context
+    assert "ia-python-services/SKILL.md" not in context
+    assert "started together" not in context
+
+
+def test_cap_eviction_of_last_pending_member_ends_batch(queue_env):
+    record(queue_env, "write Python CLI", tool="first")
+    record(queue_env, "implement Rust CLI", tool="evicted")
+    start(queue_env)
+    directory = queue_dir(queue_env)
+    evicted = next(directory.glob("*-evicted.json"))
+    # Fill the remaining slots with later records from another agent type.
+    # The real enqueue hook below applies the production cap.
+    for i in range(63):
+        (directory / f"999999999999999{i:04d}-other.json").write_text(json.dumps({
+            "subagent_type": "Explore", "prompt": "unrelated", "skills": [],
+        }))
+    record(queue_env, "write Python CLI", agent="Explore", tool="overflow")
+    assert not evicted.exists()
+    record(queue_env, "build Laravel controller", tool="fresh")
+    context = start(queue_env)
+    assert "ia-php-laravel/SKILL.md" in context
+    assert "ia-python-services/SKILL.md" not in context
+    assert "started together" not in context
+
+
+def test_partial_discard_keeps_live_batch(queue_env):
+    record(queue_env, "write Python CLI", tool="first")
+    record(queue_env, "implement Rust CLI", tool="denied")
+    record(queue_env, "build Laravel controller", tool="remaining")
+    start(queue_env)
+    finish(queue_env, "PermissionDenied", tool="denied")
+    record(queue_env, "debug React component", tool="fresh")
+    for _ in range(2):
+        context = start(queue_env)
+        assert "ia-python-services/SKILL.md" in context
+        assert "ia-php-laravel/SKILL.md" in context
+        assert "ia-react-frontend/SKILL.md" in context
+        assert "ia-rust-systems/SKILL.md" not in context
+
+
+def test_idle_batch_cleanup_does_not_clear_other_agent_type(queue_env):
+    record(queue_env, "write Python CLI", "Explore", "first")
+    record(queue_env, "implement Rust CLI", "Explore", "second")
+    start(queue_env, "Explore")
+    # A different type has no pending record of its own; the Explore batch is still live.
+    record(queue_env, "build Laravel controller", tool="fresh")
+    context = start(queue_env)
+    assert "ia-php-laravel/SKILL.md" in context
+    assert "ia-python-services/SKILL.md" not in context
+    context = start(queue_env, "Explore")
+    assert "ia-python-services/SKILL.md" in context
+    assert "ia-rust-systems/SKILL.md" in context
+
+
 def test_leftover_entry_does_not_blank_next_start(queue_env):
     record(queue_env, "write Python CLI", tool="orphan")
     record(queue_env, "build Laravel controller", tool="fresh")
