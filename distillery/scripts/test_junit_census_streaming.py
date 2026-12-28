@@ -161,3 +161,58 @@ def test_detail_limit_keeps_counts_and_first_examples_across_reports(tmp_path, l
     # Only a few samples per reason and the first limit zero-assertion IDs
     # should survive, independently of the number of cases in the report.
     assert int(result.stderr.strip()) < 1_200_000
+
+
+def load_census():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("junit_census", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_indexed_short_names_match_the_original_unicode_boundary_regex():
+    import itertools
+    import re
+
+    module = load_census()
+    words = ("", "a", "a-b", "a_b", "a.b", "b", ".", "a b", "a+b", "[a]", "é", "漢", "²", "i\u0307")
+    aliases = {word: {str(index)} for index, word in enumerate(words)}
+    # Equal aliases may point at more than one file.
+    aliases["a.b"].add("another file")
+    lengths = module.alias_lengths(aliases)
+    affixes = ("", "a", "é", "漢", "²", "-", "_", ".", "/", " ", ":", "[", "\u0301")
+    for word, left, right in itertools.product(words, affixes, affixes):
+        labels = (left + word + right,)
+        expected = {
+            filename
+            for name, filenames in aliases.items()
+            if any(re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", label) for label in labels)
+            for filename in filenames
+        }
+        assert module.short_matches(labels, aliases, lengths) == expected, labels
+
+
+def test_short_name_fallback_does_not_compile_regex_per_file(monkeypatch, tmp_path):
+    module = load_census()
+    monkeypatch.chdir(tmp_path)
+    files = [f"tests/area{i % 8}/OrderWorkflow{i:04}Test.php" for i in range(512)]
+    files += ["tests/a/SharedTest.php", "tests/b/SharedTest.php", "tests/c/OrderWorkflow0000Test.test.php"]
+
+    def reject_per_alias_regex(name):
+        pytest.fail(f"short filename fallback compiled a regex for {name}")
+
+    monkeypatch.setattr(module, "bounded", reject_per_alias_regex)
+    mentions = {
+        ("", (f"Acme\\Tests\\OrderWorkflow{i:04}Test", "test_ok"))
+        for i in range(512)
+    }
+    mentions.add(("", ("Acme\\Tests\\SharedTest", "test_ok")))
+    # Basename evidence wins over a stem from another file, and an explicit
+    # path mismatch must not consult labels.
+    mentions.add(("", ("OrderWorkflow0000Test.php", "OrderWorkflow0000Test.test")))
+    mentions.add(("missing.php", ("OrderWorkflow0000Test.test.php",)))
+    confirmed, ambiguous = module.collection_evidence(files, mentions)
+    assert confirmed == set(files[:512])
+    assert ambiguous == {"tests/a/SharedTest.php", "tests/b/SharedTest.php"}

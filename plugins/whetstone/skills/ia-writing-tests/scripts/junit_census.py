@@ -23,6 +23,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
+from itertools import chain
 from pathlib import Path
 
 SKIP_DIRS = {
@@ -56,6 +57,47 @@ def normalise(text: str) -> str:
 def bounded(candidate: str) -> re.Pattern[str]:
     """Match a path, name, or stem only where it is not part of a longer token."""
     return re.compile(rf"(?<![\w-]){re.escape(candidate)}(?![\w-])")
+
+
+def alias_lengths(aliases: dict[str, set[str]]) -> dict[str, tuple[int, ...]]:
+    """Index possible literal lengths by their first character."""
+    lengths: dict[str, set[int]] = defaultdict(set)
+    for alias in aliases:
+        if alias:
+            lengths[alias[0]].add(len(alias))
+    return {first: tuple(sorted(sizes)) for first, sizes in lengths.items()}
+
+
+_SHORT_BOUNDARY = re.compile(r"[^\w-]")
+
+
+def short_matches(
+    labels: tuple[str, ...], aliases: dict[str, set[str]], lengths: dict[str, tuple[int, ...]]
+) -> set[str]:
+    """Find all literal aliases with the same boundaries as bounded().
+
+    Probe substrings at eligible starts and ends instead of running a regular
+    expression for every filename on every label. Do not split labels into
+    words: aliases may contain punctuation and overlapping aliases can both
+    match (e.g. "order.test" and "test").
+    """
+    matches: set[str] = set()
+    for label in labels:
+        # Each non-word/non-hyphen character permits an end before it and a
+        # start after it. Python's Unicode regex defines the original boundary.
+        if "" in aliases and bounded("").search(label):
+            matches.update(aliases[""])
+        starts = chain((0,), (match.end() for match in _SHORT_BOUNDARY.finditer(label)))
+        for start in starts:
+            if start == len(label):
+                continue
+            for size in lengths.get(label[start], ()):
+                end = start + size
+                if end > len(label):
+                    break
+                if end == len(label) or _SHORT_BOUNDARY.match(label, end):
+                    matches.update(aliases.get(label[start:end], ()))
+    return matches
 
 
 def path_key(text: str) -> str:
@@ -104,10 +146,7 @@ def collection_evidence(
             tails[key[index + 1:]].update(names)
             index = key.find("/", index + 1)
 
-    short_patterns = [
-        [(bounded(key), matches) for key, matches in aliases.items()]
-        for aliases in (basenames, stems)
-    ]
+    short_indexes = [(aliases, alias_lengths(aliases)) for aliases in (basenames, stems)]
     confirmed: set[str] = set()
     ambiguous: set[str] = set()
     for file, labels in mentions:
@@ -124,12 +163,8 @@ def collection_evidence(
                 or qualified_matches(tuple(label.replace(".", "/") for label in short_labels), modules)
             )
             if not matches:
-                for patterns in short_patterns:
-                    matches = {
-                        name for pattern, candidates in patterns
-                        if any(pattern.search(label) for label in short_labels)
-                        for name in candidates
-                    }
+                for aliases, lengths in short_indexes:
+                    matches = short_matches(short_labels, aliases, lengths)
                     if matches:
                         break
         if len(matches) == 1:
