@@ -397,6 +397,90 @@ class DetectorCliTests(unittest.TestCase):
             "[2]",
         )
 
+    def test_python_decorators_separate_tests(self):
+        body = "    result = run('input text')\n    assert result == 5\n"
+        functions = f"@ONE@\ndef test_a():\n{body}\n@TWO@\ndef test_b():\n{body}"
+        for one, other in (
+            ("@mock.patch('app.clock', new=1)", "@mock.patch('app.clock', new=2)"),
+            ("@override_settings(DEBUG=True)", "@override_settings(DEBUG=False)"),
+            ("@parameterized.expand([1])", "@parameterized.expand([2])"),
+            ("@pytest.mark.freeze_time('2026-01-01')", "@pytest.mark.freeze_time('2026-01-02')"),
+            ("@mark.freeze_time(at=1)", "@mark.freeze_time(at=2)"),
+            ("@respx.mock", ""),
+            ("@expectedFailure", ""),
+            ("@outer(1)\n@inner(2)", "@inner(2)\n@outer(1)"),
+        ):
+            self.assert_data_source_separates("test_fn.py", functions, one, other)
+        for marker in (
+            "@pytest.mark.slow",
+            "@mark.slow()",
+            "@tag('slow')",
+            "@pytest.mark.skipif(OLD, reason='old')",
+            "@skipUnlessDBFeature('json')",
+            "@pytest.mark.xfail(OLD, reason='old')",
+            "@pytest.mark.parametrize('n', [1])",
+        ):
+            with self.subTest(marker=marker):
+                source = functions.replace("@ONE@", marker).replace("@TWO@", "")
+                self.assertEqual(len(self.redundant_pairs("test_fn.py", source)), 1, source)
+        requested = functions.replace("@ONE@", "@pytest.mark.usefixtures('db')").replace("@TWO@", "")
+        requested = requested.replace("test_b()", "test_b(db)")
+        self.assertEqual(self.redundant_pairs("test_fn.py", requested), [["test_a", "test_b"]])
+
+    def test_python_class_decorators_and_marks_separate_tests(self):
+        method = "    def test_a(self):\n        result = run('input text')\n        assert result == 5\n"
+        classes = f"@ONE@\nclass TestA:\n{method}\n@TWO@\nclass TestB:\n{method}"
+        self.assert_data_source_separates("test_c.py", classes, "@settings(A=1)", "@settings(A=2)")
+        marks = f"class TestA:\n    pytestmark = @ONE@\n{method}\nclass TestB:\n    pytestmark = @TWO@\n{method}"
+        for one, other in (
+            ("pytest.mark.freeze_time('2026-01-01')", "pytest.mark.freeze_time('2026-01-02')"),
+            ("pytest.mark.usefixtures('small')", "[pytest.mark.usefixtures('large')]"),
+        ):
+            self.assert_data_source_separates("test_m.py", marks, one, other)
+        table = method.replace("(self)", "(self, n)")
+        source = classes.replace(method, table).replace("@ONE@", "@pytest.mark.parametrize('n', [1], ids=['one'])")
+        source = source.replace("@TWO@", "@pytest.mark.parametrize('n', [1])")
+        self.assertEqual(self.redundant_pairs("test_c.py", source), [["TestA::test_a", "TestB::test_a"]])
+        own = f"class TestA:\n{method}".replace("    def", "    @settings(A=1)\n    def")
+        source = f"{own}\n@settings(A=1)\nclass TestB:\n{method}"
+        self.assertEqual(self.redundant_pairs("test_c.py", source), [["TestA::test_a", "TestB::test_a"]])
+
+    def test_python_tests_with_different_decorators_can_only_share_a_table(self):
+        def kinds(first, second, one="@settings(A=1)", other="@settings(A=2)"):
+            self.write("test_t.py", f"{one}\ndef test_a():\n{first}\n{other}\ndef test_b():\n{second}")
+            result = self.run_detector("duplicate_tests.py", "test_t.py", "--json", "--jobs", "1")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return [(g["kind"], g["match"], "decorators differ" in g["reason"]) for g in json.loads(result.stdout)["groups"]]
+
+        act = "    result = run('input text')\n"
+        small, big = act + "    assert result.a == 'one'\n", act + "    assert result.a == 'one'\n    assert result.b == 'two'\n"
+        rest = act + "    assert result.b == 'two'\n    assert result.c == 'six'\n    assert result.d == 'ten'\n"
+        same = "@settings(A=1)"
+        self.assertEqual(kinds(small, small, other=same), [("REDUNDANT", "exact", False)])
+        self.assertEqual(kinds(small, small), [("PARAMETRIZE", "shape", True)])
+        explained = self.run_detector("duplicate_tests.py", "test_t.py", "--explain", "test_b", "--jobs", "1")
+        self.assertIn("test_b  fixtures=[]  decorators=['settings(A=2)']\n", explained.stdout)
+        self.assertEqual(kinds(small, big, other=same), [("SUBSUMED", "exact", False)])
+        self.assertEqual(kinds(small, big), [])
+        self.assertEqual(kinds(small, rest, other=same), [("FOLD", "exact", False)])
+        self.assertEqual(kinds(small, rest), [])
+        extra = small.replace("text'", "text', limit=3")
+        self.assertEqual(kinds(small, extra, other=same), [("PARAMETRIZE", "kwarg-superset", False)])
+        self.assertEqual(kinds(small, extra), [])
+        other_input = small.replace("input", "other")
+        self.assertEqual(kinds(small, other_input, other=same), [("PARAMETRIZE", "shape", False)])
+        self.assertEqual(kinds(small, other_input), [("PARAMETRIZE", "shape", True)])
+        # Nine unrelated tests make a shared literal count as a signal.
+        others = "".join(f"def test_o{i}():\n    x{i} = go{i}('thing {i}')\n    assert x{i}.z{i} == {i}\n" for i in range(9))
+        # Tests made only of assertions with no recorded action stay ungrouped, decorated or not.
+        checks = "    assert size(10) == 'eleven bytes'\n    assert size(20) == 'twenty bytes'\n"
+        self.assertEqual(kinds(checks, checks + others, other=same), [])
+        self.assertEqual(kinds(checks, checks + others), [])
+        # A FOLD family over the cap of six is not repeated as a table.
+        folds = [f"{act}    assert result.a == 'value number {c}'\n" for c in "abcdefg"]
+        family = folds[1] + "".join(f"def test_{i}():\n{fold}" for i, fold in enumerate(folds[2:]))
+        self.assertEqual(kinds(folds[0], family + others, one="", other=""), [("FOLD", "exact", False)])
+
     def test_rstest_named_and_listed_cases_separate_tests(self):
         body = "{ let r = run(n); assert!(r.ok); }"
         self.assert_data_source_separates(

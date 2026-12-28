@@ -52,6 +52,10 @@ Python (ast):
   - Tests are module-level and class-level `test*` functions. Fixture parameters are part
     of the signature (scoped to the file that defines them, else to its directory), as are
     `usefixtures` marks.
+  - Decorators on the test, its class, and `pytestmark` are compared as text, in order: tests
+    whose decorators differ (`mock.patch(...)`, `override_settings(...)`) can only be
+    PARAMETRIZE. Decorators that select a test do not count: `skip*`, `xfail`,
+    Django's `tag`, and pytest marks without arguments.
   - `pytest.mark.parametrize` expands into cases (at most 64): argument names are replaced
     by each case's values and `if`/ternary tests that become constant are folded, so a
     plain test can match one case. Cases of one function are siblings and never paired.
@@ -170,6 +174,7 @@ class Unit:
     inputs: frozenset[str] = frozenset()
     needles: frozenset[str] = frozenset()
     real_act: bool = True
+    decorators: tuple[str, ...] = ()  # Python only
     inactive: str | None = None
     expected_failure: str | None = None
     notes: list[str] = field(default_factory=list)
@@ -1177,6 +1182,29 @@ def scoped_pytest_marks(body: list[ast.stmt]) -> list[ast.expr]:
     return []
 
 
+SELECTING_DECORATORS = {"xfail", "tag"}
+
+
+def setup_decorators(decorators: list[ast.expr], handled: tuple[str, ...]) -> list[str]:
+    """Text of the decorators that can change what a test runs (`mock.patch(...)`, `override_settings(...)`).
+
+    Left out: names ending in one of `handled`, and decorators that select a test: `skip*`,
+    `xfail`, Django's `tag`, and pytest marks without arguments (`pytest.mark.slow`).
+    """
+    kept = []
+    for deco in decorators:
+        name = dotted(deco.func if isinstance(deco, ast.Call) else deco)
+        last = name.rsplit(".", 1)[-1]
+        if name.endswith(handled) or last in SELECTING_DECORATORS or last.startswith("skip"):
+            continue
+        if f".{name}".endswith(f".mark.{last}") and not (
+            isinstance(deco, ast.Call) and (deco.args or deco.keywords)
+        ):
+            continue
+        kept.append(text_of(deco))
+    return kept
+
+
 def python_execution_state(marks: list[ast.expr]) -> tuple[str | None, str | None]:
     expected_failure = None
     for mark in marks:
@@ -1298,6 +1326,7 @@ def py_unit(
     fixtures: tuple[str, ...],
     fixture_keys: tuple[str, ...],
     parametrized: bool,
+    decorators: tuple[str, ...],
 ) -> Unit:
     body = [Subst(subst).visit(clone(s)) if subst else clone(s) for s in base]
     stores, used, branches = body_names(body)
@@ -1375,6 +1404,7 @@ def py_unit(
         func=f"{path}::{qual}",
         name=f"{qual}[{label}]" if label else qual,
         fixtures=fixture_keys,
+        decorators=decorators,
         actions=tuple(actions),
         action_pos=tuple(pos),
         action_kwargs=tuple(kwargs),
@@ -1426,6 +1456,8 @@ def scan_python(path: str, text: str, part: int = 0, parts: int = 1) -> list[Uni
         # Names from a symbolic, class, or module table stay parameters in `fixtures`; the table is the input.
         inherited = [table_text(t) for t in map(parametrize_table, inherited_marks) if t]
         fixture_keys += (*symbolic, *inherited)
+        own = setup_decorators(func.decorator_list, ("parametrize", "usefixtures"))
+        decorators = (*setup_decorators(inherited_marks, ("parametrize",)), *own)
         base = [collapse(clone(stmt)) for stmt in func.body]
         for label, subst, case_marks in cases:
             try:
@@ -1441,6 +1473,7 @@ def scan_python(path: str, text: str, part: int = 0, parts: int = 1) -> list[Uni
                     tuple(fixtures),
                     fixture_keys,
                     parametrized,
+                    decorators,
                 )
                 unit.inactive, unit.expected_failure = python_execution_state(
                     [*inherited_marks, *func.decorator_list, *case_marks]
@@ -2451,7 +2484,7 @@ def build_groups(units: list[Unit], ratio: float, cross_file: bool = False) -> l
     exact: dict[tuple, list[Unit]] = defaultdict(list)
     for u in units:
         if u.actions:
-            exact[(scope(u), u.fixtures, u.actions)].append(u)
+            exact[(scope(u), u.fixtures, u.decorators, u.actions)].append(u)
     for members in exact.values():
         members = one_per_func(members)
         if len(members) < 2:
@@ -2469,7 +2502,7 @@ def build_groups(units: list[Unit], ratio: float, cross_file: bool = False) -> l
     loose: dict[tuple, list[Unit]] = defaultdict(list)
     for u in units:
         if u.action_kwargs and u.actions:
-            loose[(scope(u), u.fixtures, u.action_pos)].append(u)
+            loose[(scope(u), u.fixtures, u.decorators, u.action_pos)].append(u)
     for members in loose.values():
         classes: dict[tuple[str, ...], Unit] = {}
         for u in members:
@@ -2501,13 +2534,16 @@ def build_groups(units: list[Unit], ratio: float, cross_file: bool = False) -> l
 
     def link(a: Unit, b: Unit, why: str) -> None:
         pair = frozenset((a.func, b.func))
-        if a.func == b.func or a.actions == b.actions or pair in paired:
+        same_setup = a.decorators == b.decorators
+        # Without an action there is nothing to compare but assertions, whatever the decorators.
+        if a.func == b.func or pair in paired or a.actions == b.actions and (same_setup or not a.actions):
             return
         sig = table_pair(a, b, stats[a.path], statuses)
         if sig is None:
             return
         if pair not in edges or sig.score > edges[pair][0]:
-            edges[pair] = (sig.score, f"{why}; {sig.describe()}")
+            differ = "" if same_setup else "; their decorators differ, so the table must carry that setup"
+            edges[pair] = (sig.score, f"{why}{differ}; {sig.describe()}")
             edge_cases[pair] = (a.name, b.name)
 
     def link_bucket(bucket: dict[tuple, list[Unit]], why: str, check=None) -> None:
@@ -2667,6 +2703,7 @@ def main() -> int:
                 state = f"  inactive={u.inactive}" if u.inactive else ""
                 if u.expected_failure and not u.inactive:
                     state = f"  expected_failure={u.expected_failure}"
+                state += f"  decorators={list(u.decorators)}" if u.decorators else ""
                 print(f"{u.path}:{u.line}  {u.name}  fixtures={list(u.fixtures)}{state}")
                 for text in u.actions:
                     print(f"  act     {text}")
