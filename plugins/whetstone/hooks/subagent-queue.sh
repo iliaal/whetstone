@@ -71,21 +71,36 @@ queue_claim() {
   exec 9>&-
 }
 
-# Prints alternating lines: record path, then the record's {prompt, skills} as one JSON
-# line. Reading each record once, in the same pass that selects it, tolerates a record
+# Prints matching record paths, optionally followed by the record's {prompt, skills}
+# as one JSON line. Reading each record once, in the same pass that selects it, tolerates a record
 # that the unlocked stale-entry sweep removes mid-claim: jq reports the missing file and
 # continues with the rest.
 queue_select() {
-  local agent_type=$1 entry candidates=()
-  shift
+  local agent_type=$1 mode=$2 entry candidates=()
+  shift 2
   for entry in "$@"; do
     [[ -f "$entry" && ! -L "$entry" ]] && candidates+=("$entry")
   done
   ((${#candidates[@]} > 0)) || return 0
-  jq -r --arg type "$agent_type" '
+  jq -r --arg type "$agent_type" --arg mode "$mode" '
     objects | select(.subagent_type == $type)
-    | input_filename, ({prompt, skills} | tojson)
+    | if $mode == "paths" then input_filename else input_filename, ({prompt, skills} | tojson) end
   ' -- "${candidates[@]}" || :
+}
+
+# Called under the publication lock, before adding a pending record. Used records
+# belong only to the current overlapping group. Denial/failure, expiry or cap
+# eviction can remove its last pending member without a SubagentStart.
+queue_prune_idle_used() {
+  local agent_type used=() pending=() selected=()
+  shopt -s nullglob
+  used=("$QUEUE_DIR/".used-*.json)
+  ((${#used[@]} > 0)) || return 0
+  agent_type=$(jq -er '.subagent_type | select(type == "string")' "$QUEUE_TEMP")
+  mapfile -t pending < <(queue_select "$agent_type" paths "$QUEUE_DIR/"*.json)
+  ((${#pending[@]} == 0)) || return 0
+  mapfile -t selected < <(queue_select "$agent_type" paths "${used[@]}")
+  ((${#selected[@]} == 0)) || rm -f -- "${selected[@]}"
 }
 
 queue_claim_locked() {
@@ -93,12 +108,12 @@ queue_claim_locked() {
   local selected=()
   shopt -s nullglob
   # One jq pass per group keeps the lock hold short; record names are [0-9A-Za-z._-] only.
-  mapfile -t selected < <(queue_select "$agent_type" "$QUEUE_DIR/".used-*.json)
+  mapfile -t selected < <(queue_select "$agent_type" records "$QUEUE_DIR/".used-*.json)
   for ((index = 0; index + 1 < ${#selected[@]}; index += 2)); do
     used+=("${selected[index]}")
     records+=("${selected[index + 1]}")
   done
-  mapfile -t selected < <(queue_select "$agent_type" "$QUEUE_DIR/"*.json)
+  mapfile -t selected < <(queue_select "$agent_type" records "$QUEUE_DIR/"*.json)
   for ((index = 0; index + 1 < ${#selected[@]}; index += 2)); do
     pending+=("${selected[index]}")
     records+=("${selected[index + 1]}")

@@ -54,6 +54,7 @@ printf '%s' "$INPUT" | jq --argjson skills "$SKILLS_JSON" '{
 # Serialize publication and cap enforcement; readers only see complete JSON files.
 exec 9>"$QUEUE_DIR/.lock"
 flock -w 4 9
+queue_prune_idle_used
 STAMP=$(date +%s%N)
 [[ "$STAMP" =~ ^[0-9]{19}$ ]]
 mv -T -- "$QUEUE_TEMP" "$QUEUE_DIR/$STAMP-$TOOL_USE_ID.json"
