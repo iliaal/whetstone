@@ -90,7 +90,7 @@ def test_empty_fragment_retains_nonpositive_threshold_semantics(tmp_path, needle
     assert "1 distinct guard literals in 1 source files; 0 contain" in result.stdout
 
 
-def run_in_process(tmp_path, monkeypatch, capsys, guards, needles, minimum):
+def run_in_process(tmp_path, monkeypatch, capsys, guards, needles, minimum, setup=None):
     (tmp_path / "app.py").write_text(
         "".join(f'raise ValueError("{guard}")\n' for guard in guards), encoding="utf-8"
     )
@@ -102,6 +102,8 @@ def run_in_process(tmp_path, monkeypatch, capsys, guards, needles, minimum):
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    if setup is not None:
+        setup(mod)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sys, "argv", [
         str(SCRIPT), "--src", "app.py", "--tests", "test_app.py",
@@ -158,6 +160,9 @@ def test_guard_matching_shared_prefixes_and_separate_needles(tmp_path, monkeypat
     guards = [
         "{placeholder_zero}",                  # no fragment and no test needle
         "error: account locked",               # shared-prefix needle at the end
+        "error: account opened",               # one guard per needle sharing this prefix,
+        "start: account closed and archived",  # so losing any indexed needle fails regardless
+        "account frozen since yesterday",      # of the set's iteration order
         "error: account",                      # shared prefix alone is insufficient
         "payment failed {x} card declined",    # fragments only in separate needles
         "stock missing {x} retry later",       # fragments reversed in one needle
@@ -168,6 +173,8 @@ def test_guard_matching_shared_prefixes_and_separate_needles(tmp_path, monkeypat
     needles = [
         "account opened",
         "account locked",
+        "account closed",
+        "account frozen",
         "asserted payment failed",
         "asserted card declined",
         "retry later ... stock missing",
@@ -303,3 +310,47 @@ def test_multi_fragment_template_with_nul_uses_individual_needles(
         "cross-right suffix",
     ]
     assert run_in_process(tmp_path, monkeypatch, capsys, guards, needles, 5) == guards[2:]
+
+
+@pytest.mark.parametrize(
+    "template,reverse_needle",
+    [
+        ("{x} failure {x} number {x} {i:04d}", None),
+        ("failure number {i:04d} occurred here {x}", "asserted: failure number 9999 occurred here"),
+        (
+            "failure number {i:04d} {x} another missing fragment",
+            "asserted: failure number 9999 and another missing fragment",
+        ),
+    ],
+    ids=["zero-fragment", "single-fragment", "multi-fragment"],
+)
+def test_guard_matching_avoids_scanning_every_test_for_every_guard(
+    tmp_path, monkeypatch, capsys, template, reverse_needle
+):
+    needles = [f"needle{i:04d} asserted text" for i in range(200)]
+    unpinned = [template.replace("{i:04d}", f"{i:04d}") for i in range(50)]
+    guards = [*unpinned, "error: needle0007 asserted text"]
+    if reverse_needle is not None:
+        needles.append(reverse_needle)
+        guards.append(template.replace("{i:04d}", "9999"))
+
+    visits = 0
+
+    class CountedSet(set):
+        def __iter__(self):
+            nonlocal visits
+            for value in super().__iter__():
+                if value in test_needles:
+                    visits += 1
+                yield value
+
+    test_needles = set(needles)
+
+    def setup(mod):
+        monkeypatch.setattr(mod, "set", CountedSet, raising=False)
+
+    actual = run_in_process(tmp_path, monkeypatch, capsys, guards, needles, 12, setup=setup)
+    assert actual == unpinned
+    # Building the index and the joined test strings scans the test strings a
+    # constant number of times, independent of the number of guard messages.
+    assert 0 < visits <= 3 * len(needles), (visits, len(needles), len(guards))
