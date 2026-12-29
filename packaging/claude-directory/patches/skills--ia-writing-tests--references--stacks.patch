@@ -19,7 +19,7 @@
  Record the gate's exit status separately. Read only the report produced by that
  invocation; a missing report means incomplete audit input, never a fallback to
  an earlier report. Use separate directories for concurrent packages and retries.
-@@ -28,19 +27,9 @@
+@@ -28,22 +27,9 @@
  ## Python
  
  - **junit:** `pytest --junitxml="$audit_report_dir/gate.xml"`, appended to the gate's pytest command.
@@ -28,6 +28,9 @@
 -  `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=<this skill's directory>/scripts REACH_PROBE_OUT="$reach_probe_dir/reach.jsonl"
 -  pytest -p pytest_reach_probe <tests>`, then
 -  `python3 <this skill's directory>/scripts/pytest_reach_probe.py "$reach_probe_dir/reach.jsonl"`.
+-  The report keeps the last nonzero setup/body call and its count, and displays
+-  the last teardown refusal and its count separately. A teardown-only entry is
+-  cleanup evidence, not evidence that a case reached its intended guard.
 -  Share that invocation's path among its xdist workers; use a new directory for
 -  each concurrent invocation or retry.
 -  An append failure leaves the test result intact and marks reach evidence incomplete
@@ -42,7 +45,7 @@
  - **reach, in-process code:** temporarily replace `pytest.raises(X)` with
    `pytest.raises(X) as e` and print `e.value`. For a web client, print
    `response.json()` next to the status assertion.
-@@ -63,8 +52,8 @@
+@@ -66,8 +52,8 @@
  ## PHP (PHPUnit, Pest, Laravel)
  
  - **junit:** `vendor/bin/phpunit --log-junit "$audit_report_dir/gate.xml"`; Pest accepts the same
@@ -53,7 +56,7 @@
  - **uncollected files:** tests outside the `<testsuite>` directories in `phpunit.xml`,
    or classes whose file name lacks the configured suffix (default `Test.php`), never
    run. Pass `--test-files 'tests/**/*.php'` to the census.
-@@ -101,32 +90,16 @@
+@@ -104,32 +90,16 @@
    whose condition is constant in CI all appear as skipped in junit.
  - **mutation:** StrykerJS, with its mutate glob set to the candidate file.
  
