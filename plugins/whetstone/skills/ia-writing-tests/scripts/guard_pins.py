@@ -144,6 +144,37 @@ def main() -> int:
                     if len(literal) >= args.min_length and not any(x.search(literal) for x in excludes):
                         guards.append((name, number, literal))
 
+    # Every test needle is at least needle_min characters. Index its first
+    # characters so each guard only checks needles that can start at each position.
+    width = args.needle_min
+    index: dict[str, list[str]] = {}
+    combined: str | None = None
+    if width > 0 and guards:
+        for needle in needles:
+            index.setdefault(needle[:width], []).append(needle)
+
+    def matching_substrings(literal: str) -> bool:
+        for i in range(len(literal) - width + 1):
+            candidates = index.get(literal[i : i + width])
+            if candidates is not None:
+                for needle in candidates:
+                    if literal.startswith(needle, i):
+                        return True
+        return False
+
+    def fragment_present(fragment: str) -> bool | None:
+        """Return whether any test needle contains fragment, or None to use a per-needle scan."""
+        nonlocal combined
+        if not needles:
+            return False
+        # NUL separates needles. Only a fragment containing NUL can match across
+        # that separator; check such fragments against each needle individually.
+        if "\x00" in fragment:
+            return None
+        if combined is None:
+            combined = "\x00".join(needles)
+        return fragment in combined
+
     seen: set[str] = set()
     unpinned: list[tuple[str, int, str]] = []
     for name, number, literal in guards:
@@ -151,16 +182,26 @@ def main() -> int:
             continue
         seen.add(literal)
         fragments = [f.strip() for f in HOLE.split(literal) if len(f.strip()) >= args.needle_min]
-        # Zero/one fragments need no ordered scan or Python call per needle.
-        if not fragments:
-            pinned = any(needle in literal for needle in needles)
-        elif len(fragments) == 1:
-            fragment = fragments[0]
-            pinned = any(needle in literal or fragment in needle for needle in needles)
+        if width <= 0:
+            # Non-positive thresholds admit empty needles and fragments.
+            if not fragments:
+                pinned = any(needle in literal for needle in needles)
+            elif len(fragments) == 1:
+                fragment = fragments[0]
+                pinned = any(needle in literal or fragment in needle for needle in needles)
+            else:
+                pinned = any(
+                    needle in literal or contains_in_order(needle, fragments) for needle in needles
+                )
         else:
-            pinned = any(
-                needle in literal or contains_in_order(needle, fragments) for needle in needles
-            )
+            pinned = matching_substrings(literal)
+            if not pinned and len(fragments) == 1:
+                fragment = fragments[0]
+                present = fragment_present(fragment)
+                pinned = present if present is not None else any(fragment in needle for needle in needles)
+            elif not pinned and len(fragments) > 1:
+                pinned = (all(fragment_present(fragment) is not False for fragment in fragments)
+                          and any(contains_in_order(needle, fragments) for needle in needles))
         if not pinned:
             unpinned.append((name, number, literal))
 

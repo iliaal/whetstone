@@ -1,6 +1,8 @@
 """Exercise the guard-pins CLI's zero-, one- and multi-fragment matching."""
 import importlib.util
 from pathlib import Path
+import random
+import re
 import subprocess
 import sys
 
@@ -86,3 +88,218 @@ def test_empty_fragment_retains_nonpositive_threshold_semantics(tmp_path, needle
     )
     assert result.returncode == 0, result.stderr
     assert "1 distinct guard literals in 1 source files; 0 contain" in result.stdout
+
+
+def run_in_process(tmp_path, monkeypatch, capsys, guards, needles, minimum):
+    (tmp_path / "app.py").write_text(
+        "".join(f'raise ValueError("{guard}")\n' for guard in guards), encoding="utf-8"
+    )
+    (tmp_path / "test_app.py").write_text(
+        "".join(f'assert "{needle}"\n' for needle in needles) or "# no needles\n",
+        encoding="utf-8",
+    )
+    spec = importlib.util.spec_from_file_location("guard_pins", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", [
+        str(SCRIPT), "--src", "app.py", "--tests", "test_app.py",
+        "--min-length", "1", "--needle-min", str(minimum), "--limit", "10000",
+    ])
+    assert mod.main() == 0
+    report = capsys.readouterr()
+    assert report.err == ""
+    detail = report.out.split("== first 10000 unpinned\n", 1)[1]
+    return [line.split("  ", 1)[1] for line in detail.splitlines()]
+
+
+@pytest.mark.parametrize("minimum", [-1, 0, 1, 3, 12])
+def test_guard_matching_agrees_with_pairwise_reference(tmp_path, monkeypatch, capsys, minimum):
+    rng = random.Random(155)
+    alphabet = "abc\x00é"
+    for _ in range(12):
+        def text(low=0, high=10 if minimum <= 3 else 24):
+            return "".join(rng.choice(alphabet) for _ in range(rng.randint(low, high)))
+
+        needles = sorted({text() for _ in range(rng.randint(0, 12))})
+        guards = []
+        for _ in range(20):
+            guard = "{}".join(text(0, 8) for _ in range(rng.randint(1, 4)))
+            if guard and guard not in guards:
+                guards.append(guard)
+        actual = run_in_process(tmp_path, monkeypatch, capsys, guards, needles, minimum)
+
+        expected = []
+        eligible = [needle for needle in needles if len(needle) >= minimum]
+        for guard in guards:
+            fragments = [part.strip() for part in guard.split("{}") if len(part.strip()) >= minimum]
+            pinned = False
+            for needle in eligible:
+                if needle in guard:
+                    pinned = True
+                    break
+                if fragments:
+                    cursor = 0
+                    for fragment in fragments:
+                        found = needle.find(fragment, cursor)
+                        if found < 0:
+                            break
+                        cursor = found + len(fragment)
+                    else:
+                        pinned = True
+                        break
+            if not pinned:
+                expected.append(guard)
+        assert actual == expected
+
+
+def test_guard_matching_shared_prefixes_and_separate_needles(tmp_path, monkeypatch, capsys):
+    guards = [
+        "{placeholder_zero}",                  # no fragment and no test needle
+        "error: account locked",               # shared-prefix needle at the end
+        "error: account",                      # shared prefix alone is insufficient
+        "payment failed {x} card declined",    # fragments only in separate needles
+        "stock missing {x} retry later",       # fragments reversed in one needle
+        "session ended {x} login again",        # fragments in order in one needle
+        "first-part-end\x00start-second-part {x}",       # NUL occurs only between two needles
+        "third-part\x00fourth-part {x}",       # NUL is inside an actual needle
+    ]
+    needles = [
+        "account opened",
+        "account locked",
+        "asserted payment failed",
+        "asserted card declined",
+        "retry later ... stock missing",
+        "session ended and login again",
+        "prefix first-part-end",
+        "start-second-part suffix",
+        "see third-part\x00fourth-part here",
+    ]
+    actual = run_in_process(tmp_path, monkeypatch, capsys, guards, needles, 7)
+    assert actual == [
+        "{placeholder_zero}",
+        "error: account",
+        "payment failed {x} card declined",
+        "stock missing {x} retry later",
+        "first-part-end\x00start-second-part {x}",
+    ]
+
+
+@pytest.mark.parametrize("template", ["alphabravo {x}", "alphabravo {x} charliedelta"])
+def test_guard_template_fragment_cannot_join_separate_test_needles(
+    tmp_path, monkeypatch, capsys, template
+):
+    # Cover both possible orders in which the set can join the two needles.
+    left, right = "beginning leftpart", "rightpart ending"
+    guards = [
+        template.replace("alphabravo", "leftpartrightpart").replace("charliedelta", "leftpartrightpart"),
+        template.replace("alphabravo", "part endingbeginning").replace("charliedelta", "part endingbeginning"),
+    ]
+    needles = [left, right]
+    assert run_in_process(tmp_path, monkeypatch, capsys, guards, needles, 8) == guards
+
+
+def test_guard_template_without_test_needles_is_unpinned(tmp_path, monkeypatch, capsys):
+    guards = ["single template fragment {x}", "first template part {x} second template part"]
+    assert run_in_process(tmp_path, monkeypatch, capsys, guards, [], 12) == guards
+
+
+@pytest.mark.parametrize("minimum", [-100, 0, 1, 2, 3, 5, 12, 10**30])
+def test_adversarial_guard_matching_agrees_with_pairwise_reference(
+    tmp_path, monkeypatch, capsys, minimum
+):
+    rng = random.Random(1550 + minimum % 1000)
+    # Split fragments at every placeholder kind, independently of the script's regex.
+    holes = ["{}", "{value}", "%s", "$name", "$" + "{name}"]
+    splitter = re.compile("|".join(re.escape(hole) for hole in holes))
+    alphabet = ["a", "a", "A", "b", "\x00", "é", "É", "e\u0301", "\U0001f600", " "]
+    for iteration in range(8):
+        def text(size):
+            return "".join(rng.choice(alphabet) for _ in range(size))
+
+        needles = []
+        for _ in range(0 if iteration == 0 else rng.randint(1, 10)):
+            if 0 < minimum < 20:
+                size = rng.choice([minimum - 1, minimum, minimum + 1, minimum + 4])
+            else:
+                size = rng.randint(0, 8)
+            needles.append(text(size))
+        needles += needles[:2]  # duplicate needles
+        guards = ["{}"]
+        for _ in range(24):
+            parts = []
+            for _ in range(rng.randint(1, 4)):
+                choice = rng.random()
+                if len(needles) >= 2 and choice < 0.3:
+                    parts.append(needles[0] + "\x00" + needles[1])
+                elif needles and choice < 0.8:
+                    needle = rng.choice(needles)
+                    start = rng.randrange(len(needle) + 1)
+                    end = rng.randint(start, len(needle))
+                    parts.append(needle[start:end])
+                else:
+                    parts.append(text(rng.randint(0, min(max(minimum, 3) + 2, 14))))
+            if rng.random() < 0.15:
+                parts = [part.swapcase() for part in parts]
+            if len(parts) == 1 and rng.random() < 0.6:
+                guard = text(rng.randint(0, 2)) + parts[0] + text(rng.randint(0, 2))
+            else:
+                guard = "".join(
+                    (rng.choice(holes) if i else "") + " " + part + " "
+                    for i, part in enumerate(parts)
+                )
+                if rng.random() < 0.4:
+                    guard = rng.choice(holes) + guard
+                if rng.random() < 0.4:
+                    guard += rng.choice(holes)
+            guards.append(guard)  # The CLI ignores empty guard literals here.
+        guards += guards[:2]
+
+        actual = run_in_process(tmp_path, monkeypatch, capsys, guards, needles, minimum)
+        expected = []
+        eligible = [needle for needle in needles if len(needle) >= minimum]
+        for guard in dict.fromkeys(guards):
+            if not guard:
+                continue
+            fragments = [
+                part.strip() for part in splitter.split(guard)
+                if len(part.strip()) >= minimum
+            ]
+            pinned = False
+            for needle in eligible:
+                if needle in guard:
+                    pinned = True
+                    break
+                if not fragments:
+                    continue
+                cursor = 0
+                for fragment in fragments:
+                    found = needle.find(fragment, cursor)
+                    if found < 0:
+                        break
+                    cursor = found + len(fragment)
+                else:
+                    pinned = True
+                    break
+            if not pinned:
+                expected.append(guard)
+        assert actual == expected
+
+
+def test_multi_fragment_template_with_nul_uses_individual_needles(
+    tmp_path, monkeypatch, capsys
+):
+    guards = [
+        "left\x00middle {x} final ending",
+        "{x} final ending %s left\x00middle",
+        "cross-left\x00cross-right {x} final ending",
+        "{x} cross-left\x00cross-right %s final ending",
+    ]
+    needles = [
+        "prefix LEFT left\x00middle and final ending",
+        "final ending then left\x00middle",
+        "prefix cross-left",
+        "cross-right suffix",
+    ]
+    assert run_in_process(tmp_path, monkeypatch, capsys, guards, needles, 5) == guards[2:]
