@@ -78,6 +78,10 @@ def per_test(request):
 
 def pytest_sessionfinish(session):
     refused("outside test")
+
+def pytest_runtest_logreport(report):
+    if report.when == "teardown":
+        refused("report upload")
 """,
         )
         self.write(

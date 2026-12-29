@@ -200,8 +200,9 @@ else:
     # The standalone JSONL reporter does not require pytest to be installed.
     import pytest
 
+    # Report hooks between phases can run unrelated subprocesses.
     @pytest.hookimpl(hookwrapper=True, tryfirst=True)
-    def pytest_runtest_protocol(item, nextitem):
+    def _record_phase(item):
         global _current_item
         previous = _current_item
         _current_item = item
@@ -210,12 +211,14 @@ else:
         finally:
             _current_item = previous
 
+    pytest_runtest_setup = pytest_runtest_call = _record_phase
+
     @pytest.hookimpl(hookwrapper=True, tryfirst=True)
     def pytest_runtest_teardown(item, nextitem):
         global _in_teardown
         previous = _in_teardown
         _in_teardown = True
         try:
-            yield
+            yield from _record_phase(item)
         finally:
             _in_teardown = previous

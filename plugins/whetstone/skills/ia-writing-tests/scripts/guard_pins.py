@@ -146,7 +146,7 @@ def main() -> int:
 
     # Every test needle is at least needle_min characters. Index its first
     # characters so each guard only checks needles that can start at each position.
-    width = args.needle_min
+    width = min(args.needle_min, 32)
     index: dict[str, list[str]] = {}
     combined: str | None = None
     if width > 0 and guards:
@@ -154,9 +154,19 @@ def main() -> int:
             index.setdefault(needle[:width], []).append(needle)
 
     def matching_substrings(literal: str) -> bool:
+        if not index:
+            return False
+        # Bound Python work on long literals and repeated prefixes. Fall back
+        # to one native substring search per needle when the budget runs out.
+        budget = max(256, 8 * len(needles))
+        if len(literal) > budget:
+            return any(needle in literal for needle in needles)
         for i in range(len(literal) - width + 1):
             candidates = index.get(literal[i : i + width])
             if candidates is not None:
+                budget -= len(candidates)
+                if budget < 0:
+                    return any(needle in literal for needle in needles)
                 for needle in candidates:
                     if literal.startswith(needle, i):
                         return True
