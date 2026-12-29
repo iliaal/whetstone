@@ -157,7 +157,8 @@ def broken_local_links(text, base_dir, anchor_cache=None, repo_root=None):
         if not check_exists and skill_bundle is None:
             continue
         if skill_bundle is None:
-            resolved = (repo_root / path.lstrip("/") if path.startswith("/") else base_dir / path).resolve()
+            candidate = repo_root / path.lstrip("/") if path.startswith("/") else base_dir / path
+            resolved = candidate.resolve()
         else:
             candidate = absolute_repo_root / path.lstrip("/") if path.startswith("/") else source_dir / path
             try:
@@ -172,7 +173,10 @@ def broken_local_links(text, base_dir, anchor_cache=None, repo_root=None):
             continue
         markdown = resolved.suffix.lower() in {".md", ".markdown", ".mdown", ".mkdn"}
         resource = path.startswith(("./references/", "./scripts/"))
-        if not resolved.exists() or ((markdown or resource) and not resolved.is_file()):
+        # resolve() (and the bundle walk) can erase a missing or non-directory
+        # component followed by "..", including inside a symlink target. Check
+        # the original filesystem path before using the normalized target.
+        if not candidate.exists() or ((markdown or resource) and not resolved.is_file()):
             broken.append((target, "missing file"))
         elif fragment and markdown:
             if resolved not in cache:
