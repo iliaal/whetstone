@@ -2255,16 +2255,25 @@ def _session_record(line):
     return record if isinstance(record, dict) else None
 
 
-def _join_session_text(blocks, separator):
-    """Join text blocks, or return None if a text payload is not a string."""
+_SESSION_TOOL_RESULT_LIMIT = 2000
+
+
+def _join_session_text(blocks, separator, limit):
+    """Return the joined text prefix, validating even blocks past the limit."""
     parts = []
+    remaining = limit
     for block in blocks:
         if isinstance(block, dict) and block.get("type") == "text":
             text = block.get("text", "")
             if not isinstance(text, str):
                 return None
-            parts.append(text)
-    return separator.join(parts)
+            if remaining > 0:
+                if parts:
+                    remaining -= len(separator)
+                prefix = text[:max(0, remaining)]
+                parts.append(prefix)
+                remaining -= len(prefix)
+    return separator.join(parts)[:limit]
 
 
 def _parse_session(jsonl_path, *, is_subagent=False):
@@ -2367,10 +2376,10 @@ def _parse_session(jsonl_path, *, is_subagent=False):
                         # (file contents after edits, bash output, grep results)
                         result_content = block.get("content", "")
                         if isinstance(result_content, list):
-                            result_content = _join_session_text(result_content, " ")
+                            result_content = _join_session_text(result_content, " ", _SESSION_TOOL_RESULT_LIMIT)
                             if result_content is None:
                                 break
-                        result_str = str(result_content)[:2000]
+                        result_str = str(result_content)[:_SESSION_TOOL_RESULT_LIMIT]
                         if result_str.strip():
                             tool_results.append(result_str)
                             tool_result_ids.append(block.get("tool_use_id"))
