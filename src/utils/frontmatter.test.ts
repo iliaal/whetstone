@@ -70,3 +70,39 @@ test.each([" ---", "    ---", "\t---"])("an indented opener is body text, not fr
 test.each(["---", "\uFEFF---", "--- \t"])("frontmatter opens at column zero: %j", (opener) => {
   expect(parseFrontmatter(`${opener}\nname: demo\n---\nBody\n`)).toEqual({ data: { name: "demo" }, body: "Body\n" })
 })
+
+test.each([
+  ["---\n---", "", {}],
+  ["---\r\n---\r\n\r\n", "\n", {}],
+  ["---\nname: demo\r\n---\nfirst\r\nsecond\rthird\r\n", "first\nsecond\rthird\n", { name: "demo" }],
+  ["\uFEFF--- \t\r\nname: demo\n---\u00a0\r\n---\nbody\n", "---\nbody\n", { name: "demo" }],
+  ["---\nname: demo\n---\r", "", { name: "demo" }],
+  ["---\nname: demo\r\n\r\n---", "", { name: "demo" }],
+] as const)("frontmatter preserves exact body boundaries: %j", (raw, body, data) => {
+  expect(parseFrontmatter(raw)).toEqual({ data, body })
+})
+
+test.each([
+  "---",
+  "--- ",
+  "---\r\nname: demo\n  ---\r\nbody\r\n",
+  "body\r\n---\nname: [\r\n---\n",
+  "\uFEFF\uFEFF---\r\nname: demo\n---\r\n",
+])("unrecognized or unterminated frontmatter keeps raw line endings: %j", (raw) => {
+  expect(parseFrontmatter(raw)).toEqual({ data: {}, body: raw })
+})
+
+test("frontmatter keeps a long body with delimiter-like lines and mixed newlines", () => {
+  const body = "## heading\r\n---\n  ---\r\nstandalone\rreturn\n".repeat(2000)
+  expect(parseFrontmatter(`---\r\nname: demo\n---\r\n${body}`)).toEqual({
+    data: { name: "demo" },
+    body: body.replace(/\r\n/g, "\n"),
+  })
+})
+
+test("frontmatter excludes the closing delimiter's preceding newline from YAML scalars", () => {
+  expect(parseFrontmatter("---\r\ndescription: |+\r\n  one\r\n\r\n\r\n---")).toEqual({
+    data: { description: "one\n\n" },
+    body: "",
+  })
+})
