@@ -1227,7 +1227,8 @@ def class_setup(cls: ast.ClassDef, classes: dict[str, ast.ClassDef]) -> tuple[st
             kept += setup_decorators([*node.decorator_list, *scoped_pytest_marks(node.body)], ())
         members = []
         for stmt in node.body:
-            is_test = getattr(stmt, "name", "").startswith("test")
+            # A type alias has a name too, and it is a node, not a string.
+            is_test = isinstance(stmt, ast.FunctionDef | ast.AsyncFunctionDef) and stmt.name.startswith("test")
             if not (is_test or inert(stmt) or single_target(stmt) in ("pytestmark", "maxDiff")):
                 members.append(text_of(stmt))
         kept += sorted(members)

@@ -1,3 +1,4 @@
+import ast
 import json
 import os
 import re
@@ -7,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from textwrap import indent
 
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "plugins" / "whetstone" / "skills" / "ia-writing-tests" / "scripts"
@@ -455,6 +457,7 @@ class DetectorCliTests(unittest.TestCase):
             ("    async def asyncSetUp(self):\n        save(1)", "    async def asyncSetUp(self):\n        save(2)"),
             ("    fixtures = ['a.json']", "    fixtures = ['b.json']"),
             ("    class Meta:\n        size = 1", "    class Meta:\n        size = 2"),
+            ("    class testdata:\n        size = 1", "    class testdata:\n        size = 2"),
         ):
             self.assert_data_source_separates("test_c.py", members, one, other)
         for ignored in (
@@ -476,6 +479,37 @@ class DetectorCliTests(unittest.TestCase):
         self.assertEqual(self.redundant_pairs("test_c.py", source), [["TestA::test_a", "TestA::test_b"]])
         source = f"class TestA:\n{method}\nclass TestB:\n{other}".replace("    def", "    async def")
         self.assertEqual(len(self.redundant_pairs("test_c.py", source)), 1, source)
+
+    def test_python_files_with_every_statement_kind_are_read(self):
+        shared = (
+            "async def helper(): pass", "class Meta: pass", "size = 1", "size += 1", "size: int = 1", "del size",
+            "for n in range(3):\n    if n: break\n    else: continue", "while False: pass", "with run() as f: pass",
+            "match run():\n    case [1, *rest]: pass", "try: raise ValueError\nexcept ValueError as e: pass",
+            "try: pass\nexcept* ValueError: pass", "assert True", "import os", "from os import path", "global count", "run()",
+        )  # fmt: skip
+        if sys.version_info >= (3, 12):
+            shared += ("type Item = int", "type testItem[T] = list[T]")
+        in_test = (
+            "async for n in run(): pass", "async with run() as f: pass",
+            "size = 1\ndef inner():\n    nonlocal size\n    return size",
+        )  # fmt: skip
+        members = indent("\n".join(shared), "    ")
+        body = indent("\n".join((*shared, *in_test)), "        ")
+        test = "    async def test_a(self):\n@BODY@\n        assert run('input text') == 5\n"
+        source = (
+            f"{chr(10).join(shared)}\nclass Base:\n{members}\n"
+            f"class TestA(Base):\n{members}\n{test}\nclass TestB:\n{test}"
+        ).replace("@BODY@", body)
+        kinds = {type(node) for node in ast.walk(ast.parse(source))}
+        # A new Python adds kinds: give each one a line above.
+        self.assertEqual({kind.__name__ for kind in ast.stmt.__subclasses__() if kind not in kinds}, set())
+        self.write("test_k.py", source)
+        for script, *options in (("duplicate_tests.py", "--jobs", "1"), ("weak_negatives.py",)):
+            with self.subTest(script=script):
+                result = self.run_detector(script, "test_k.py", *options)
+                self.assertEqual(result.returncode, 0, result.stderr)
+        explained = self.run_detector("duplicate_tests.py", "test_k.py", "--explain", "TestA::test_a", "--jobs", "1")
+        self.assertEqual("type testItem[T] = list[T]" in explained.stdout, sys.version_info >= (3, 12), explained.stdout)
 
     def test_python_base_classes_separate_tests(self):
         method = "    def test_a(self):\n        result = run('input text')\n        assert result == 5\n"
