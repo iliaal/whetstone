@@ -258,6 +258,49 @@ def test_skill_bundle_rejects_links_that_break_after_relocation(validation_repo,
     assert findings[0]["message"] == f"SKILL.md links to {reason}: {target}"
 
 
+@pytest.mark.parametrize("inside_skill", [True, False])
+def test_link_must_resolve_before_normalizing_parent_steps(validation_repo, inside_skill):
+    root, skill, refs = validation_repo
+    directory = refs if inside_skill else root / "links"
+    directory.mkdir(exist_ok=True)
+    (directory / "target.md").write_text("# Real\n", encoding="utf-8")
+    (directory / "child").mkdir()
+    (directory / "plain.txt").touch()
+    (directory / "good.md").symlink_to("child/../target.md")
+    (directory / "bad-missing.md").symlink_to("missing/../target.md")
+    (directory / "bad-file.md").symlink_to("plain.txt/../target.md")
+    (directory / "bad-chain.md").symlink_to("bad-missing.md")
+    (directory / "good-dir").symlink_to("child", target_is_directory=True)
+    (directory / "bad-dir").symlink_to("missing/../child", target_is_directory=True)
+    valid = ["./target.md", "./child/../target.md", "./good.md", "./good-dir/../target.md"]
+    invalid = ["./missing/../target.md", "./plain.txt/../target.md", "./missing/%2e%2e/target.md",
+               "./bad-missing.md", "./bad-file.md", "./bad-chain.md", "./bad-dir/../target.md"]
+    assert all((directory / name).exists() for name in valid)
+    assert all(not (directory / name.replace("%2e%2e", "..")).exists() for name in invalid)
+    text = "\n".join(f"[Target]({name}#real)" for name in valid + invalid)
+    assert broken_local_links(text, directory, repo_root=root) == [
+        (name + "#real", "missing file") for name in invalid
+    ]
+
+
+def test_invalid_symlink_target_reported_by_both_validation_entry_points(validation_repo):
+    root, skill, refs = validation_repo
+    (refs / "alias").symlink_to("missing/../target.md")
+    source = skill / "SKILL.md"
+    link = "./references/alias#real"
+    with source.open("a", encoding="utf-8") as stream:
+        stream.write(f"\n[Broken alias]({link})\n")
+    gate = subprocess.run(
+        ["bash", str(root / "scripts/validate-cross-refs.sh")],
+        capture_output=True, text=True, timeout=20,
+    )
+    assert gate.returncode == 1, gate.stdout + gate.stderr
+    assert f"{source} links to missing file: {link}" in gate.stdout
+    report = json.loads(_validate_cli(root).stdout)
+    findings = [entry for entry in report["findings"] if entry["check"] == "BROKEN_REFERENCE_LINK"]
+    assert [entry["message"] for entry in findings] == [f"SKILL.md links to missing file: {link}"]
+
+
 def test_shared_resources_remain_linkable_outside_skill_bundles(validation_repo):
     root, _, refs = validation_repo
     plugin = root / "plugins/whetstone"
