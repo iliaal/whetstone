@@ -445,6 +445,88 @@ class DetectorCliTests(unittest.TestCase):
         source = f"{own}\n@settings(A=1)\nclass TestB:\n{method}"
         self.assertEqual(self.redundant_pairs("test_c.py", source), [["TestA::test_a", "TestB::test_a"]])
 
+    def test_python_class_setup_separates_tests(self):
+        method = "    def test_a(self):\n        result = run('input text')\n        assert result == 5\n"
+        members = "class TestA:\n" + f"@ONE@\n{method}\nclass TestB:\n" + f"@TWO@\n{method}"
+        for one, other in (
+            ("    def setUp(self):\n        save(1)", "    def setUp(self):\n        save(2)"),
+            ("    def setup_method(self):\n        save(1)", ""),
+            ("    @pytest.fixture\n    def app(self):\n        return 1", "    @pytest.fixture\n    def app(self):\n        return 2"),
+            ("    async def asyncSetUp(self):\n        save(1)", "    async def asyncSetUp(self):\n        save(2)"),
+            ("    fixtures = ['a.json']", "    fixtures = ['b.json']"),
+            ("    class Meta:\n        size = 1", "    class Meta:\n        size = 2"),
+        ):
+            self.assert_data_source_separates("test_c.py", members, one, other)
+        for ignored in (
+            "    'A docstring.'",
+            "    pass",
+            "    maxDiff = None",
+            "    pytestmark = pytest.mark.slow",
+        ):
+            with self.subTest(ignored=ignored):
+                source = members.replace("@ONE@", ignored).replace("@TWO@", "")
+                self.assertEqual(self.redundant_pairs("test_c.py", source), [["TestA::test_a", "TestB::test_a"]])
+        one, other = "    size = 1\n    def setUp(self):\n        save()", "    def setUp(self):\n        save()\n    size = 1"
+        source = members.replace("@ONE@", one).replace("@TWO@", other)
+        self.assertEqual(len(self.redundant_pairs("test_c.py", source)), 1, source)
+        source = f"class TestA(object):\n{method}\nclass TestB:\n{method}"
+        self.assertEqual(len(self.redundant_pairs("test_c.py", source)), 1, source)
+        other = method.replace("test_a", "test_b")
+        source = f"class TestA:\n    size = 1\n{method}\n{other}"
+        self.assertEqual(self.redundant_pairs("test_c.py", source), [["TestA::test_a", "TestA::test_b"]])
+        source = f"class TestA:\n{method}\nclass TestB:\n{other}".replace("    def", "    async def")
+        self.assertEqual(len(self.redundant_pairs("test_c.py", source)), 1, source)
+
+    def test_python_base_classes_separate_tests(self):
+        method = "    def test_a(self):\n        result = run('input text')\n        assert result == 5\n"
+        bases = (
+            "class Root:\n    size = 0\nclass Small(Root):\n    size = 1\nclass Large(Root):\n    size = 2\n"
+            "class AlsoSmall(Root):\n    size = 1\nclass One:\n    size = 1\nclass OneOverTwo(One):\n    size = 2\n"
+            "class Two:\n    size = 2\nclass TwoOverOne(Two):\n    size = 1\n"
+            "@settings(A=1)\nclass First:\n    pass\n@settings(A=2)\nclass Second:\n    pass\n"
+            "class Few:\n    pytestmark = pytest.mark.usefixtures('few')\nclass Many:\n    pytestmark = pytest.mark.usefixtures('many')\n"
+            "class Loop(Loop):\n    pass\n"
+        )
+        classes = f"{bases}class TestA(@ONE@):\n{method}\nclass TestB(@TWO@):\n{method}"
+        for one, other in (
+            ("Small", "Large"),
+            ("OneOverTwo", "TwoOverOne"),
+            ("First", "Second"),
+            ("Few", "Many"),
+            ("TestCase", "TransactionTestCase"),
+            ("Loop", "Small"),
+        ):
+            self.assert_data_source_separates("test_b.py", classes, one, other)
+        source = classes.replace("@ONE@", "Small").replace("@TWO@", "AlsoSmall")
+        self.assertEqual(self.redundant_pairs("test_b.py", source), [["TestA::test_a", "TestB::test_a"]])
+
+    def test_python_tests_with_different_class_setup_can_only_share_a_table(self):
+        act = "    def @NAME@(self):\n        result = run(self.path, 'input text')\n        assert result.a == 'one'\n"
+        more = "        assert result.b == 'two'\n"
+
+        def groups(first, second, one="1", other="2", mark=""):
+            self.write(
+                "test_t.py",
+                f"class TestA:\n    path = {one}\n{first.replace('@NAME@', 'test_a')}\n"
+                f"{mark}class TestB:\n    path = {other}\n{second.replace('@NAME@', 'test_b')}",
+            )
+            result = self.run_detector("duplicate_tests.py", "test_t.py", "--json", "--jobs", "1")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return [
+                (g["kind"], *re.findall(r"their (.*) differ, so", g["reason"])) for g in json.loads(result.stdout)["groups"]
+            ]
+
+        self.assertEqual(groups(act, act, other="1"), [("REDUNDANT",)])
+        self.assertEqual(groups(act, act), [("PARAMETRIZE", "class setups")])
+        self.assertEqual(groups(act, act, mark="@settings(A=1)\n"), [("PARAMETRIZE", "decorators and class setups")])
+        explained = self.run_detector("duplicate_tests.py", "test_t.py", "--explain", "test_b", "--jobs", "1")
+        self.assertIn("\n  class   path = 2\n  act ", explained.stdout)
+        self.assertEqual(groups(act, act + more, other="1"), [("SUBSUMED",)])
+        self.assertEqual(groups(act, act + more), [])
+        extra = act.replace("text'", "text', limit=3")
+        self.assertEqual(groups(act, extra, other="1"), [("PARAMETRIZE",)])
+        self.assertEqual(groups(act, extra), [])
+
     def test_python_tests_with_different_decorators_can_only_share_a_table(self):
         def kinds(first, second, one="@settings(A=1)", other="@settings(A=2)"):
             self.write("test_t.py", f"{one}\ndef test_a():\n{first}\n{other}\ndef test_b():\n{second}")

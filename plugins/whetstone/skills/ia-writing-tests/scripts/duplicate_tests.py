@@ -56,6 +56,9 @@ Python (ast):
     whose decorators differ (`mock.patch(...)`, `override_settings(...)`) can only be
     PARAMETRIZE. Decorators that select a test do not count: `skip*`, `xfail`,
     Django's `tag`, and pytest marks without arguments.
+  - The rest of the test's class is compared as text too, with the same effect: `setUp` and other
+    methods, fixtures, attributes, and bases. Bases defined in the same file are followed. Other
+    tests of the class, docstrings, `maxDiff`, and `object` as a base do not count.
   - `pytest.mark.parametrize` expands into cases (at most 64): argument names are replaced
     by each case's values and `if`/ternary tests that become constant are folded, so a
     plain test can match one case. Cases of one function are siblings and never paired.
@@ -175,6 +178,7 @@ class Unit:
     needles: frozenset[str] = frozenset()
     real_act: bool = True
     decorators: tuple[str, ...] = ()  # Python only
+    class_setup: tuple[str, ...] = ()  # Python only
     inactive: str | None = None
     expected_failure: str | None = None
     notes: list[str] = field(default_factory=list)
@@ -186,6 +190,11 @@ class Unit:
     @property
     def full(self) -> frozenset[str]:
         return self.pre | self.post
+
+    @property
+    def context(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """What surrounds the body: tests that differ here can only share a table."""
+        return self.decorators, self.class_setup
 
     def ref(self) -> dict[str, object]:
         return {"file": self.path, "line": self.line, "test": self.name}
@@ -670,12 +679,15 @@ def is_skip_guard(stmt: ast.stmt) -> bool:
     )
 
 
+def inert(stmt: ast.stmt) -> bool:
+    """`pass`, `...`, or a docstring."""
+    return isinstance(stmt, ast.Pass) or (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant))
+
+
 def flatten(stmts: list[ast.stmt]) -> list[tuple[str, ast.stmt]]:
     out: list[tuple[str, ast.stmt]] = []
     for stmt in stmts:
-        if isinstance(stmt, ast.Pass) or (
-            isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant)
-        ):
+        if inert(stmt):
             continue
         if is_skip_guard(stmt):
             out.extend(flatten(stmt.orelse))  # type: ignore[attr-defined]
@@ -1205,6 +1217,29 @@ def setup_decorators(decorators: list[ast.expr], handled: tuple[str, ...]) -> li
     return kept
 
 
+def class_setup(cls: ast.ClassDef, classes: dict[str, ast.ClassDef]) -> tuple[str, ...]:
+    """Text of what a class gives its tests: members other than tests, from the class and its bases in
+    this file (`classes`), the marks and decorators of those bases, and the names of other bases."""
+    kept: list[str] = []
+    chain = [cls]
+    for node in chain:  # grows as bases are found
+        if node is not cls:
+            kept += setup_decorators([*node.decorator_list, *scoped_pytest_marks(node.body)], ())
+        members = []
+        for stmt in node.body:
+            is_test = getattr(stmt, "name", "").startswith("test")
+            if not (is_test or inert(stmt) or single_target(stmt) in ("pytestmark", "maxDiff")):
+                members.append(text_of(stmt))
+        kept += sorted(members)
+        for base in node.bases:
+            name = text_of(base)
+            if name not in classes:
+                kept += [f"({name})"] if name != "object" else []
+            elif classes[name] not in chain:
+                chain.append(classes[name])
+    return tuple(kept)
+
+
 def python_execution_state(marks: list[ast.expr]) -> tuple[str | None, str | None]:
     expected_failure = None
     for mark in marks:
@@ -1327,6 +1362,7 @@ def py_unit(
     fixture_keys: tuple[str, ...],
     parametrized: bool,
     decorators: tuple[str, ...],
+    setup: tuple[str, ...],
 ) -> Unit:
     body = [Subst(subst).visit(clone(s)) if subst else clone(s) for s in base]
     stores, used, branches = body_names(body)
@@ -1405,6 +1441,7 @@ def py_unit(
         name=f"{qual}[{label}]" if label else qual,
         fixtures=fixture_keys,
         decorators=decorators,
+        class_setup=setup,
         actions=tuple(actions),
         action_pos=tuple(pos),
         action_kwargs=tuple(kwargs),
@@ -1433,17 +1470,19 @@ def scan_python(path: str, text: str, part: int = 0, parts: int = 1) -> list[Uni
         and any("fixture" in dotted(d.func if isinstance(d, ast.Call) else d) for d in stmt.decorator_list)
     }
     module_marks = scoped_pytest_marks(tree.body)
-    funcs: list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef, list[ast.expr]]] = []
+    classes = {stmt.name: stmt for stmt in tree.body if isinstance(stmt, ast.ClassDef)}
+    funcs: list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef, list[ast.expr], tuple[str, ...]]] = []
     for stmt in tree.body:
         if isinstance(stmt, ast.FunctionDef | ast.AsyncFunctionDef) and stmt.name.startswith("test"):
-            funcs.append((stmt.name, stmt, module_marks))
+            funcs.append((stmt.name, stmt, module_marks, ()))
         elif isinstance(stmt, ast.ClassDef):
+            setup = class_setup(stmt, classes)
             class_marks = [*module_marks, *stmt.decorator_list, *scoped_pytest_marks(stmt.body)]
             for item in stmt.body:
                 if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef) and item.name.startswith("test"):
-                    funcs.append((f"{stmt.name}::{item.name}", item, class_marks))
+                    funcs.append((f"{stmt.name}::{item.name}", item, class_marks, setup))
     units: list[Unit] = []
-    for qual, func, inherited_marks in funcs[part::parts]:
+    for qual, func, inherited_marks, setup in funcs[part::parts]:
         cases, expanded, symbolic, parametrized = parametrize_cases(func, constants)
         params = [a.arg for a in [*func.args.posonlyargs, *func.args.args, *func.args.kwonlyargs]]
         fixtures = [p for p in params if p not in ("self", "cls") and p not in expanded]
@@ -1474,6 +1513,7 @@ def scan_python(path: str, text: str, part: int = 0, parts: int = 1) -> list[Uni
                     fixture_keys,
                     parametrized,
                     decorators,
+                    setup,
                 )
                 unit.inactive, unit.expected_failure = python_execution_state(
                     [*inherited_marks, *func.decorator_list, *case_marks]
@@ -2484,7 +2524,7 @@ def build_groups(units: list[Unit], ratio: float, cross_file: bool = False) -> l
     exact: dict[tuple, list[Unit]] = defaultdict(list)
     for u in units:
         if u.actions:
-            exact[(scope(u), u.fixtures, u.decorators, u.actions)].append(u)
+            exact[(scope(u), u.fixtures, u.context, u.actions)].append(u)
     for members in exact.values():
         members = one_per_func(members)
         if len(members) < 2:
@@ -2502,7 +2542,7 @@ def build_groups(units: list[Unit], ratio: float, cross_file: bool = False) -> l
     loose: dict[tuple, list[Unit]] = defaultdict(list)
     for u in units:
         if u.action_kwargs and u.actions:
-            loose[(scope(u), u.fixtures, u.decorators, u.action_pos)].append(u)
+            loose[(scope(u), u.fixtures, u.context, u.action_pos)].append(u)
     for members in loose.values():
         classes: dict[tuple[str, ...], Unit] = {}
         for u in members:
@@ -2534,15 +2574,20 @@ def build_groups(units: list[Unit], ratio: float, cross_file: bool = False) -> l
 
     def link(a: Unit, b: Unit, why: str) -> None:
         pair = frozenset((a.func, b.func))
-        same_setup = a.decorators == b.decorators
-        # Without an action there is nothing to compare but assertions, whatever the decorators.
+        same_setup = a.context == b.context
+        # Without an action there is nothing to compare but assertions, whatever surrounds it.
         if a.func == b.func or pair in paired or a.actions == b.actions and (same_setup or not a.actions):
             return
         sig = table_pair(a, b, stats[a.path], statuses)
         if sig is None:
             return
         if pair not in edges or sig.score > edges[pair][0]:
-            differ = "" if same_setup else "; their decorators differ, so the table must carry that setup"
+            parts = " and ".join(
+                name
+                for name, x, y in zip(("decorators", "class setups"), a.context, b.context, strict=True)
+                if x != y
+            )
+            differ = f"; their {parts} differ, so the table must carry that setup" if parts else ""
             edges[pair] = (sig.score, f"{why}{differ}; {sig.describe()}")
             edge_cases[pair] = (a.name, b.name)
 
@@ -2705,6 +2750,8 @@ def main() -> int:
                     state = f"  expected_failure={u.expected_failure}"
                 state += f"  decorators={list(u.decorators)}" if u.decorators else ""
                 print(f"{u.path}:{u.line}  {u.name}  fixtures={list(u.fixtures)}{state}")
+                for text in u.class_setup:
+                    print("  class   " + text.replace("\n", "\n          "))
                 for text in u.actions:
                     print(f"  act     {text}")
                 for label, bucket in (("pre", u.pre), ("assert", u.post)):
