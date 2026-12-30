@@ -338,20 +338,19 @@ Keep `renames` as append-only history from former plugin names to current names 
 <!-- BEGIN beads-managed -->
 ## Beads ledger (`br`)
 
-This repo is onboarded to the central `br` ledger. A PATH wrapper routes every
-`br` call from here into a private review ledger stored outside the repository;
-this work tree carries **no** `.beads` artifacts (do not create any). The full
-protocol is documented separately.
+This repo is onboarded to the central `br` ledger. `br` finds this repo's private
+review ledger, stored outside the repository, from its Git directory; this work
+tree carries **no** `.beads` artifacts (do not create any). The full protocol is
+documented separately.
 
-**Allowed commands** (the wrapper denies everything else): `create update comments
-close reopen list show count stats search where info`, `doctor health`,
-`doctor migrate-schema plan|apply|undo`, `sync --import-only|--status`,
-`config get|list`. Never pass `--db`, `--no-auto-flush`, `--no-auto-import`,
-`--no-db`, `--allow-stale`, or `--prefix`.
+**Commands** (`br --help` lists all; others are refused): `create update comments
+close reopen list show count stats search history where info check`, `doctor
+health`, `config get|list`, `sync --status|--flush-only`. `issues.jsonl` is export
+only; `br` never imports it. Give `--description-file` and `--file` absolute paths.
 
 **JSON envelopes**: `br list --json` → `{issues, total}`; `br show ID --json` →
-a one-element array with comments under `.[0].comments`. Pipe `br` JSON to `jq`
-only as `rtk proxy br … | rtk proxy jq …` (raw, unfiltered output).
+a one-element array with comments under `.[0].comments` (absent when none). Pipe
+`br` JSON to `jq` only as `rtk proxy br … | rtk proxy jq …` (raw output).
 
 **Finding schema** (review-cycle records):
 - Native status `open`/`closed` only — `in_progress` is banned (it silently
@@ -365,11 +364,10 @@ only as `rtk proxy br … | rtk proxy jq …` (raw, unfiltered output).
 - Attribution: `br create --actor <id>`, `br comments add --author <id>`.
 - Closing is two steps (`br` refuses a terminal status in `update`): first
   `br update ID` clearing `state:*` and the assignee, then `br close ID --reason <r>`.
-- `update` refuses to clear a non-empty `notes`, `description`, `design`,
-  `acceptance-criteria`, `prerequisites`, or `agent-context` body, or to replace
-  it with content shorter than half its current length. Extend `notes` with
-  `--append-notes` rather than forcing a shorter rewrite with `--force`.
-- Never `--set-labels` (it erases other labels); use `--add-label`/`--remove-label`.
+- Without `--force`, `update` refuses to clear a non-empty `notes`, `description`,
+  `acceptance-criteria`, or `prerequisites` body, or to replace it with content
+  under half its current length. Extend `notes` with `--append-notes`.
+- Change labels with `--add-label`/`--remove-label`.
 
 **Human gate** — create as `state:needs-human` and get pre-change approval for: P0,
 `type:security`, `type:memory`, destructive operations, schema/data migrations, or
