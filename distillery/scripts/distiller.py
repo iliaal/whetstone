@@ -2175,8 +2175,9 @@ def _unverified_completion_claims(turns):
     """Flag assistant completion claims made with no verifying tool result.
 
     Walks the trace in order: a typed user message opens a new agent turn and
-    clears the evidence counter; a result answering a test/build/lint run adds
-    evidence. Link results to verifying calls by tool-use ID when available;
+    clears the evidence counter; a non-error result answering a test/build/lint
+    run adds evidence. Explicit errors (or malformed error metadata) answer
+    the call but cannot substantiate a claim. Link by tool-use ID when available;
     only ID-less legacy calls/results use the next-record heuristic. A claim
     raised before any such result in that turn is unverified.
 
@@ -2203,15 +2204,18 @@ def _unverified_completion_claims(turns):
             # starts here.
             # Claude may emit one result record per parallel tool call.
             # An unrelated read/edit result must not answer a pending check.
-            result_ids = turn.get("tool_result_ids")
-            if result_ids is None:
-                result_ids = [None] if turn.get("tool_results") else []
-            for result_id in result_ids:
+            events = turn.get("tool_result_events")
+            if events is None:
+                result_ids = turn.get("tool_result_ids")
+                if result_ids is None:
+                    result_ids = [None] if turn.get("tool_results") else []
+                events = ((result_id, True) for result_id in result_ids)
+            for result_id, verifies in events:
                 if isinstance(result_id, str) and result_id in pending_ids:
-                    evidence += 1
+                    evidence += verifies
                     pending_ids.remove(result_id)
                 elif result_id is None and legacy_pending:
-                    evidence += 1
+                    evidence += verifies
             # Preserve the next-record heuristic only for old ID-less traces.
             legacy_pending = False
             typed = turn.get("typed_text", "")
@@ -2344,6 +2348,7 @@ def _parse_session(jsonl_path, *, is_subagent=False):
             tool_calls = []
             tool_results = []
             tool_result_ids = []
+            tool_result_events = None
 
             typed_text = ""
             if isinstance(content, str):
@@ -2380,9 +2385,24 @@ def _parse_session(jsonl_path, *, is_subagent=False):
                             if result_content is None:
                                 break
                         result_str = str(result_content)[:_SESSION_TOOL_RESULT_LIMIT]
-                        if result_str.strip():
+                        has_text = bool(result_str.strip())
+                        result_id = block.get("tool_use_id")
+                        error_flag = block.get("is_error")
+                        # False and absent/null metadata keep the legacy rule.
+                        # A true or malformed status is not positive evidence.
+                        failed = error_flag is not None and error_flag is not False
+                        if failed and tool_result_events is None:
+                            # Preserve the compact legacy path until the first
+                            # failure; earlier nonempty results were eligible.
+                            tool_result_events = [(identifier, True)
+                                                  for identifier in tool_result_ids]
+                        if has_text:
                             tool_results.append(result_str)
-                            tool_result_ids.append(block.get("tool_use_id"))
+                            tool_result_ids.append(result_id)
+                        if tool_result_events is not None and (has_text or failed):
+                            # Keep even an empty failure so it consumes its
+                            # pending ID, without altering the output excerpt.
+                            tool_result_events.append((result_id, has_text and not failed))
                         text_parts.append(result_str[:500])
                 else:
                     content_text = "\n".join(text_parts)
@@ -2411,7 +2431,7 @@ def _parse_session(jsonl_path, *, is_subagent=False):
                 continue
 
             timestamp = obj.get("timestamp")
-            turns.append({
+            turn = {
                 "role": role,
                 "content_text": content_text,
                 "typed_text": typed_text,
@@ -2420,7 +2440,10 @@ def _parse_session(jsonl_path, *, is_subagent=False):
                 "tool_result_ids": tool_result_ids,
                 "timestamp": timestamp,
                 "message_id": message_id,
-            })
+            }
+            if tool_result_events is not None:
+                turn["tool_result_events"] = tool_result_events
+            turns.append(turn)
 
     if not turns:
         return None
