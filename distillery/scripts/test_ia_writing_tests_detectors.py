@@ -584,6 +584,92 @@ class DetectorCliTests(unittest.TestCase):
         self.assertIn("32 passed", actual.stdout)
         self.assertEqual(self.redundant_pairs("test_indirect.py", source), [])
 
+    def test_python_single_name_sequence_unpacks_like_pytest(self):
+        # Actual pytest values and detector substitutions must agree.
+        source = (
+            "import pytest\n"
+            "def run(value):\n    return value\n"
+            "@pytest.mark.parametrize(['value'], [('alpha',), ['beta'], pytest.param('gamma'), 'x', b'y'])\n"
+            "def test_list(value):\n    result = run(value)\n    assert result in ('alpha', 'beta', 'gamma', 'x', 121)\n"
+            "@pytest.mark.parametrize(('value',), [(('nested',),)])\n"
+            "def test_tuple(value):\n    result = run(value)\n    assert result == ('nested',)\n"
+            "@pytest.mark.parametrize('value', [('scalar',), pytest.param(('wrapped',))])\n"
+            "def test_string(value):\n    result = run(value)\n    assert result in (('scalar',), ('wrapped',))\n"
+        )
+        self.write("test_unpack.py", source)
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q", "test_unpack.py"], cwd=self.root,
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("8 passed", result.stdout)
+        explained = self.run_detector("duplicate_tests.py", "test_unpack.py", "--explain", "test_", "--jobs", "1")
+        self.assertEqual(explained.returncode, 0, explained.stderr)
+        actual = re.findall(r"  act     (.*run\(.*\))", explained.stdout)
+        self.assertEqual([re.sub(r"^.*?run", "run", row) for row in actual],
+                         ["run('alpha')", "run('beta')", "run('gamma')", "run('x')", "run(121)", "run(('nested',))",
+                          "run(('scalar',))", "run(('wrapped',))"])
+
+    def test_python_indirect_wrapper_local_fixture_scope_survives_cross_file(self):
+        self.write("conftest.py", "import pytest\n@pytest.fixture\ndef wrapper(value):\n    return value\n")
+        module = (
+            "import pytest\n"
+            "@pytest.fixture(name='value')\n"
+            "def local(request):\n    result = PREFIX + request.param\n    print(result)\n    return result\n"
+            "def run(value):\n    return value\n"
+            "@pytest.mark.parametrize(['value'], [('a',), ('b',)], indirect=True)\n"
+            "def test_wrapper(wrapper):\n    result = run(wrapper)\n    assert result.endswith(('/a', '/b'))\n"
+        )
+        for filename, prefix in (("test_a.py", "'first/'"), ("test_b.py", "'second/'")):
+            self.write(filename, module.replace("PREFIX", prefix))
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q", "-s", "test_a.py", "test_b.py"], cwd=self.root,
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("4 passed", result.stdout)
+        # Both identical test bodies really receive distinct fixture values.
+        for value in ("first/a", "first/b", "second/a", "second/b"):
+            self.assertIn(value, result.stdout)
+        report = self.run_detector("duplicate_tests.py", "test_a.py", "test_b.py", "--cross-file", "--json", "--jobs", "1")
+        self.assertEqual(report.returncode, 0, report.stderr)
+        self.assertEqual(json.loads(report.stdout)["groups"], [], report.stdout)
+        for filename in ("test_a.py", "test_b.py"):
+            explained = self.run_detector("duplicate_tests.py", filename, "--explain", "test_wrapper", "--jobs", "1")
+            self.assertIn(f"value@{filename}", explained.stdout)
+            self.assertIn("indirect value='a'", explained.stdout)
+            self.assertIn("indirect value='b'", explained.stdout)
+
+    def test_python_indirect_class_wrapper_scope(self):
+        self.write("conftest.py", "import pytest\n@pytest.fixture\ndef wrapper(value):\n    return value\n")
+        module = (
+            "import pytest\n"
+            "PREFIX = @PREFIX@\n"
+            "class Base:\n"
+            "    @pytest.fixture\n"
+            "    def value(self, request):\n        result = PREFIX + request.param\n        print(result)\n        return result\n"
+            "@pytest.mark.parametrize(('value',), [('a',)], indirect=True)\n"
+            "class TestWrapper(Base):\n"
+            "    def test_wrapper(self, wrapper):\n        result = run(wrapper)\n        assert result.endswith('/a')\n"
+            "def run(value):\n    return value\n"
+        )
+        for filename, prefix in (("test_a.py", "'first/'"), ("test_b.py", "'second/'")):
+            self.write(filename, module.replace("@PREFIX@", prefix))
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q", "-s", "test_a.py", "test_b.py"], cwd=self.root,
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("2 passed", result.stdout)
+        self.assertIn("first/a", result.stdout)
+        self.assertIn("second/a", result.stdout)
+        report = self.run_detector("duplicate_tests.py", "test_a.py", "test_b.py", "--cross-file", "--json", "--jobs", "1")
+        self.assertEqual(report.returncode, 0, report.stderr)
+        self.assertEqual(json.loads(report.stdout)["groups"], [], report.stdout)
+        for filename in ("test_a.py", "test_b.py"):
+            explained = self.run_detector("duplicate_tests.py", filename, "--explain", "test_wrapper", "--jobs", "1")
+            self.assertIn(f"value@{filename}::TestWrapper", explained.stdout)
+
     def test_python_partial_indirect_rows_preserve_direct_values_and_marks(self):
         source = (
             "import pytest\n"
