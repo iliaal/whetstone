@@ -399,6 +399,127 @@ class DetectorCliTests(unittest.TestCase):
             "[2]",
         )
 
+    def test_python_named_literal_tables_match_inline_expansion(self):
+        pairs = [(f"payload {i}", f"result {i}") for i in range(7)]
+        # Both list and tuple tables exceed the body-substitution compaction threshold.
+        # Include a nested literal row and a stacked decorator; preserve the 64-case cap.
+        cases = [
+            ("ROWS", pairs, "'value, expected'", "value, expected", 7, ""),
+            ("ROWS", tuple(pairs), "'value, expected'", "value, expected", 7, ""),
+            ("ROWS: list", pairs, "'value, expected'", "value, expected", 7, ""),
+            ("ROWS", [(["payload", i, {"nested": [1, 2, 3]}], f"result {i}") for i in range(7)],
+             "'value, expected'", "value, expected", 7, ""),
+            ("ROWS", pairs, "'value, expected'", "value, expected, flag", 14,
+             "@pytest.mark.parametrize('flag', [True, False])\n"),
+            ("ROWS", [(f"payload {i}", f"result {i}") for i in range(70)],
+             "'value, expected'", "value, expected", 64, ""),
+        ]
+        for binding, rows, names, args, units, stacked in cases:
+            with self.subTest(rows=len(rows), kind=type(rows).__name__, binding=binding, stacked=bool(stacked)):
+                literal = repr(rows)
+                template = (
+                    f"import pytest\n{binding} = {literal}\n"
+                    f"{stacked}@pytest.mark.slow\n"
+                    f"@pytest.mark.parametrize(argnames={names}, argvalues=@TABLE@)\n"
+                    f"def test_matrix({args}):\n"
+                    "    result = run(value)\n"
+                    "    assert result == expected\n"
+                )
+                reports = []
+                for table in (literal, "ROWS"):
+                    self.write("test_matrix.py", template.replace("@TABLE@", table))
+                    result = self.run_detector("duplicate_tests.py", "test_matrix.py", "--json", "--jobs", "1")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    report = json.loads(result.stdout)
+                    self.assertEqual(report["units"], units, result.stdout)
+                    self.assertEqual(report["tests"], 1)
+                    self.assertEqual(report["groups"], [])
+                    explained = self.run_detector(
+                        "duplicate_tests.py", "test_matrix.py", "--explain", "test_matrix", "--jobs", "1"
+                    )
+                    self.assertEqual(explained.returncode, 0, explained.stderr)
+                    reports.append((report, explained.stdout))
+                self.assertEqual(reports[0], reports[1])
+
+    def test_python_named_literal_table_shared_by_partitioned_functions(self):
+        rows = [f"payload {i}" for i in range(15)]
+        source = (
+            f"import pytest\nROWS = {rows!r}\n"
+            "@pytest.mark.parametrize('value', ROWS)\n"
+            "def test_first(value):\n    assert run(value) == 'first'\n"
+            "@pytest.mark.parametrize('value', ROWS)\n"
+            "def test_second(value):\n    assert run(value) == 'second'\n"
+            "#" + "x" * 100_000 + "\n"
+        )
+        self.write("test_matrix.py", source)
+        reports = []
+        for jobs in ("1", "2"):
+            result = self.run_detector("duplicate_tests.py", "test_matrix.py", "--json", "--jobs", jobs)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual(report["units"], 30)
+            self.assertEqual(report["tests"], 2)
+            reports.append(report)
+        self.assertEqual(reports[0], reports[1])
+
+    def test_python_named_literal_table_case_can_match_plain_test(self):
+        # A literal table matching real pytest YAML-boundary cases; only one row is duplicated.
+        rows = [
+            ("description: Reviews: everything.\n", "mapping values are not allowed"),
+            ("a scalar\n", "mapping"), ("[one, two]\n", "mapping"), ("42\n", "mapping"),
+            ("false\n", "mapping"), ("null\n", "mapping"), ("", "mapping"),
+        ]
+        template = (
+            f"import pytest\nROWS = {rows!r}\n"
+            "@pytest.mark.parametrize('header,diagnostic', ROWS)\n"
+            "def test_named(header, diagnostic):\n"
+            "    result = run(header)\n"
+            "    assert result == diagnostic\n"
+            "def test_one():\n"
+            "    result = run('42\\n')\n"
+            "    assert result == 'mapping'\n"
+        )
+        self.assertEqual(
+            self.redundant_pairs("test_named.py", template),
+            [["test_named[42\n-mapping]", "test_one"]],
+        )
+        explained = self.run_detector("duplicate_tests.py", "test_named.py", "--explain", "test_named", "--jobs", "1")
+        self.assertEqual(explained.returncode, 0, explained.stderr)
+        self.assertIn("test_named[42\n-mapping]", explained.stdout)
+        self.assertIn("run('42\\n')", explained.stdout)
+        header, _, methods = template.partition("@pytest.mark.parametrize")
+        methods = ("@pytest.mark.parametrize" + methods).replace(
+            "def test_named(header", "def test_named(self, header"
+        ).replace("def test_one():", "def test_one(self):")
+        self.assertEqual(
+            self.redundant_pairs("test_named.py", header + "class TestRows:\n" + indent(methods, "    ")),
+            [["TestRows::test_named[42\n-mapping]", "TestRows::test_one"]],
+        )
+        # Reassigned or computed values are still symbolic, not resolved from stale literals.
+        for change in ("ROWS = build_rows()\n", "ROWS = [('old', 'old')]\nROWS = [('new', 'new')]\n"):
+            with self.subTest(change=change):
+                source = template.replace(f"ROWS = {rows!r}\n", change)
+                self.assertEqual(self.redundant_pairs("test_named.py", source), [])
+
+        # A table with other references may have different rows at collection.
+        # Restore no large table whose original static binding is uncertain.
+        for other in (
+            "ROWS.append(('extra', 'mapping'))", "ROWS += [('extra', 'mapping')]",
+            "ROWS[0] = ('other', 'mapping')", "alias = ROWS", "if flag: ROWS = make_rows()",
+            "from provider import TABLE as ROWS", "from provider import *",
+            "globals()['ROWS'] = make_rows()", "locals()['ROWS'] = make_rows()",
+            "vars()['ROWS'] = make_rows()", "exec('ROWS = make_rows()')",
+            "eval(" + repr("globals().__setitem__('ROWS', make_rows())") + ")",
+            "def ROWS(): pass", "class ROWS: pass", "def helper(ROWS): pass",
+            "try: pass\nexcept Exception as ROWS: pass",
+            "match value:\n    case ROWS: pass", "match value:\n    case [*ROWS]: pass",
+            "match value:\n    case {**ROWS}: pass", "def helper():\n    global ROWS",
+            "def outer():\n    ROWS = None\n    def inner():\n        nonlocal ROWS",
+        ):
+            with self.subTest(other=other):
+                source = template.replace(f"ROWS = {rows!r}\n", f"ROWS = {rows!r}\n{other}\n")
+                self.assertEqual(self.redundant_pairs("test_named.py", source), [])
+
     def test_python_decorators_separate_tests(self):
         body = "    result = run('input text')\n    assert result == 5\n"
         functions = f"@ONE@\ndef test_a():\n{body}\n@TWO@\ndef test_b():\n{body}"

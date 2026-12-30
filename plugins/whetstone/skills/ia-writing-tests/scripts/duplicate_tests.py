@@ -63,7 +63,9 @@ Python (ast):
     by each case's values and `if`/ternary tests that become constant are folded, so a
     plain test can match one case. Cases of one function are siblings and never paired.
     Non-literal argvalues stay symbolic parameters, and a class or `pytestmark` table is
-    not expanded; the text of such a table is part of the signature.
+    not expanded; the text of such a table is part of the signature. Large module-level
+    literal tables expand when only referenced by test parameter marks; other uses and
+    direct reflective access keep them symbolic.
   - Module-level constants bound to literals are substituted, so `approvals=NAMED` and the
     same dict literal compare equal. A keyword equal to a same-module helper's default is
     dropped; defaults come from the signature, or from a literal dict the helper merges
@@ -1460,9 +1462,73 @@ def py_unit(
     )
 
 
+def parameter_constants(
+    tree: ast.Module,
+    raw: dict[str, ast.expr],
+    compact: dict[str, ast.expr],
+    functions: list[ast.FunctionDef | ast.AsyncFunctionDef],
+) -> dict[str, ast.expr]:
+    """Restore compacted tables when their only references are literal bindings and test marks.
+
+    Keep prior symbolic handling of tables with other uses: a method call, alias or
+    rebinding may change the rows before pytest collects them. Small tables retain
+    the detector's existing constant-resolution behaviour.
+    """
+    candidates = {
+        name for name, value in raw.items()
+        if isinstance(value, ast.List | ast.Tuple) and isinstance(compact[name], ast.Constant)
+    }
+    if not candidates:
+        return compact
+    references = [
+        t[1]
+        for func in functions
+        for mark in func.decorator_list
+        if (t := parametrize_table(mark)) is not None
+        and isinstance(t[1], ast.Name)
+        and t[1].id in candidates
+    ]
+    candidates &= {node.id for node in references}
+    if not candidates:
+        return compact
+    allowed = {id(node) for node in references}
+    for stmt in tree.body:
+        name = single_target(stmt)
+        if name in candidates:
+            allowed.add(id(stmt.targets[0] if isinstance(stmt, ast.Assign) else stmt.target))
+    for node in walk(tree):
+        if isinstance(node, ast.Name):
+            if id(node) not in allowed:
+                candidates.discard(node.id)
+        elif (
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id in {"globals", "locals", "vars", "exec", "eval"}
+        ):
+            candidates.clear()
+        elif isinstance(node, ast.alias):
+            if node.name == "*":
+                candidates.clear()
+            else:
+                candidates.discard(node.asname or node.name.split(".")[0])
+        elif isinstance(
+            node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.ExceptHandler | ast.MatchAs | ast.MatchStar
+        ):
+            candidates.discard(node.name)
+        elif isinstance(node, ast.MatchMapping):
+            candidates.discard(node.rest)
+        elif isinstance(node, ast.arg):
+            candidates.discard(node.arg)
+        elif isinstance(node, ast.Global | ast.Nonlocal):
+            candidates.difference_update(node.names)
+    return {**compact, **{name: raw[name] for name in candidates}}
+
+
 def scan_python(path: str, text: str, part: int = 0, parts: int = 1) -> list[Unit]:
     tree = ast.parse(text)
-    constants = {k: collapse(ast.Expr(value=clone(v))).value for k, v in module_constants(tree).items()}  # type: ignore[attr-defined]
+    raw_constants = module_constants(tree)
+    # Keep literal table rows available to parametrize_cases; the compact
+    # representation is only for substitutions in test bodies.
+    constants = {k: collapse(ast.Expr(value=clone(v))).value for k, v in raw_constants.items()}  # type: ignore[attr-defined]
     defaults = module_defaults(tree)
     local_fixtures = {
         stmt.name
@@ -1482,9 +1548,10 @@ def scan_python(path: str, text: str, part: int = 0, parts: int = 1) -> list[Uni
             for item in stmt.body:
                 if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef) and item.name.startswith("test"):
                     funcs.append((f"{stmt.name}::{item.name}", item, class_marks, setup))
+    param_constants = parameter_constants(tree, raw_constants, constants, [func for _, func, _, _ in funcs])
     units: list[Unit] = []
     for qual, func, inherited_marks, setup in funcs[part::parts]:
-        cases, expanded, symbolic, parametrized = parametrize_cases(func, constants)
+        cases, expanded, symbolic, parametrized = parametrize_cases(func, param_constants)
         params = [a.arg for a in [*func.args.posonlyargs, *func.args.args, *func.args.kwonlyargs]]
         fixtures = [p for p in params if p not in ("self", "cls") and p not in expanded]
         for deco in func.decorator_list:
