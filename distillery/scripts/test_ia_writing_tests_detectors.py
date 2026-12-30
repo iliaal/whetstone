@@ -399,6 +399,277 @@ class DetectorCliTests(unittest.TestCase):
             "[2]",
         )
 
+    def test_python_named_literal_tables_match_inline_expansion(self):
+        pairs = [(f"payload {i}", f"result {i}") for i in range(7)]
+        # Both list and tuple tables exceed the body-substitution compaction threshold.
+        # Include a nested literal row and a stacked decorator; preserve the 64-case cap.
+        cases = [
+            ("ROWS", pairs, "'value, expected'", "value, expected", 7, ""),
+            ("ROWS", tuple(pairs), "'value, expected'", "value, expected", 7, ""),
+            ("ROWS: list", pairs, "'value, expected'", "value, expected", 7, ""),
+            ("ROWS", [(["payload", i, {"nested": [1, 2, 3]}], f"result {i}") for i in range(7)],
+             "'value, expected'", "value, expected", 7, ""),
+            ("ROWS", pairs, "'value, expected'", "value, expected, flag", 14,
+             "@pytest.mark.parametrize('flag', [True, False])\n"),
+            ("ROWS", [(f"payload {i}", f"result {i}") for i in range(70)],
+             "'value, expected'", "value, expected", 64, ""),
+        ]
+        for binding, rows, names, args, units, stacked in cases:
+            with self.subTest(rows=len(rows), kind=type(rows).__name__, binding=binding, stacked=bool(stacked)):
+                literal = repr(rows)
+                template = (
+                    f"import pytest\n{binding} = {literal}\n"
+                    f"{stacked}@pytest.mark.slow\n"
+                    f"@pytest.mark.parametrize(argnames={names}, argvalues=@TABLE@)\n"
+                    f"def test_matrix({args}):\n"
+                    "    result = run(value)\n"
+                    "    assert result == expected\n"
+                )
+                reports = []
+                for table in (literal, "ROWS"):
+                    self.write("test_matrix.py", template.replace("@TABLE@", table))
+                    result = self.run_detector("duplicate_tests.py", "test_matrix.py", "--json", "--jobs", "1")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    report = json.loads(result.stdout)
+                    self.assertEqual(report["units"], units, result.stdout)
+                    self.assertEqual(report["tests"], 1)
+                    self.assertEqual(report["groups"], [])
+                    explained = self.run_detector(
+                        "duplicate_tests.py", "test_matrix.py", "--explain", "test_matrix", "--jobs", "1"
+                    )
+                    self.assertEqual(explained.returncode, 0, explained.stderr)
+                    reports.append((report, explained.stdout))
+                self.assertEqual(reports[0], reports[1])
+
+    def test_python_named_literal_table_shared_by_partitioned_functions(self):
+        rows = [f"payload {i}" for i in range(15)]
+        source = (
+            f"import pytest\nROWS = {rows!r}\n"
+            "@pytest.mark.parametrize('value', ROWS)\n"
+            "def test_first(value):\n    assert run(value) == 'first'\n"
+            "@pytest.mark.parametrize('value', ROWS)\n"
+            "def test_second(value):\n    assert run(value) == 'second'\n"
+            "#" + "x" * 100_000 + "\n"
+        )
+        self.write("test_matrix.py", source)
+        reports = []
+        for jobs in ("1", "2"):
+            result = self.run_detector("duplicate_tests.py", "test_matrix.py", "--json", "--jobs", jobs)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual(report["units"], 30)
+            self.assertEqual(report["tests"], 2)
+            reports.append(report)
+        self.assertEqual(reports[0], reports[1])
+
+    def test_python_named_literal_table_case_can_match_plain_test(self):
+        # A literal table matching real pytest YAML-boundary cases; only one row is duplicated.
+        rows = [
+            ("description: Reviews: everything.\n", "mapping values are not allowed"),
+            ("a scalar\n", "mapping"), ("[one, two]\n", "mapping"), ("42\n", "mapping"),
+            ("false\n", "mapping"), ("null\n", "mapping"), ("", "mapping"),
+        ]
+        template = (
+            f"import pytest\nROWS = {rows!r}\n"
+            "@pytest.mark.parametrize('header,diagnostic', ROWS)\n"
+            "def test_named(header, diagnostic):\n"
+            "    result = run(header)\n"
+            "    assert result == diagnostic\n"
+            "def test_one():\n"
+            "    result = run('42\\n')\n"
+            "    assert result == 'mapping'\n"
+        )
+        self.assertEqual(
+            self.redundant_pairs("test_named.py", template),
+            [["test_named[42\n-mapping]", "test_one"]],
+        )
+        explained = self.run_detector("duplicate_tests.py", "test_named.py", "--explain", "test_named", "--jobs", "1")
+        self.assertEqual(explained.returncode, 0, explained.stderr)
+        self.assertIn("test_named[42\n-mapping]", explained.stdout)
+        self.assertIn("run('42\\n')", explained.stdout)
+        header, _, methods = template.partition("@pytest.mark.parametrize")
+        methods = ("@pytest.mark.parametrize" + methods).replace(
+            "def test_named(header", "def test_named(self, header"
+        ).replace("def test_one():", "def test_one(self):")
+        self.assertEqual(
+            self.redundant_pairs("test_named.py", header + "class TestRows:\n" + indent(methods, "    ")),
+            [["TestRows::test_named[42\n-mapping]", "TestRows::test_one"]],
+        )
+        # Reassigned or computed values are still symbolic, not resolved from stale literals.
+        for change in ("ROWS = build_rows()\n", "ROWS = [('old', 'old')]\nROWS = [('new', 'new')]\n"):
+            with self.subTest(change=change):
+                source = template.replace(f"ROWS = {rows!r}\n", change)
+                self.assertEqual(self.redundant_pairs("test_named.py", source), [])
+
+        # A table with other references may have different rows at collection.
+        # Restore no large table whose original static binding is uncertain.
+        for other in (
+            "ROWS.append(('extra', 'mapping'))", "ROWS += [('extra', 'mapping')]",
+            "ROWS[0] = ('other', 'mapping')", "alias = ROWS", "if flag: ROWS = make_rows()",
+            "from provider import TABLE as ROWS", "from provider import *",
+            "globals()['ROWS'] = make_rows()", "locals()['ROWS'] = make_rows()",
+            "vars()['ROWS'] = make_rows()", "exec('ROWS = make_rows()')",
+            "eval(" + repr("globals().__setitem__('ROWS', make_rows())") + ")",
+            "def ROWS(): pass", "class ROWS: pass", "def helper(ROWS): pass",
+            "try: pass\nexcept Exception as ROWS: pass",
+            "match value:\n    case ROWS: pass", "match value:\n    case [*ROWS]: pass",
+            "match value:\n    case {**ROWS}: pass", "def helper():\n    global ROWS",
+            "def outer():\n    ROWS = None\n    def inner():\n        nonlocal ROWS",
+        ):
+            with self.subTest(other=other):
+                source = template.replace(f"ROWS = {rows!r}\n", f"ROWS = {rows!r}\n{other}\n")
+                self.assertEqual(self.redundant_pairs("test_named.py", source), [])
+
+    def test_python_indirect_parametrize_keeps_fixture_inputs_distinct(self):
+        # pytest sends indirect values to a transforming fixture, not to the body.
+        # Large named tables, small named tables and inline rows use the same scanner.
+        body = "    result = value.rsplit('/', 1)[-1]\n    assert result.startswith('case-')\n"
+        fixture = (
+            "import pytest\n@pytest.fixture\ndef value(request):\n"
+            "    return 'fixture/' + request.param\n"
+            "MODE = True\nOPTIONS = {'indirect': True}\n"
+        )
+        for size in (1, 16):
+            rows = [f"case-{i:03}" for i in range(size)]
+            for table in ("ROWS", repr(rows)):
+                for option, indirect_cases in (
+                    ("", size), (", indirect=False", size), (", indirect=[]", size), (", indirect=()", size), (", indirect=''", size), (", indirect=b''", size),
+                    (", False", size), (", indirect=True", size),
+                    (", indirect=['value']", size), (", ('value',)", size),
+                    (", indirect=MODE", 1), (", indirect=['missing']", 1), (", indirect=[1]", 1), (", indirect=[[]]", 1), (", indirect=None", 1), (", **OPTIONS", 1), (", *(True,)", 1), (", True, *(None, 'class')", 1),
+                ):
+                    with self.subTest(size=size, table=table, option=option):
+                        direct = f"@pytest.mark.parametrize('value', {table})\n"
+                        other = f"@pytest.mark.parametrize('value', {table}{option})\n"
+                        source = fixture + f"ROWS = {rows!r}\n"
+                        source += f"{direct}def test_direct(value):\n{body}"
+                        source += f"{other}def test_other(value):\n{body}"
+                        self.write("test_indirect.py", source)
+                        result = self.run_detector("duplicate_tests.py", "test_indirect.py", "--json", "--jobs", "1")
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        report = json.loads(result.stdout)
+                        self.assertEqual(report["units"], size + indirect_cases)
+                        direct_mode = option in ("", ", indirect=False", ", indirect=[]", ", indirect=()", ", indirect=''", ", indirect=b''", ", False")
+                        self.assertEqual(len(report["groups"]), size if direct_mode else 0, result.stdout)
+                        if direct_mode:
+                            self.assertTrue(all(g["kind"] == "REDUNDANT" for g in report["groups"]))
+                # Same fixture route and same row still match. Distinct rows/scope do not.
+                for second, expected in ((table, size), (repr(["case-other"]), 0)):
+                    source = fixture + f"ROWS = {rows!r}\n"
+                    mark = "@pytest.mark.parametrize('value', {}, indirect=True)\n"
+                    source += f"{mark.format(table)}def test_a(value):\n{body}"
+                    source += f"{mark.format(second)}def test_b(value):\n{body}"
+                    self.assertEqual(len(self.redundant_pairs("test_indirect.py", source)), expected)
+                source = source.replace(repr(["case-other"]), table).replace(
+                    f"{table}, indirect=True)\ndef test_b", f"{table}, indirect=True, scope='class')\ndef test_b"
+                )
+                self.assertEqual(self.redundant_pairs("test_indirect.py", source), [])
+                source = source.replace("scope='class'", "scope=None")
+                self.assertEqual(len(self.redundant_pairs("test_indirect.py", source)), size)
+                source = source.replace("indirect=True, scope=None", "True, None, 'class'")
+                self.assertEqual(self.redundant_pairs("test_indirect.py", source), [])
+
+        # Actual pytest executes both routes: all 32 cases pass, but only the
+        # indirect path receives a fixture-prefixed value.
+        rows = [f"case-{i:03}" for i in range(16)]
+        source = fixture + f"ROWS = {rows!r}\nFIXTURE_ROWS = {rows!r}\n"
+        source += f"@pytest.mark.parametrize('value', ROWS)\ndef test_direct(value):\n{body}"
+        source += f"@pytest.mark.parametrize(argnames='value', argvalues=FIXTURE_ROWS, indirect=True)\ndef test_other(value):\n{body}"
+        self.write("test_indirect.py", source)
+        actual = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q", "test_indirect.py"], cwd=self.root,
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(actual.returncode, 0, actual.stdout + actual.stderr)
+        self.assertIn("32 passed", actual.stdout)
+        self.assertEqual(self.redundant_pairs("test_indirect.py", source), [])
+
+    def test_python_partial_indirect_rows_preserve_direct_values_and_marks(self):
+        source = (
+            "import pytest\n"
+            "@pytest.mark.parametrize('value, expected', ["
+            "pytest.param('a', 'expected-a', id='active'), "
+            "pytest.param('b', 'expected-b', id='skipped', marks=pytest.mark.skip)], indirect=['value'])\n"
+            "def test_indirect(value, expected):\n"
+            "    result = run(value)\n    assert result == expected\n"
+            "@pytest.mark.parametrize('value, expected', [('a', 'expected-a')])\n"
+            "def test_direct(value, expected):\n"
+            "    result = run(value)\n    assert result == expected\n"
+        )
+        self.write("test_partial.py", source)
+        result = self.run_detector("duplicate_tests.py", "test_partial.py", "--json", "--jobs", "1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["units"], 3)
+        self.assertEqual(report["groups"], [])
+        self.assertEqual([member["test"] for member in report["inactive_tests"]], ["test_indirect[skipped]"])
+        explained = self.run_detector("duplicate_tests.py", "test_partial.py", "--explain", "test_indirect", "--jobs", "1")
+        self.assertEqual(explained.returncode, 0, explained.stderr)
+        self.assertIn("run(value)", explained.stdout)
+        self.assertIn("expected-a", explained.stdout)
+        self.assertIn("indirect value='a'", explained.stdout)
+        self.assertIn("value@", explained.stdout)
+        # Changing which arg is indirect must preserve the other argument's literal value.
+        other = source.replace("indirect=['value']", "indirect=['expected']")
+        self.write("test_partial.py", other)
+        explained = self.run_detector("duplicate_tests.py", "test_partial.py", "--explain", "test_indirect", "--jobs", "1")
+        self.assertEqual(explained.returncode, 0, explained.stderr)
+        self.assertIn("run('a')", explained.stdout)
+        self.assertIn("indirect expected='expected-a'", explained.stdout)
+        stacked = (
+            "import pytest\n@pytest.mark.parametrize('value', ['a', 'b'], indirect=True)\n"
+            "@pytest.mark.parametrize('expected', [1, 2])\n"
+            "def test_rows(value, expected):\n"
+            "    result = run(value)\n    assert result == expected\n"
+        )
+        self.write("test_partial.py", stacked)
+        explained = self.run_detector("duplicate_tests.py", "test_partial.py", "--explain", "test_rows", "--jobs", "1")
+        self.assertEqual(explained.returncode, 0, explained.stderr)
+        for label in ("a-1", "a-2", "b-1", "b-2"):
+            self.assertIn(f"test_rows[{label}]", explained.stdout)
+        self.assertIn("indirect value='a'", explained.stdout)
+        self.assertIn("indirect value='b'", explained.stdout)
+        self.assertIn("run(value)", explained.stdout)
+        # Class decorator and class pytestmark are deliberately symbolic, but
+        # routing through a fixture must still distinguish their setup.
+        method = "    def test_a(self, value):\n        result = run(value)\n        assert result.ok\n"
+        for template in (
+            f"import pytest\n@ONE@\nclass TestA:\n{method}@TWO@\nclass TestB:\n{method}",
+            f"import pytest\nclass TestA:\n    pytestmark = ONE\n{method}"
+            f"class TestB:\n    pytestmark = TWO\n{method}",
+        ):
+            # Keep template markers in the same form for both class styles.
+            template = template.replace("= ONE", "= @ONE@").replace("= TWO", "= @TWO@")
+            prefix = "@" if template.startswith("import pytest\n@ONE@") else ""
+            direct = prefix + "pytest.mark.parametrize('value', ['a'])"
+            indirect = prefix + "pytest.mark.parametrize('value', ['a'], indirect=True)"
+            self.assert_data_source_separates("test_class.py", template, direct, indirect)
+        # Module marks are read in the same symbolic path. Compare matching marks
+        # and ensure different fixture routing prevents a cross-file group.
+        for option, expected in (("", 1), (", indirect=True", 0)):
+            module = (
+                "import pytest\npytestmark = pytest.mark.parametrize('value', ['a']@OPTION@)\n"
+                "def test_a(value):\n    result = run(value)\n    assert result.ok\n"
+            )
+            self.write("test_a.py", module.replace("@OPTION@", ""))
+            self.write("test_b.py", module.replace("@OPTION@", option))
+            result = self.run_detector("duplicate_tests.py", "test_a.py", "test_b.py",
+                                       "--json", "--jobs", "1", "--cross-file")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(len(json.loads(result.stdout)["groups"]), expected, result.stdout)
+        # Identical indirect row data still uses separately scoped local fixtures.
+        local = (
+            "import pytest\n@pytest.fixture\ndef value(request):\n    return @PREFIX@ + request.param\n"
+            "@pytest.mark.parametrize('value', ['a'], indirect=True)\n"
+            "def test_local(value):\n    result = run(value)\n    assert result.ok\n"
+        )
+        self.write("test_a.py", local.replace("@PREFIX@", "'first/'"))
+        self.write("test_b.py", local.replace("@PREFIX@", "'second/'"))
+        result = self.run_detector("duplicate_tests.py", "test_a.py", "test_b.py",
+                                   "--json", "--jobs", "1", "--cross-file")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["groups"], [])
+
     def test_python_decorators_separate_tests(self):
         body = "    result = run('input text')\n    assert result == 5\n"
         functions = f"@ONE@\ndef test_a():\n{body}\n@TWO@\ndef test_b():\n{body}"

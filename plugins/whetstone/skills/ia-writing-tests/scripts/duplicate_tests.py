@@ -63,7 +63,9 @@ Python (ast):
     by each case's values and `if`/ternary tests that become constant are folded, so a
     plain test can match one case. Cases of one function are siblings and never paired.
     Non-literal argvalues stay symbolic parameters, and a class or `pytestmark` table is
-    not expanded; the text of such a table is part of the signature.
+    not expanded; the text of such a table is part of the signature. Large module-level
+    literal tables expand when only referenced by test parameter marks; other uses and
+    direct reflective access keep them symbolic.
   - Module-level constants bound to literals are substituted, so `approvals=NAMED` and the
     same dict literal compare equal. A keyword equal to a same-module helper's default is
     dropped; defaults come from the signature, or from a literal dict the helper merges
@@ -1276,15 +1278,38 @@ def parametrize_table(mark: ast.expr) -> tuple[ast.expr, ast.expr | None] | None
     return names and (names, mark.args[1] if len(mark.args) > 1 else options.get("argvalues"))
 
 
-def table_text(table: tuple[ast.expr, ast.expr | None]) -> str:
+def indirect_parameters(mark: ast.Call) -> bool | set[str] | None:
+    """True for all fixture-bound names, a selected set, or None for unknown routing."""
+    if any(isinstance(arg, ast.Starred) for arg in mark.args) or any(kw.arg is None for kw in mark.keywords):
+        return None
+    node = mark.args[2] if len(mark.args) > 2 else next(
+        (kw.value for kw in mark.keywords if kw.arg == "indirect"), None
+    )
+    if node is None:
+        return set()
+    ok, value = literal(node)
+    if ok and value is False:
+        return set()
+    if ok and value is True:
+        return True
+    if ok and isinstance(value, list | tuple | str | bytes) and all(isinstance(n, str) for n in value):
+        return set(value)
+    return None
+
+
+def table_text(table: tuple[ast.expr, ast.expr | None], mark: ast.Call) -> str:
+    # Keep fixture routing in symbolic keys (including class and module marks).
+    # Do not change the old spelling of ordinary direct tables.
+    if indirect_parameters(mark) != set():
+        return text_of(mark)
     return "=".join(text_of(node) for node in table if node)
 
 
 def parametrize_cases(
     func: ast.FunctionDef | ast.AsyncFunctionDef, constants: dict[str, ast.expr]
-) -> tuple[list[tuple[str, dict[str, ast.expr], list[ast.expr]]], set[str], list[str], bool]:
-    """Return (cases, expanded names, text of the tables left symbolic, parametrized?)."""
-    cases: list[tuple[str, dict[str, ast.expr], list[ast.expr]]] = [("", {}, [])]
+) -> tuple[list[tuple[str, dict[str, ast.expr], list[ast.expr], tuple[str, ...]]], set[str], list[str], bool]:
+    """Return (cases with fixture inputs, expanded direct names, symbolic tables, parametrized?)."""
+    cases: list[tuple[str, dict[str, ast.expr], list[ast.expr], tuple[str, ...]]] = [("", {}, [], ())]
     expanded: set[str] = set()
     symbolic: list[str] = []
     parametrized = False
@@ -1296,20 +1321,33 @@ def parametrize_cases(
         names_node, values_node = table
         ok, names_value = literal(names_node)
         if not ok:
-            symbolic.append(table_text(table))
+            symbolic.append(table_text(table, deco))
             continue
         if isinstance(names_value, str):
             names = [n.strip() for n in names_value.split(",") if n.strip()]
         else:
             names = [str(n) for n in names_value]
+        indirect = indirect_parameters(deco)
+        if indirect is True:
+            indirect = set(names)
+        if indirect is None or not indirect.issubset(names):
+            symbolic.append(table_text(table, deco))
+            continue
         if isinstance(values_node, ast.Name) and values_node.id in constants:
             values_node = constants[values_node.id]
         ids_node = next((kw.value for kw in deco.keywords if kw.arg == "ids"), None)
         ids_ok, ids_value = literal(ids_node) if ids_node is not None else (False, None)
         if not isinstance(values_node, ast.List | ast.Tuple):
-            symbolic.append(table_text(table))
+            symbolic.append(table_text(table, deco))
             continue
-        rows: list[tuple[str, dict[str, ast.expr], list[ast.expr]]] = []
+        scope_key = ""
+        if indirect:
+            scope = deco.args[4] if len(deco.args) > 4 else next(
+                (kw.value for kw in deco.keywords if kw.arg == "scope"), None
+            )
+            if scope is not None and not (isinstance(scope, ast.Constant) and scope.value is None):
+                scope_key = f" scope={text_of(scope)}"
+        rows: list[tuple[str, dict[str, ast.expr], list[ast.expr], tuple[str, ...]]] = []
         for index, element in enumerate(values_node.elts):
             label = None
             marks: list[ast.expr] = []
@@ -1327,7 +1365,7 @@ def parametrize_cases(
             elif isinstance(element, ast.Tuple | ast.List) and len(element.elts) == len(names):
                 values = list(element.elts)
             else:
-                symbolic.append(table_text(table))
+                symbolic.append(table_text(table, deco))
                 rows = []
                 break
             if label is None and ids_ok and isinstance(ids_value, list | tuple) and index < len(ids_value):
@@ -1339,13 +1377,19 @@ def parametrize_cases(
                     if all(ok and isinstance(v, str | int | float | bool | None) for ok, v in simple)
                     else str(index)
                 )
-            rows.append((str(label), dict(zip(names, values, strict=True)), marks))
+            direct_values = dict(zip(names, values, strict=True))
+            # An indirect row is an input to fixture setup, not the value seen in the body.
+            fixture_rows = tuple(
+                f"indirect {n}={text_of(direct_values.pop(n))}{scope_key}"
+                for n in dict.fromkeys(names) if n in indirect
+            ) if indirect else ()
+            rows.append((str(label), direct_values, marks, fixture_rows))
         if not rows:
             continue
-        expanded.update(names)
+        expanded.update(set(names) - indirect)
         cases = [
-            ("-".join(p for p in (a, b) if p), {**ma, **mb}, [*marks_a, *marks_b])
-            for (a, ma, marks_a), (b, mb, marks_b) in itertools.product(cases, rows)
+            ("-".join(p for p in (a, b) if p), {**ma, **mb}, [*marks_a, *marks_b], (*fa, *fb))
+            for (a, ma, marks_a, fa), (b, mb, marks_b, fb) in itertools.product(cases, rows)
         ][:64]
     return cases, expanded, symbolic, parametrized
 
@@ -1460,9 +1504,73 @@ def py_unit(
     )
 
 
+def parameter_constants(
+    tree: ast.Module,
+    raw: dict[str, ast.expr],
+    compact: dict[str, ast.expr],
+    functions: list[ast.FunctionDef | ast.AsyncFunctionDef],
+) -> dict[str, ast.expr]:
+    """Restore compacted tables when their only references are literal bindings and test marks.
+
+    Keep prior symbolic handling of tables with other uses: a method call, alias or
+    rebinding may change the rows before pytest collects them. Small tables retain
+    the detector's existing constant-resolution behaviour.
+    """
+    candidates = {
+        name for name, value in raw.items()
+        if isinstance(value, ast.List | ast.Tuple) and isinstance(compact[name], ast.Constant)
+    }
+    if not candidates:
+        return compact
+    references = [
+        t[1]
+        for func in functions
+        for mark in func.decorator_list
+        if (t := parametrize_table(mark)) is not None
+        and isinstance(t[1], ast.Name)
+        and t[1].id in candidates
+    ]
+    candidates &= {node.id for node in references}
+    if not candidates:
+        return compact
+    allowed = {id(node) for node in references}
+    for stmt in tree.body:
+        name = single_target(stmt)
+        if name in candidates:
+            allowed.add(id(stmt.targets[0] if isinstance(stmt, ast.Assign) else stmt.target))
+    for node in walk(tree):
+        if isinstance(node, ast.Name):
+            if id(node) not in allowed:
+                candidates.discard(node.id)
+        elif (
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id in {"globals", "locals", "vars", "exec", "eval"}
+        ):
+            candidates.clear()
+        elif isinstance(node, ast.alias):
+            if node.name == "*":
+                candidates.clear()
+            else:
+                candidates.discard(node.asname or node.name.split(".")[0])
+        elif isinstance(
+            node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.ExceptHandler | ast.MatchAs | ast.MatchStar
+        ):
+            candidates.discard(node.name)
+        elif isinstance(node, ast.MatchMapping):
+            candidates.discard(node.rest)
+        elif isinstance(node, ast.arg):
+            candidates.discard(node.arg)
+        elif isinstance(node, ast.Global | ast.Nonlocal):
+            candidates.difference_update(node.names)
+    return {**compact, **{name: raw[name] for name in candidates}}
+
+
 def scan_python(path: str, text: str, part: int = 0, parts: int = 1) -> list[Unit]:
     tree = ast.parse(text)
-    constants = {k: collapse(ast.Expr(value=clone(v))).value for k, v in module_constants(tree).items()}  # type: ignore[attr-defined]
+    raw_constants = module_constants(tree)
+    # Keep literal table rows available to parametrize_cases; the compact
+    # representation is only for substitutions in test bodies.
+    constants = {k: collapse(ast.Expr(value=clone(v))).value for k, v in raw_constants.items()}  # type: ignore[attr-defined]
     defaults = module_defaults(tree)
     local_fixtures = {
         stmt.name
@@ -1482,9 +1590,10 @@ def scan_python(path: str, text: str, part: int = 0, parts: int = 1) -> list[Uni
             for item in stmt.body:
                 if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef) and item.name.startswith("test"):
                     funcs.append((f"{stmt.name}::{item.name}", item, class_marks, setup))
+    param_constants = parameter_constants(tree, raw_constants, constants, [func for _, func, _, _ in funcs])
     units: list[Unit] = []
     for qual, func, inherited_marks, setup in funcs[part::parts]:
-        cases, expanded, symbolic, parametrized = parametrize_cases(func, constants)
+        cases, expanded, symbolic, parametrized = parametrize_cases(func, param_constants)
         params = [a.arg for a in [*func.args.posonlyargs, *func.args.args, *func.args.kwonlyargs]]
         fixtures = [p for p in params if p not in ("self", "cls") and p not in expanded]
         for deco in func.decorator_list:
@@ -1494,12 +1603,12 @@ def scan_python(path: str, text: str, part: int = 0, parts: int = 1) -> list[Uni
         scope = str(Path(path).parent)
         fixture_keys = tuple(sorted(f"{f}@{path if f in local_fixtures else scope}" for f in fixtures))
         # Names from a symbolic, class, or module table stay parameters in `fixtures`; the table is the input.
-        inherited = [table_text(t) for t in map(parametrize_table, inherited_marks) if t]
+        inherited = [table_text(t, mark) for mark in inherited_marks if (t := parametrize_table(mark))]
         fixture_keys += (*symbolic, *inherited)
         own = setup_decorators(func.decorator_list, ("parametrize", "usefixtures"))
         decorators = (*setup_decorators(inherited_marks, ("parametrize",)), *own)
         base = [collapse(clone(stmt)) for stmt in func.body]
-        for label, subst, case_marks in cases:
+        for label, subst, case_marks, fixture_rows in cases:
             try:
                 unit = py_unit(
                     path,
@@ -1511,7 +1620,7 @@ def scan_python(path: str, text: str, part: int = 0, parts: int = 1) -> list[Uni
                     constants,
                     defaults,
                     tuple(fixtures),
-                    fixture_keys,
+                    (*fixture_keys, *fixture_rows),
                     parametrized,
                     decorators,
                     setup,
