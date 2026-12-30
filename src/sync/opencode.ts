@@ -3,7 +3,7 @@ import path from "path"
 import type { ClaudeHomeConfig } from "../parsers/claude-home"
 import type { ClaudeMcpServer } from "../types/claude"
 import type { OpenCodeMcpServer } from "../types/opencode"
-import { assertSafeDestination, writeText } from "../utils/files"
+import { assertSafeDestination, backupFile, writeText } from "../utils/files"
 import { setOwn } from "../utils/own-property"
 import { forceSymlink, isValidSkillName } from "../utils/symlink"
 
@@ -13,10 +13,12 @@ export async function syncToOpenCode(
 ): Promise<void> {
   // Match Codex sync: reject an unusable MCP config before changing skill links.
   const configPath = path.join(outputRoot, "opencode.json")
+  let existingText: string | undefined
   let configText: string | undefined
   if (Object.keys(config.mcpServers).length > 0) {
     await assertSafeDestination(outputRoot, configPath)
-    const existing = await readJsonSafe(configPath)
+    existingText = await readTextIfExists(configPath)
+    const existing = (existingText === undefined ? {} : JSON.parse(existingText)) as Record<string, unknown>
     const mcpConfig = convertMcpForOpenCode(config.mcpServers)
     existing.mcp = { ...(existing.mcp ?? {}), ...mcpConfig }
     configText = JSON.stringify(existing, null, 2)
@@ -35,18 +37,18 @@ export async function syncToOpenCode(
   }
 
   if (configText !== undefined) {
+    // A synced server replaces an OpenCode server of the same name, so keep the old file.
+    const backupPath = configText === existingText ? null : await backupFile(configPath)
+    if (backupPath) console.log(`Backed up existing config to ${backupPath}`)
     await writeText(configPath, configText, { root: outputRoot, mode: 0o600 })
   }
 }
 
-async function readJsonSafe(filePath: string): Promise<Record<string, unknown>> {
+async function readTextIfExists(filePath: string): Promise<string | undefined> {
   try {
-    const content = await fs.readFile(filePath, "utf-8")
-    return JSON.parse(content) as Record<string, unknown>
+    return await fs.readFile(filePath, "utf-8")
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      return {}
-    }
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined
     throw err
   }
 }

@@ -51,7 +51,7 @@ function resolveOutputRoot(target: SyncTarget): string {
 export default defineCommand({
   meta: {
     name: "sync",
-    description: "Sync Claude Code config (~/.claude/) to OpenCode or Codex",
+    description: "Sync Claude Code skills (~/.claude/) and user MCP servers (~/.claude.json) to OpenCode or Codex",
   },
   args: {
     target: {
@@ -62,7 +62,7 @@ export default defineCommand({
     claudeHome: {
       type: "string",
       alias: "claude-home",
-      description: "Path to Claude home (default: ~/.claude)",
+      description: "Path to Claude home (default: ~/.claude). MCP servers of another home come from the .claude.json inside it",
     },
   },
   async run({ args }) {
