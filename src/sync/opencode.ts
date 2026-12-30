@@ -11,6 +11,17 @@ export async function syncToOpenCode(
   config: ClaudeHomeConfig,
   outputRoot: string,
 ): Promise<void> {
+  // Match Codex sync: reject an unusable MCP config before changing skill links.
+  const configPath = path.join(outputRoot, "opencode.json")
+  let configText: string | undefined
+  if (Object.keys(config.mcpServers).length > 0) {
+    await assertSafeDestination(outputRoot, configPath)
+    const existing = await readJsonSafe(configPath)
+    const mcpConfig = convertMcpForOpenCode(config.mcpServers)
+    existing.mcp = { ...(existing.mcp ?? {}), ...mcpConfig }
+    configText = JSON.stringify(existing, null, 2)
+  }
+
   const skillsDir = path.join(outputRoot, "skills")
   await fs.mkdir(skillsDir, { recursive: true })
 
@@ -23,13 +34,8 @@ export async function syncToOpenCode(
     await forceSymlink(skill.sourceDir, target)
   }
 
-  if (Object.keys(config.mcpServers).length > 0) {
-    const configPath = path.join(outputRoot, "opencode.json")
-    await assertSafeDestination(outputRoot, configPath)
-    const existing = await readJsonSafe(configPath)
-    const mcpConfig = convertMcpForOpenCode(config.mcpServers)
-    existing.mcp = { ...(existing.mcp ?? {}), ...mcpConfig }
-    await writeText(configPath, JSON.stringify(existing, null, 2), { root: outputRoot, mode: 0o600 })
+  if (configText !== undefined) {
+    await writeText(configPath, configText, { root: outputRoot, mode: 0o600 })
   }
 }
 
