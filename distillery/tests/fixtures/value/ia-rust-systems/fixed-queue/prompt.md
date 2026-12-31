@@ -1,0 +1,1 @@
+Finish src/lib.rs, a queue with a fixed number of places for the logger. No dependencies, no allocation; the comments say what each function does. T can be anything, also String or a type that is not Clone. With tests.

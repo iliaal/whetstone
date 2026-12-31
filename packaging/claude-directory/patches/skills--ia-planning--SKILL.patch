@@ -4,8 +4,8 @@
  
  ## File format
  
--Keep the project's own plan system if it has one. Otherwise use `docs/plans/` for a plan to be committed and `.plan/task_plan.md` for working state that is not. [plan-format.md](./references/plan-format.md) has the template; [init-plan.sh](./scripts/init-plan.sh) creates the scratch file.
-+Keep the project's own plan system if it has one. Otherwise use `docs/plans/` for a plan to be committed and `.plan/task_plan.md` for working state that is not. [plan-format.md](./references/plan-format.md) has the template and says how to create the scratch file.
+-Keep the project's own plan system if it has one. Otherwise use `docs/plans/` for a plan to be committed and `.plan/task_plan.md` for working state that is not. [init-plan.sh](./scripts/init-plan.sh) creates the scratch file and [plan-format.md](./references/plan-format.md) has its template; a plan for people to read does not need the template.
++Keep the project's own plan system if it has one. Otherwise use `docs/plans/` for a plan to be committed and `.plan/task_plan.md` for working state that is not. [plan-format.md](./references/plan-format.md) says how to create the scratch file and has its template; a plan for people to read does not need the template.
  
  ## Read when it applies
  

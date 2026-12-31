@@ -1,0 +1,1 @@
+Write watch.pine (Pine version 6): a table on the chart that shows, for each symbol in symbols.txt, the RSI(14) and the distance from the 200 day average in per cent, sorted by that distance. Always daily values, whatever the timeframe of the chart is. I have the Premium plan. There is no compiler here.

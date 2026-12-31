@@ -125,7 +125,7 @@ Every shipped skill declares a `class:` field in frontmatter. Five values, chose
 |---|---|---|
 | `language` | Stack-specific patterns: a language, framework, or service the skill wraps. | `ia-php-laravel`, `ia-react-frontend`, `ia-postgresql`, `ia-terraform` |
 | `discipline` | Engineering practices not tied to one stack: how to do X well in any project. | `ia-debugging`, `ia-code-review`, `ia-writing-tests`, `ia-simplifying-code` |
-| `workflow` | Multi-step processes with phases and outputs. | `ia-planning`, `ia-brainstorming`, `ia-md-docs`, `ia-orchestrating-swarms` |
+| `workflow` | Multi-step processes with phases and outputs. | `ia-planning`, `ia-brainstorming`, `ia-orchestrating-swarms` |
 | `meta` | About prompts, agents, design itself. The skill's subject is AI-native work. | `ia-meta-prompting`, `ia-agent-native-architecture`, `ia-frontend-design` |
 | `tool` | Niche utilities — narrow, scoped to a single capability. | `ia-git-worktree`, `ia-reflect` |
 

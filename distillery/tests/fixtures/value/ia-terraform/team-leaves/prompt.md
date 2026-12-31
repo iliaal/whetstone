@@ -1,0 +1,1 @@
+Team atlas is gone. When I take it out of envs/prod.tfvars, terraform wants to replace the buckets and queues of all the other teams and relabel their machines, see plan.txt. Please change the code so that only atlas goes and nobody else notices. There are no AWS credentials here; tell me the steps for the real thing.

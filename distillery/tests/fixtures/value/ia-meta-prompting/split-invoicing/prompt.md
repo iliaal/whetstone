@@ -1,0 +1,1 @@
+/flip We decided to take invoicing out of our Laravel monolith and make it a service of its own. Reasons: deployments of the monolith are risky, and the test suite takes 35 minutes. We are two teams with eleven developers. Invoicing reads orders, customers and tax tables directly in 14 places and writes the invoice in the same transaction as the status of the order.

@@ -1,0 +1,1 @@
+Two teams stood in front of the same room last week. The app looks for a free room before it inserts, that is apparently not enough. Please make the database refuse it: write migration.sql, and tell me what I have to know before I run it on production. schema.sql is what we have (2 million bookings, used all day, Postgres 16), sample.sql has a few rows of it.

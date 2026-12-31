@@ -136,7 +136,6 @@ All workflow commands use the `ia-` prefix to avoid collisions with built-in com
 | [`ia-brainstorming`](skills/ia-brainstorming/SKILL.md) | Explore requirements and approaches through dialogue |
 | [`ia-document-review`](skills/ia-document-review/SKILL.md) | Check a document against the code and against itself |
 | [`ia-git-worktree`](skills/ia-git-worktree/SKILL.md) | Manage Git worktrees for parallel development |
-| [`ia-md-docs`](skills/ia-md-docs/SKILL.md) | Manages project documentation: AGENTS.md, README.md |
 | [`ia-writing`](skills/ia-writing/SKILL.md) | Prose editing, rewriting, and humanizing text |
 
 ### AI & Prompting
@@ -170,7 +169,7 @@ Whetstone's namespaced and bare agent names compare equally. SubagentStart suppl
 Skills are matched using a 3-tier priority system:
 1. **Methodology** (planning, debugging, code-review, etc.): process skills, matched first
 2. **Domain** (php-laravel, react-frontend, terraform, etc.): language/framework skills
-3. **Supporting** (writing, md-docs, reflect, etc.): workflow skills
+3. **Supporting** (writing, document-review, reflect, etc.): workflow skills
 
 Up to 5 matching skills are injected per subagent call, prioritized by tier. Subagent types without file read access (e.g., Bash) are skipped.
 

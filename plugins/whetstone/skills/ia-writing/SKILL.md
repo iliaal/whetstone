@@ -10,16 +10,14 @@ description: >-
 
 # Writing for people
 
-Do what was asked and no more: a proofread is not a rewrite, and an edited draft is not permission to post it. The user's instructions and the house style of the project outrank everything below.
+The user's instructions and the project's house style outrank everything below.
 
-- **Rewriting:** every fact, number, condition, and stated doubt survives, and nothing is added. If a statement looks wrong, keep it and tell the user.
-- **Chat leftovers:** remove citation markers (`oai_citation`, `【…†source】`, `citeturn0search0`, `contentReference`) and tracking parameters such as `utm_source=chatgpt.com`. Keep the rest of the URL.
-- **Proofreading:** correct clear errors only: spelling, grammar, punctuation, doubled words. Leave the variety of English, dashes, fragments, and tone alone. If a sentence cannot be understood, leave it and ask what it means.
-- **Checking for AI tells:** quote each passage, name the pattern, and give the fix in a few words. Do not rewrite, score, or guess who wrote the text.
+- Keep every fact, number, condition, and stated doubt, and add none. If a statement looks wrong, keep it and tell the user.
+- Remove chat leftovers: citation markers (`oai_citation`, `【…†source】`, `citeturn0search0`, `contentReference`) and tracking parameters such as `utm_source=chatgpt.com`. Keep the rest of the URL.
+- Proofreading corrects clear errors only: spelling, grammar, punctuation, doubled words. If a sentence cannot be understood, leave it and ask what it means.
+- The file holds only the finished text. Notes about the edit go in the message to the user.
 
-The file or answer holds only the finished text. Tell the user separately what they must check or decide.
-
-## Special surfaces
+Read when it applies:
 
 - Pull request or merge request description: [pr-descriptions.md](./references/pr-descriptions.md).
 - Changelog or README: [publication-surfaces.md](./references/publication-surfaces.md).

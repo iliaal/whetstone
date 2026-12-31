@@ -1,0 +1,1 @@
+/compare Background jobs for our order system: a jobs table in Postgres with FOR UPDATE SKIP LOCKED, or Amazon SQS. Three PHP developers, Postgres 16 on RDS is there already, nobody has worked with SQS. At most 40 jobs per second, each takes 1 to 20 seconds. A job has to exist exactly when its order was committed, and reminders are planned up to 30 days ahead.

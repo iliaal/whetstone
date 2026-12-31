@@ -69,7 +69,6 @@ declare -A TIER_MAP=(
   ["ia-agent-native-architecture"]=2
   # Tier 3: Supporting/Workflow
   ["ia-writing"]=3
-  ["ia-md-docs"]=3
   ["ia-meta-prompting"]=3
   ["ia-reflect"]=3
   ["ia-document-review"]=3
