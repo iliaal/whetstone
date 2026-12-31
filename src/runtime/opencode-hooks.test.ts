@@ -70,3 +70,97 @@ test("post-tool context is appended to the actual tool output", async () => {
   await hooks["tool.execute.after"]({ ...input, args: {} }, output)
   expect(output.output).toBe("Tool output\n\nFollow-up context")
 })
+
+async function seenByHook(
+  tool: string, args: Record<string, unknown>, matcher: string | undefined, event: "PreToolUse" | "PostToolUse" = "PreToolUse",
+) {
+  const root = await mkdtemp(path.join(os.tmpdir(), "whetstone-payload-"))
+  try {
+    const command = 'cat > "$CLAUDE_PLUGIN_ROOT/payload"'
+    const hooks = createHooks({ hooks: { [event]: [{ matcher, hooks: [{ type: "command", command }] }] } }, root, root)
+    if (event === "PreToolUse") await hooks["tool.execute.before"]({ ...input, tool }, { args })
+    else await hooks["tool.execute.after"]({ ...input, tool, args }, { title: "", output: "", metadata: {} })
+    const payload = await readFile(path.join(root, "payload"), "utf8").catch((error) => {
+      if (error.code !== "ENOENT") throw error
+    })
+    if (payload === undefined) return null
+    const { tool_name, tool_input } = JSON.parse(payload)
+    return { tool_name, tool_input, root }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+}
+
+// [OpenCode tool, its arguments, Claude tool, the arguments a Claude hook reads]
+test.each([
+  ["bash", { command: "ls", description: "List" }, "Bash", { command: "ls", description: "List" }],
+  ["read", { filePath: "/p/a", offset: 1, limit: 2 }, "Read", { file_path: "/p/a", offset: 1, limit: 2 }],
+  ["write", { filePath: "/p/a", content: "x" }, "Write", { file_path: "/p/a", content: "x" }],
+  ["edit", { filePath: "/p/a", oldString: "x", newString: "y", replaceAll: true }, "Edit",
+    { file_path: "/p/a", old_string: "x", new_string: "y", replace_all: true }],
+  ["grep", { pattern: "x", path: "src", include: "*.ts" }, "Grep", { pattern: "x", path: "src", glob: "*.ts" }],
+  ["glob", { pattern: "*.ts", path: "src" }, "Glob", { pattern: "*.ts", path: "src" }],
+  ["webfetch", { url: "http://localhost/", format: "text" }, "WebFetch", { url: "http://localhost/", format: "text" }],
+  ["websearch", { query: "x" }, "WebSearch", { query: "x" }],
+  ["skill", { name: "demo" }, "Skill", { skill: "demo" }],
+  ["todowrite", { todos: [] }, "TodoWrite", { todos: [] }],
+  ["task", { prompt: "x", subagent_type: "general" }, "Task", { prompt: "x", subagent_type: "general" }],
+  // No Claude counterpart: name and arguments stay as OpenCode sends them.
+  ["apply_patch", { patchText: "x" }, "apply_patch", { patchText: "x" }],
+  ["demo_save", { filePath: "a", file_path: "b", name: "c" }, "demo_save", { filePath: "a", file_path: "b", name: "c" }],
+  ["constructor", { filePath: "a" }, "constructor", { filePath: "a" }],
+])("%s reaches hooks under the name and arguments Claude Code uses", async (tool, args, name, expected) => {
+  for (const event of ["PreToolUse", "PostToolUse"] as const) {
+    const original = structuredClone(args)
+    expect(await seenByHook(tool, args, name, event)).toMatchObject({ tool_name: name, tool_input: expected })
+    expect(Object.keys((await seenByHook(tool, args, "*", event))!.tool_input)).toEqual(Object.keys(expected))
+    expect(args as Record<string, unknown>).toEqual(original)
+  }
+})
+
+test("a relative file path reaches hooks as an absolute one", async () => {
+  for (const relative of ["a.txt", "./a.txt", "sub/../a.txt"]) {
+    const seen = await seenByHook("read", { filePath: relative }, "Read")
+    expect(seen!.tool_input).toEqual({ file_path: path.join(seen!.root, "a.txt") })
+  }
+  expect((await seenByHook("read", { filePath: 7 }, "Read"))!.tool_input).toEqual({ file_path: 7 })
+})
+
+// Each row lists the OpenCode tools the matcher runs for; Claude Code 2.1.358 picks the same counterparts.
+test.each([
+  [undefined, ["write", "edit", "todowrite", "task"]],
+  ["", ["write", "edit", "todowrite", "task"]],
+  ["*", ["write", "edit", "todowrite", "task"]],
+  ["Write", ["write"]],
+  ["Edit|Write", ["write", "edit"]],
+  ["Write, Edit", ["write", "edit"]],
+  ["Write | Edit", ["write", "edit"]],
+  ["Write|", ["write"]],
+  [" ", []],
+  ["Wr", []],
+  ["write", []],
+  ["^write$", []],
+  ["Write|x-y", ["write"]],
+  ["Agent", ["task"]],
+  ["Task", ["task"]],
+  ["^Agent$", ["task"]],
+  ["T.sk", ["task"]],
+  ["^Write$", ["write"]],
+  ["Edit.*", ["edit"]],
+  ["(?:Write)", ["write", "todowrite"]],
+])("matcher %p selects tools as Claude Code does", async (matcher, expected) => {
+  const matched: string[] = []
+  for (const tool of ["write", "edit", "todowrite", "task"]) {
+    if (await seenByHook(tool, {}, matcher)) matched.push(tool)
+  }
+  expect(matched).toEqual(expected)
+})
+
+test("updated input in Claude's argument names reaches OpenCode in its own", async () => {
+  const updatedInput = { file_path: "/p/b", old_string: "x", new_string: "z", replace_all: false, extra: 1 }
+  const response = JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput } })
+  const hooks = createHooks({ hooks: { PreToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: `printf '%s' '${response}'` }] }] } }, process.cwd(), process.cwd())
+  const args: Record<string, unknown> = { filePath: "/p/a", oldString: "x", newString: "y" }
+  await hooks["tool.execute.before"]({ ...input, tool: "edit" }, { args })
+  expect(args).toEqual({ filePath: "/p/b", oldString: "x", newString: "z", replaceAll: false, extra: 1 })
+})

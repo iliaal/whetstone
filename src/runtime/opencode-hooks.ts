@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process"
+import path from "node:path"
 
 type CommandHook = { type: "command"; command: string; timeout?: number }
 type Matcher = { matcher?: string; hooks: CommandHook[] }
@@ -9,6 +10,43 @@ type AfterOutput = { title: string; output: string; metadata: Record<string, unk
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+// OpenCode tool id -> Claude Code tool name, and the arguments the two spell differently.
+// Any other tool (apply_patch, MCP and custom tools) keeps its OpenCode name and arguments.
+const CLAUDE_TOOLS = new Map<string, { name: string; args?: [openCode: string, claude: string][] }>([
+  ["bash", { name: "Bash" }],
+  ["read", { name: "Read", args: [["filePath", "file_path"]] }],
+  ["write", { name: "Write", args: [["filePath", "file_path"]] }],
+  ["edit", { name: "Edit", args: [
+    ["filePath", "file_path"], ["oldString", "old_string"], ["newString", "new_string"], ["replaceAll", "replace_all"],
+  ] }],
+  ["grep", { name: "Grep", args: [["include", "glob"]] }],
+  ["glob", { name: "Glob" }],
+  ["webfetch", { name: "WebFetch" }],
+  ["websearch", { name: "WebSearch" }],
+  ["skill", { name: "Skill", args: [["name", "skill"]] }],
+  ["todowrite", { name: "TodoWrite" }],
+  ["task", { name: "Task" }],
+])
+
+function renameKeys(args: Record<string, unknown>, names: [from: string, to: string][]): Record<string, unknown> {
+  const renamed = new Map(names)
+  return Object.fromEntries(Object.entries(args).map(([key, value]) => [renamed.get(key) ?? key, value]))
+}
+
+// Claude Code reads a matcher made only of these characters as a list of whole tool names,
+// and anything else as an unanchored regular expression.
+function matchesTool(matcher: string | undefined, toolName: string): boolean {
+  if (!matcher || matcher === "*") return true
+  // Claude Code renamed Task to Agent; a matcher may use either name.
+  const names = toolName === "Task" ? ["Task", "Agent"] : [toolName]
+  if (/^[A-Za-z0-9_\-, |]+$/.test(matcher)) {
+    const listed = matcher.split(/[|,]/).map((name) => name.trim())
+    return names.some((name) => listed.includes(name))
+  }
+  const pattern = new RegExp(matcher)
+  return names.some((name) => pattern.test(name))
 }
 
 function execute(command: string, payload: unknown, pluginRoot: string, cwd: string, timeout: number): Promise<string> {
@@ -63,11 +101,17 @@ function execute(command: string, payload: unknown, pluginRoot: string, cwd: str
 
 export function createHooks(config: HookConfig, pluginRoot: string, directory: string) {
   async function run(event: "PreToolUse" | "PostToolUse", input: ToolInput, output: BeforeOutput | AfterOutput) {
-    const toolName = input.tool === "task" ? "Task" : input.tool
+    const claudeTool = CLAUDE_TOOLS.get(input.tool)
+    const toolName = claudeTool?.name ?? input.tool
+    const argNames = claudeTool?.args ?? []
     for (const matcher of config.hooks[event] ?? []) {
-      if (matcher.matcher && matcher.matcher !== "*" && !new RegExp(matcher.matcher, "i").test(toolName)) continue
+      if (!matchesTool(matcher.matcher, toolName)) continue
       for (const hook of matcher.hooks) {
-        const toolInput = "args" in output ? output.args : input.args ?? {}
+        const toolInput = renameKeys("args" in output ? output.args : input.args ?? {}, argNames)
+        // OpenCode resolves a relative file path against the project directory; Claude Code hooks receive it absolute.
+        if (claudeTool && typeof toolInput.file_path === "string") {
+          toolInput.file_path = path.resolve(directory, toolInput.file_path)
+        }
         const payload = {
           hook_event_name: event, session_id: input.sessionID, tool_use_id: input.callID,
           cwd: directory, tool_name: toolName, tool_input: toolInput,
@@ -92,9 +136,10 @@ export function createHooks(config: HookConfig, pluginRoot: string, directory: s
         // An allow decision never overrides OpenCode's own permission policy.
         if (event === "PreToolUse" && "args" in output && specific.updatedInput !== undefined) {
           if (!isRecord(specific.updatedInput)) throw new Error("Converted Claude hook updatedInput must be an object")
+          const updated = renameKeys(specific.updatedInput, argNames.map(([openCode, claude]) => [claude, openCode]))
           // OpenCode retains the original argument object when dispatching task tools.
           for (const key of Object.keys(output.args)) delete output.args[key]
-          Object.defineProperties(output.args, Object.getOwnPropertyDescriptors(specific.updatedInput))
+          Object.defineProperties(output.args, Object.getOwnPropertyDescriptors(updated))
         }
         if (typeof specific.additionalContext === "string") {
           if ("output" in output) output.output += `\n\n${specific.additionalContext}`
