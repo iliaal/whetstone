@@ -56,13 +56,11 @@ whetstone/
 - Agents reference skills (one-directional); skills stay generic and portable.
 - **Read before claiming "new"**: Before presenting sync/improvement findings, read the target's body, not its description or frontmatter, to verify the pattern isn't already covered. A description that disagrees with its body is itself a finding.
 - **Check the consumer's contract, not a proxy.** Before calling a reference, identifier, or absence verified, check it against what reads it: the Agent tool resolves plugin agents as `whetstone:ia-<name>`, not the `agents/*.md` filename stem; a link must cover the routed topic, not just resolve; an absence claim needs a case-insensitive grep for two or three spellings (the citation-artifact rule is spelled `[OAICITE]`). Existing working callsites are the ground truth; a lone divergent form is an error. `validate-plugin`, `test-triggers`, and cross-ref validation do not check `subagent_type` values.
-- **Present changes one at a time** for review decisions. Batch presentation only when explicitly asked.
-- Commit `/sync-from-repos` and `/audit-plugin` changes directly on local `master`, not on a feature branch; `/release` runs only from `master`. Pushing still needs explicit authority.
-- Use PHPUnit, not Pest, for Laravel testing content.
+- Commit `/sync-from-repos` and `/audit-plugin` changes directly on local `master`, not on a feature branch; `/release` runs only from `master`.- Use PHPUnit, not Pest, for Laravel testing content.
 - **No off-stack content**: Skip or replace code examples, references, and patterns for languages/frameworks the team doesn't use (Ruby/Rails, Java, Swift, etc.). Use PHP, Python, or TypeScript equivalents. Generic SQL or framework-agnostic examples are fine when no specific stack fits.
 - **Discipline sections duplicate on purpose.** The `## Discipline` sections in language skills (`ia-php-laravel`, `ia-cpp-systems`) repeat shared rules because each skill ships standalone to users without this file. Do not flag them as cross-skill duplication.
 - **Code-quality and writing principles belong in the language-specific coding skills, not in planning or meta skills.** Planning skills govern workflow; coding skills govern how code gets written.
-- **No personal-machine paths in plugin files.** The plugin is published externally (mirrored to ai-skills, shipped to ClawHub, synced to `.agents`/`.codex`/`.kilocode`). Anything under `plugins/whetstone/` must be self-contained and runnable by a stranger — no references to `~/...` or `/home/<user>/...` paths into personal notes, `~/ai/repos/`, `/home/ilia/`, private Linear/Slack/Grafana URLs, or any other path specific to one machine or org. If a pattern's deep reference lives in personal notes, embed enough actionable content inline that the skill works without them; do not leave pointer lines like "see the wiki at ..." in published files. Use `git grep -n '~/ai/\|/home/' -- plugins/` before shipping to catch stragglers. Search tracked files only: a plain `grep -rn` also walks gitignored build artifacts (`evals/results/`, `__pycache__/`) that never ship, so it reports stragglers that do not exist. The tracked hits that remain are the `SPEC.md` lines documenting this rule.
+- **No personal-machine paths in plugin files.** Everything under `plugins/whetstone/` ships to strangers: no home-directory paths, no private Linear, Slack, or Grafana URLs, and no pointers to private notes; embed the part a reader needs. Before shipping, run `git grep -n '~/ai/\|/home/' -- plugins/`; only the `SPEC.md` lines that document this rule may remain.
 - **Fix a shared contract at its owner.** When a finding touches a shared contract (an enum such as STATUS, a taxonomy, a report format, or a frontmatter field), grep every place that uses it before fixing, pick one owner for the definition, and replace every other copy with a pointer line.
 - **Run bundled scripts only in a scratch repo.** Run a bundled plugin script (for example `init-plan.sh` or `worktree-manager.sh`) only in a scratch repo (`d=$(mktemp -d)`, then `git init` there), never from inside the whetstone checkout, because git cannot restore the gitignored files it could overwrite. Subagent briefs must include the scratch-dir command word for word.
 
@@ -306,7 +304,7 @@ Every trigger pattern fix should add a regression test case to `distillery/tests
 | `scripts/check-trigger-overlap.py` | Advisory Jaccard report on trigger-regex vocabulary; surfaces skill pairs competing for the same phrases (`[same-tier]` = expected stack family) | During `/audit-plugin`, or after adding/editing skill triggers |
 | `scripts/generate-spec.py` | Generate starter `SPEC.md` per skill from SKILL.md + fixture; skips skills that already have one | When adding a new skill, or after `class:` taxonomy refresh |
 | `scripts/generate-manifest.py` | Update `distillery/.skill-versions.json` with current skill/pattern hashes | Automatically during release |
-| `scripts/mirror-to-ai-skills.sh` | Mirror plugin skills to `~/ai/ai-skills` (read-only distribution) | During `/release`, or when explicitly requested |
+| `scripts/mirror-to-ai-skills.sh` | Mirror plugin skills to the ai-skills repo (read-only distribution) | During `/release`, or when explicitly requested |
 | `scripts/generate-skill-hooks.sh` | Generate draft `hooks/skill-patterns.sh` from SKILL.md frontmatter | After adding/removing skills (hand-tune regex after) |
 | `scripts/publish-clawhub.sh` | Publish skills to clawhub.ai registry (handles rate limits, skips existing versions) | During release (automatic) or manually |
 | `scripts/sync-to-tools.sh` | Symlink skills to shared directories; remove legacy Codex links and configure duplicate-source exclusions | After editing or adding skills |
@@ -334,42 +332,3 @@ Keep `renames` as append-only history from former plugin names to current names 
 - [Plugin Documentation](https://code.claude.com/docs/en/plugins)
 - [Plugin Marketplace Documentation](https://code.claude.com/docs/en/plugin-marketplaces)
 - [Plugin Reference](https://code.claude.com/docs/en/plugins-reference)
-
-<!-- BEGIN beads-managed -->
-## Beads ledger (`br`)
-
-This repo is onboarded to the central `br` ledger. `br` finds this repo's private
-review ledger, stored outside the repository, from its Git directory; this work
-tree carries **no** `.beads` artifacts (do not create any). The full protocol is
-documented separately.
-
-**Commands** (`br --help` lists all; others are refused): `create update comments
-close reopen list show count stats search history where info check`, `doctor
-health`, `config get|list`, `sync --status|--flush-only`. `issues.jsonl` is export
-only; `br` never imports it. Give `--description-file` and `--file` absolute paths.
-
-**JSON envelopes**: `br list --json` → `{issues, total}`; `br show ID --json` →
-a one-element array with comments under `.[0].comments` (absent when none). Pipe
-`br` JSON to `jq` only as `rtk proxy br … | rtk proxy jq …` (raw output).
-
-**Finding schema** (review-cycle records):
-- Native status `open`/`closed` only — `in_progress` is banned (it silently
-  disappears from `--status open`). Priority is severity: P0 critical, P1
-  important, P2 minor.
-- Exactly one `type:{security|correctness|memory|perf|build|test|style}` label and
-  one `cycle:<id>` label. Open findings carry exactly one
-  `state:{proposed|disputed|fixed|needs-human}`; closed findings carry no `state:*`
-  and a `close_reason` of `fixed|false-positive|wont-fix|duplicate`.
-- Description first line is `file: <path>:<line>`, repo-relative.
-- Attribution: `br create --actor <id>`, `br comments add --author <id>`.
-- Closing is two steps (`br` refuses a terminal status in `update`): first
-  `br update ID` clearing `state:*` and the assignee, then `br close ID --reason <r>`.
-- Without `--force`, `update` refuses to clear a non-empty `notes`, `description`,
-  `acceptance-criteria`, or `prerequisites` body, or to replace it with content
-  under half its current length. Extend `notes` with `--append-notes`.
-- Change labels with `--add-label`/`--remove-label`.
-
-**Human gate** — create as `state:needs-human` and get pre-change approval for: P0,
-`type:security`, `type:memory`, destructive operations, schema/data migrations, or
-public API changes.
-<!-- END beads-managed -->
