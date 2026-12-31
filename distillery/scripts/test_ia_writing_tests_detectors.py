@@ -670,6 +670,85 @@ class DetectorCliTests(unittest.TestCase):
             explained = self.run_detector("duplicate_tests.py", filename, "--explain", "test_wrapper", "--jobs", "1")
             self.assertIn(f"value@{filename}::TestWrapper", explained.stdout)
 
+    def test_python_inherited_indirect_marks_route_wrapper_fixture_scope(self):
+        fixture = (
+            "@pytest.fixture\n"
+            "def value(request):\n    result = PREFIX + request.param\n"
+            "    print(result)\n    return result\n"
+        )
+        method = (
+            "    def test_wrapper(self, wrapper):\n"
+            "        result = run(wrapper)\n"
+            "        assert result.endswith('/a') or result == 'a'\n"
+        )
+        for mark_style, bases, location, option, expected in (
+            ("decorator", "Base", "module", "True", 0),
+            ("assignment", "Base", "class", "['value']", 0),
+            ("list", "Middle", "override", "('value',)", 0),
+            ("decorator", "Left, Right", "class", "MODE", 0),
+            ("assignment", "Empty, Middle", "module", "True", 0),
+            ("decorator", "Base", "shared", "True", 1),
+            ("assignment", "Base", "module", "False", 1),
+            ("list", "Left, Right", "class", "[]", 1),
+        ):
+            with self.subTest(style=mark_style, bases=bases, location=location, indirect=option):
+                mark = f"pytest.mark.parametrize('value', ['a'], indirect={option})"
+                decorator = f"@{mark}\n" if mark_style == "decorator" else ""
+                assignment = {
+                    "decorator": "",
+                    "assignment": f"    pytestmark = {mark}\n",
+                    "list": f"    pytestmark = [pytest.mark.usefixtures('wrapper'), {mark}]\n",
+                }[mark_style]
+                shared = "import pytest\n@pytest.fixture\ndef wrapper(value):\n    return value\n"
+                if location == "shared":
+                    shared += fixture.replace("PREFIX", "'shared/'")
+                self.write("conftest.py", shared)
+                module = "import pytest\nMODE = True\nPREFIX = @PREFIX@\ndef run(value):\n    return value\n"
+                if location == "module":
+                    module += fixture
+                module += f"{decorator}class Base:\n{assignment}"
+                if location in ("class", "override"):
+                    class_fixture = fixture.replace("value(request)", "value(self, request)")
+                    if location == "override":
+                        class_fixture = class_fixture.replace("PREFIX", "'base/'")
+                    module += indent(class_fixture, "    ")
+                module += "    pass\nclass Middle(Base):\n    pytestmark = []\n"
+                module += "class Left(Base):\n    pass\nclass Right(Base):\n    pass\nclass Empty:\n    pass\n"
+                module += f"class TestWrapper({bases}):\n"
+                if location == "override":
+                    module += indent(fixture.replace("value(request)", "value(self, request)"), "    ")
+                module += method
+                for filename, prefix in (("test_a.py", "'first/'"), ("test_b.py", "'second/'")):
+                    self.write(filename, module.replace("@PREFIX@", prefix))
+                actual = subprocess.run(
+                    [sys.executable, "-m", "pytest", "-q", "-s", "test_a.py", "test_b.py"],
+                    cwd=self.root, capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(actual.returncode, 0, actual.stdout + actual.stderr)
+                self.assertIn("2 passed", actual.stdout)
+                report = self.run_detector(
+                    "duplicate_tests.py", "test_a.py", "test_b.py", "--cross-file", "--json", "--jobs", "1"
+                )
+                self.assertEqual(report.returncode, 0, report.stderr)
+                parsed = json.loads(report.stdout)
+                self.assertEqual(parsed["tests"], 2, report.stdout)
+                self.assertEqual(len(parsed["groups"]), expected, report.stdout)
+                if expected == 0:
+                    self.assertIn("first/a", actual.stdout)
+                    self.assertIn("second/a", actual.stdout)
+                    scope = "::TestWrapper" if location in ("class", "override") else ""
+                    for filename in ("test_a.py", "test_b.py"):
+                        explained = self.run_detector(
+                            "duplicate_tests.py", filename, "--explain", "test_wrapper", "--jobs", "1"
+                        )
+                        self.assertEqual(explained.returncode, 0, explained.stderr)
+                        self.assertIn(f"value@{filename}{scope}", explained.stdout)
+                elif location == "shared":
+                    self.assertEqual(actual.stdout.count("shared/a"), 2)
+                else:
+                    self.assertNotIn("first/a", actual.stdout)
+                    self.assertNotIn("second/a", actual.stdout)
+
     def test_python_partial_indirect_rows_preserve_direct_values_and_marks(self):
         source = (
             "import pytest\n"

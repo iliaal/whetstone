@@ -1639,16 +1639,23 @@ def scan_python(path: str, text: str, part: int = 0, parts: int = 1) -> list[Uni
         routed_names: set[str] = set()
         class_name = qual.partition("::")[0] if "::" in qual else ""
         class_fixtures: set[str] = set()
+        routing_marks = [*func.decorator_list, *inherited_marks]
         class_chain = [classes[class_name]] if class_name in classes else []
         for cls in class_chain:
             class_fixtures.update(fixture_names(cls.body))
+            if cls is not class_chain[0]:
+                # pytest collects marks from every class in the MRO, even when
+                # a subclass assigns its own pytestmark. Routing needs only
+                # their union; class_setup already preserves base mark text.
+                routing_marks.extend(cls.decorator_list)
+                routing_marks.extend(scoped_pytest_marks(cls.body))
             for parent in cls.bases:
                 name = text_of(parent)
                 if name in classes and classes[name] not in class_chain:
                     class_chain.append(classes[name])
         # A wrapper fixture can request an indirect name absent from the test
         # signature. Its input must still be associated with the fixture's scope.
-        for mark in [*func.decorator_list, *inherited_marks]:
+        for mark in routing_marks:
             table = parametrize_table(mark)
             if table is None:
                 continue
