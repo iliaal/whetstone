@@ -13,7 +13,7 @@ In scope:
 Out of scope:
 - Acting as the runtime instructions themselves (those live in `SKILL.md`).
 - Trigger phrasings already covered by adjacent `ia-*` skills (`validate-plugin` flags >70% description overlap as DUPLICATE_TRIGGER).
-- Rewriting, humanizing, proofreading, AI-tell checks, posts, emails, and commit messages.
+- Rewriting or editing any other text, humanizing, proofreading, AI-tell checks, posts, emails, and commit messages.
 
 ## Trigger Context
 

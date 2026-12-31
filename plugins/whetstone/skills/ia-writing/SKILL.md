@@ -4,7 +4,7 @@ class: discipline
 description: >-
   References for pull or merge request descriptions, changelogs and READMEs, and
   text that a model reads (prompts, tool descriptions, skill instructions). Use
-  when writing or updating one of these.
+  when writing, editing, or rewriting one of these.
 ---
 
 # Writing references

@@ -4,7 +4,7 @@
 {"prompt": "debug the memory leak in the worker process", "expect": false, "added_in": "2.51.0", "source": "initial"}
 {"prompt": "audit this text for AI writing tells and fix them", "expect": false, "added_in": "2.53.0", "source": "sync-from-repos"}
 {"prompt": "check for citation issues and dead links in the documentation", "expect": false, "added_in": "2.53.0", "source": "sync-from-repos", "note": "too niche for regex — dead link matches debugging contexts"}
-{"prompt": "rewrite this PR description to remove AI tone", "expect": false, "added_in": "3.0.3", "source": "tier1-floor-backfill"}
+{"prompt": "rewrite this PR description to remove AI tone", "expect": true, "added_in": "3.0.3", "source": "tier1-floor-backfill"}
 {"prompt": "humanize this email draft", "expect": false, "added_in": "3.0.3", "source": "tier1-floor-backfill"}
 {"prompt": "write the migration SQL", "expect": false, "added_in": "3.0.3", "source": "tier1-floor-backfill"}
 {"prompt": "debug the failing build", "expect": false, "added_in": "3.0.3", "source": "tier1-floor-backfill"}
@@ -69,7 +69,7 @@
 {"prompt":"Write a prompt for the reviewer that checks migrations.","expect":true,"source":"pointer-only-2026-12-31"}
 {"prompt":"Edit the SKILL.md to describe the new flag.","expect":true,"source":"pointer-only-2026-12-31"}
 {"prompt":"Write instructions for the subagent.","expect":true,"source":"pointer-only-2026-12-31"}
-{"prompt":"Rewrite the README so it sounds less like AI.","expect":false,"source":"pointer-only-2026-12-31"}
+{"prompt":"Rewrite the README so it sounds less like AI.","expect":true,"source":"pointer-only-2026-12-31"}
 {"prompt":"Proofread the PR description.","expect":false,"source":"pointer-only-2026-12-31"}
 {"prompt":"Humanize the changelog.","expect":false,"source":"pointer-only-2026-12-31"}
 {"prompt":"Write a commit message for this fix.","expect":false,"source":"pointer-only-2026-12-31"}
@@ -80,3 +80,22 @@
 {"prompt":"Add a confirmation prompt before deleting files.","expect":false,"source":"pointer-only-2026-12-31"}
 {"prompt":"Write the tool description parser in TypeScript.","expect":false,"source":"pointer-only-2026-12-31"}
 {"prompt":"Review the README against the code.","expect":false,"source":"pointer-only-2026-12-31"}
+{"prompt":"Rewrite the PR description so it leads with the user impact.","expect":true,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Edit the merge request description to drop the file list.","expect":true,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Rewrite this changelog entry.","expect":true,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Edit the CHANGELOG.md for the new release.","expect":true,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Rewrite the install section of the README.","expect":true,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Edit the README to fix the setup steps.","expect":true,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Rewrite this prompt so the agent stops guessing.","expect":true,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Edit the prompt for the reviewer.","expect":true,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Rewrite the system prompt for the triage agent.","expect":true,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Edit the tool description for the search endpoint.","expect":true,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Rewrite the skill instructions.","expect":true,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Rewrite this email to the customer.","expect":false,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Edit my blog post about worktrees.","expect":false,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Rewrite the second paragraph.","expect":false,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Edit this draft.","expect":false,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Rewrite this post so it reads better.","expect":false,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Edit the email draft before I send it.","expect":false,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Rewrite the prompt parser in Rust.","expect":false,"source":"surface-rewrite-2026-12-31"}
+{"prompt":"Edit the paragraph in the proposal.","expect":false,"source":"surface-rewrite-2026-12-31"}

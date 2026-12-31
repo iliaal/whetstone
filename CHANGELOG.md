@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `ia-writing` is only a pointer to its references for pull request descriptions, changelogs and READMEs, and text that a model reads. It no longer covers rewriting, proofreading, signs of AI text, posts, emails, or commit messages.
+- `ia-writing` is only a pointer to its references for pull request descriptions, changelogs and READMEs, and text that a model reads. Writing and rewriting those still load it; it no longer covers rewriting other text, proofreading, signs of AI text, posts, emails, or commit messages.
 
 ## [6.0.1] - 2026-12-26
 
