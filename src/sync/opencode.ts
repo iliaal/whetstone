@@ -1,10 +1,8 @@
 import fs from "fs/promises"
 import path from "path"
 import type { ClaudeHomeConfig } from "../parsers/claude-home"
-import type { ClaudeMcpServer } from "../types/claude"
-import type { OpenCodeMcpServer } from "../types/opencode"
 import { assertSafeDestination, backupFile, writeText } from "../utils/files"
-import { setOwn } from "../utils/own-property"
+import { convertMcpForOpenCode } from "../utils/opencode-mcp"
 import { forceSymlink, isValidSkillName } from "../utils/symlink"
 
 export async function syncToOpenCode(
@@ -51,33 +49,4 @@ async function readTextIfExists(filePath: string): Promise<string | undefined> {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined
     throw err
   }
-}
-
-function convertMcpForOpenCode(
-  servers: Record<string, ClaudeMcpServer>,
-): Record<string, OpenCodeMcpServer> {
-  const result: Record<string, OpenCodeMcpServer> = {}
-
-  for (const [name, server] of Object.entries(servers)) {
-    if (server?.command) {
-      setOwn(result, name, {
-        type: "local",
-        command: [server.command, ...(server.args ?? [])],
-        environment: server.env,
-        enabled: true,
-      })
-      continue
-    }
-
-    if (server?.url) {
-      setOwn(result, name, {
-        type: "remote",
-        url: server.url,
-        headers: server.headers,
-        enabled: true,
-      })
-    }
-  }
-
-  return result
 }

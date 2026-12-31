@@ -1,17 +1,16 @@
 import { formatFrontmatter } from "../utils/frontmatter"
+import { convertMcpForOpenCode } from "../utils/opencode-mcp"
 import { setOwn } from "../utils/own-property"
 import type {
   ClaudeAgent,
   ClaudeCommand,
   ClaudeHooks,
   ClaudePlugin,
-  ClaudeMcpServer,
 } from "../types/claude"
 import type {
   OpenCodeBundle,
   OpenCodeCommandFile,
   OpenCodeConfig,
-  OpenCodeMcpServer,
 } from "../types/opencode"
 
 export type PermissionMode = "none" | "broad" | "from-commands"
@@ -48,7 +47,7 @@ export function convertClaudeToOpenCode(
 ): OpenCodeBundle {
   const agentFiles = plugin.agents.map((agent) => convertAgent(agent, options))
   const cmdFiles = convertCommands(plugin.commands)
-  const mcp = plugin.mcpServers ? convertMcp(plugin.mcpServers) : undefined
+  const mcp = plugin.mcpServers ? convertMcpForOpenCode(plugin.mcpServers) : undefined
   const plugins = plugin.hooks ? [convertHooks(plugin.hooks, plugin.manifest.name)] : []
 
   const config: OpenCodeConfig = {
@@ -108,31 +107,6 @@ function convertCommands(commands: ClaudeCommand[]): OpenCodeCommandFile[] {
     files.push({ name: command.name, content })
   }
   return files
-}
-
-function convertMcp(servers: Record<string, ClaudeMcpServer>): Record<string, OpenCodeMcpServer> {
-  const result: Record<string, OpenCodeMcpServer> = {}
-  for (const [name, server] of Object.entries(servers)) {
-    if (server?.command) {
-      setOwn(result, name, {
-        type: "local",
-        command: [server.command, ...(server.args ?? [])],
-        environment: server.env,
-        enabled: true,
-      })
-      continue
-    }
-
-    if (server?.url) {
-      setOwn(result, name, {
-        type: "remote",
-        url: server.url,
-        headers: server.headers,
-        enabled: true,
-      })
-    }
-  }
-  return result
 }
 
 function convertHooks(hooks: ClaudeHooks, pluginName: string) {
