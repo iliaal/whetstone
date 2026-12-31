@@ -110,3 +110,63 @@ def test_join_prefix_does_not_materialize_all_text():
 
     assert prefix == blocks[0]["text"][:2000]
     assert peak < 128 * 1024, f"peak joined-text allocation: {peak}"
+
+
+@pytest.mark.parametrize("reader", ["parse", "harvest"])
+@pytest.mark.parametrize("bad", [None, 0, 42, False, True, {}, {"text": "21 passed"},
+                                 {"nested": [None]}])
+@pytest.mark.parametrize("level", ["message-content", "result-content",
+                                   "message-text", "result-text"])
+def test_nontext_content_skips_record_without_verifying_claim(trace, reader, bad, level):
+    rows = conversation("21 passed")
+    # An empty user result cannot establish verification. Remove it from the
+    # reference trace so malformed content cannot inflate the turn count either.
+    clean_rows = [*rows[:2], rows[3], rows[2], rows[3], rows[4]]
+    clean = read(trace, clean_rows, reader)
+    if level == "message-content":
+        malformed = record("user", bad)
+    elif level == "result-content":
+        malformed = result(bad)
+        malformed["message"]["content"].insert(0, text("This was a wrong result."))
+    elif level == "message-text":
+        malformed = record("user", [text("This was a wrong result."), text(bad)])
+    else:
+        malformed = result([text("21 passed"), text(bad)])
+        malformed["message"]["content"].append(text("This was a wrong result."))
+    malformed["sessionId"] = "malformed-session"
+    actual = read(trace, [malformed, *clean_rows[:2], malformed, *clean_rows[2:]], reader)
+    assert actual == clean
+    if reader == "harvest":
+        assert actual[1]["completion_claims"] == {
+            "claims": 2, "unverified": 1, "examples": ["Tests pass."],
+        }
+
+
+@pytest.mark.parametrize("reader", ["parse", "harvest"])
+def test_missing_content_remains_empty_legacy_record(trace, reader):
+    rows = conversation("")
+    del rows[2]["message"]["content"][0]["content"]
+    missing_result = read(trace, rows, reader)
+    rows[2]["message"]["content"][0]["content"] = ""
+    assert read(trace, rows, reader) == missing_result
+
+    rows[2] = record("user", "")
+    empty_message = read(trace, rows, reader)
+    del rows[2]["message"]["content"]
+    assert read(trace, rows, reader) == empty_message
+
+
+@pytest.mark.parametrize("bad", [None, 0, False, {}, {"nested": [None]}])
+@pytest.mark.parametrize("identifier", ["check-1", None])
+def test_scalar_result_cannot_supply_completion_evidence(trace, bad, identifier):
+    rows = conversation("21 passed")
+    rows[1]["message"]["content"][0]["id"] = identifier
+    rows[2]["message"]["content"][0]["tool_use_id"] = identifier
+    malformed = result(bad)
+    malformed["message"]["content"][0]["tool_use_id"] = identifier
+    # No typed sibling here: a stringified scalar used to substantiate the
+    # claim through either exact-ID linkage or the legacy next-record path.
+    clean = [*rows[:2], rows[3], rows[4]]
+    expected = read(trace, clean, "harvest")
+    assert expected[1]["completion_claims"]["unverified"] == 1
+    assert read(trace, [*rows[:2], malformed, *rows[3:]], "harvest") == expected

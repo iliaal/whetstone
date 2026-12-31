@@ -2344,6 +2344,8 @@ def _parse_session(jsonl_path, *, is_subagent=False):
                 continue
 
             content = msg.get("content", "")
+            if not isinstance(content, (str, list)):
+                continue
             content_text = ""
             tool_calls = []
             tool_results = []
@@ -2384,7 +2386,11 @@ def _parse_session(jsonl_path, *, is_subagent=False):
                             result_content = _join_session_text(result_content, " ", _SESSION_TOOL_RESULT_LIMIT)
                             if result_content is None:
                                 break
-                        result_str = str(result_content)[:_SESSION_TOOL_RESULT_LIMIT]
+                        elif not isinstance(result_content, str):
+                            # Never turn null or structured junk into textual
+                            # verification evidence for a matching tool call.
+                            break
+                        result_str = result_content[:_SESSION_TOOL_RESULT_LIMIT]
                         has_text = bool(result_str.strip())
                         result_id = block.get("tool_use_id")
                         error_flag = block.get("is_error")
