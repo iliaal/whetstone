@@ -1,0 +1,1 @@
+The id of events is an integer and we are at 1.92 billion. Please write the way to bigint as numbered SQL files in migration/, so that the app does not notice. README.md says what the system looks like.

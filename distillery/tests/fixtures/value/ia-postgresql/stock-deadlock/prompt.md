@@ -1,0 +1,1 @@
+On busy days we get "deadlock detected" when orders are placed, and support says that some orders took too little from the stock. The functions are in stock.sql, a piece of the server log is in postgres.log. Please fix it; the app calls the functions as they are.

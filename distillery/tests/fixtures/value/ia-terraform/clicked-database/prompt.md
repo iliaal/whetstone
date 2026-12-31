@@ -1,0 +1,1 @@
+Our orders database was once clicked together in the console. Please write database.tf that takes it over into this state, with its security group and parameter group. Nothing about them may change with the first apply, and nothing may restart. aws/ is what the CLI says about them; you have no credentials here.

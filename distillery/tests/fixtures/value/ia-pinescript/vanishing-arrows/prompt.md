@@ -1,0 +1,1 @@
+pullback.pine: on the 5 minute chart I get three or four alerts for one candle, and when I look at the chart later there is often no arrow where the alert was. I want one alert per signal, only for signals that stay. The idea of the signal should not change. I have no compiler here.

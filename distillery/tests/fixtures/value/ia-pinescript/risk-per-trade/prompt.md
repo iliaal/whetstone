@@ -1,0 +1,1 @@
+breakout.pine should risk 1 % of the account per trade. The tester shows single losses that are far bigger, on AAPL and even worse on ES1!, both daily charts with 100,000 dollars. Please repair the size of the positions, leave entries and exits as they are, and tell me what to expect. No compiler here.
