@@ -1,35 +1,35 @@
-{"prompt": "rewrite this paragraph to sound more natural", "expect": true, "added_in": "2.51.0", "source": "initial"}
+{"prompt": "rewrite this paragraph to sound more natural", "expect": false, "added_in": "2.51.0", "source": "initial"}
 {"prompt": "write a PR description for the auth refactor", "expect": true, "added_in": "2.51.0", "source": "initial"}
 {"prompt": "add an index on the created_at column", "expect": false, "added_in": "2.51.0", "source": "initial"}
 {"prompt": "debug the memory leak in the worker process", "expect": false, "added_in": "2.51.0", "source": "initial"}
-{"prompt": "audit this text for AI writing tells and fix them", "expect": true, "added_in": "2.53.0", "source": "sync-from-repos"}
+{"prompt": "audit this text for AI writing tells and fix them", "expect": false, "added_in": "2.53.0", "source": "sync-from-repos"}
 {"prompt": "check for citation issues and dead links in the documentation", "expect": false, "added_in": "2.53.0", "source": "sync-from-repos", "note": "too niche for regex — dead link matches debugging contexts"}
-{"prompt": "rewrite this PR description to remove AI tone", "expect": true, "added_in": "3.0.3", "source": "tier1-floor-backfill"}
-{"prompt": "humanize this email draft", "expect": true, "added_in": "3.0.3", "source": "tier1-floor-backfill"}
+{"prompt": "rewrite this PR description to remove AI tone", "expect": false, "added_in": "3.0.3", "source": "tier1-floor-backfill"}
+{"prompt": "humanize this email draft", "expect": false, "added_in": "3.0.3", "source": "tier1-floor-backfill"}
 {"prompt": "write the migration SQL", "expect": false, "added_in": "3.0.3", "source": "tier1-floor-backfill"}
 {"prompt": "debug the failing build", "expect": false, "added_in": "3.0.3", "source": "tier1-floor-backfill"}
-{"prompt": "is this AI slop?", "expect": true, "added_in": "4.3.1", "source": "detect-mode"}
-{"prompt": "does this paragraph read as AI?", "expect": true, "added_in": "4.3.1", "source": "detect-mode"}
-{"prompt": "scan my blog draft for AI tells, don't rewrite it", "expect": true, "added_in": "4.3.1", "source": "detect-mode"}
-{"prompt": "make this sound less like AI", "expect": true, "added_in": "4.3.1", "source": "detect-mode"}
+{"prompt": "is this AI slop?", "expect": false, "added_in": "4.3.1", "source": "detect-mode"}
+{"prompt": "does this paragraph read as AI?", "expect": false, "added_in": "4.3.1", "source": "detect-mode"}
+{"prompt": "scan my blog draft for AI tells, don't rewrite it", "expect": false, "added_in": "4.3.1", "source": "detect-mode"}
+{"prompt": "make this sound less like AI", "expect": false, "added_in": "4.3.1", "source": "detect-mode"}
 {"prompt": "review the AI-generated code for bugs", "expect": false, "added_in": "4.3.1", "source": "detect-mode", "note": "AI-generated <code> is not a writing-detect request; guards against a bare ai-generated clause"}
 {"prompt":"Rewrite this PostgreSQL query to use an index","expect":false,"source":"audit-2026-10-03"}
 {"prompt":"Rewrite the authentication code in TypeScript","expect":false,"source":"audit-2026-10-03"}
 {"prompt":"Remove AI slop from this authentication code","expect":false,"source":"audit-2026-10-03"}
-{"prompt":"Rewrite this paragraph to sound more natural","expect":true,"source":"audit-2026-10-03"}
-{"prompt":"Remove AI slop from this blog draft","expect":true,"source":"audit-2026-10-03"}
-{"prompt":"Remove AI language from this email","expect":true,"source":"audit-2026-10-03"}
+{"prompt":"Rewrite this paragraph to sound more natural","expect":false,"source":"audit-2026-10-03"}
+{"prompt":"Remove AI slop from this blog draft","expect":false,"source":"audit-2026-10-03"}
+{"prompt":"Remove AI language from this email","expect":false,"source":"audit-2026-10-03"}
 {"prompt":"Rewrite this SQL query plan for better joins","expect":false,"source":"audit-2026-10-03"}
-{"prompt":"Rewrite this implementation plan for clarity","expect":true,"source":"audit-2026-10-03"}
-{"prompt":"Rewrite these paragraphs for clarity","expect":true,"source":"audit-2026-10-03"}
-{"prompt":"Rewrite this sentence to make it clearer","expect":true,"source":"audit-2026-10-03"}
-{"prompt":"Remove AI slop from these blog posts","expect":true,"source":"audit-2026-10-03"}
-{"prompt": "Rewrite this incident report to preserve caveats but remove filler.", "expect": true, "source": "audit-2026-10-25"}
-{"prompt": "Draft a concise commit body for the retry fix.", "expect": true, "source": "audit-2026-10-25"}
-{"prompt": "Proofread this customer email and preserve British spelling.", "expect": true, "source": "audit-2026-10-25"}
-{"prompt": "Flag AI tells in this draft without rewriting it.", "expect": true, "source": "audit-2026-10-25"}
+{"prompt":"Rewrite this implementation plan for clarity","expect":false,"source":"audit-2026-10-03"}
+{"prompt":"Rewrite these paragraphs for clarity","expect":false,"source":"audit-2026-10-03"}
+{"prompt":"Rewrite this sentence to make it clearer","expect":false,"source":"audit-2026-10-03"}
+{"prompt":"Remove AI slop from these blog posts","expect":false,"source":"audit-2026-10-03"}
+{"prompt": "Rewrite this incident report to preserve caveats but remove filler.", "expect": false, "source": "audit-2026-10-25"}
+{"prompt": "Draft a concise commit body for the retry fix.", "expect": false, "source": "audit-2026-10-25"}
+{"prompt": "Proofread this customer email and preserve British spelling.", "expect": false, "source": "audit-2026-10-25"}
+{"prompt": "Flag AI tells in this draft without rewriting it.", "expect": false, "source": "audit-2026-10-25"}
 {"prompt": "Write an MR description for this authorization change.", "expect": true, "source": "audit-2026-10-25"}
-{"prompt": "Edit the commit message to explain the behavior change.", "expect": true, "source": "audit-2026-10-25"}
+{"prompt": "Edit the commit message to explain the behavior change.", "expect": false, "source": "audit-2026-10-25"}
 {"prompt": "Write a PHP serializer for this model.", "expect": false, "source": "audit-2026-10-25"}
 {"prompt": "Review this migration plan for missing constraints.", "expect": false, "source": "audit-2026-10-25"}
 {"prompt": "Audit the test suite for weak assertions.", "expect": false, "source": "audit-2026-10-25"}
@@ -55,3 +55,28 @@
 {"prompt": "Write a pull request description parser in Python.", "expect": false, "source": "audit-2026-12-26-repair2"}
 {"prompt": "Update the PR description parser to handle fenced code blocks.", "expect": false, "source": "audit-2026-12-26-repair2"}
 {"prompt": "Fix the pull request description validator in TypeScript.", "expect": false, "source": "audit-2026-12-26-repair2"}
+{"prompt":"Add a changelog entry for the retry fix.","expect":true,"source":"pointer-only-2026-12-31"}
+{"prompt":"Update the CHANGELOG.md with the breaking change.","expect":true,"source":"pointer-only-2026-12-31"}
+{"prompt":"Write a README for the new CLI.","expect":true,"source":"pointer-only-2026-12-31"}
+{"prompt":"Update the README to cover the install flags.","expect":true,"source":"pointer-only-2026-12-31"}
+{"prompt":"Add a section to the README about proxy settings.","expect":true,"source":"pointer-only-2026-12-31"}
+{"prompt":"Draft the changelog for this release.","expect":true,"source":"pointer-only-2026-12-31"}
+{"prompt":"Fix the project README, the version pin is stale.","expect":true,"source":"pointer-only-2026-12-31"}
+{"prompt":"Draft a system prompt for the triage agent.","expect":true,"source":"pointer-only-2026-12-31"}
+{"prompt":"Write the tool description for the search endpoint.","expect":true,"source":"pointer-only-2026-12-31"}
+{"prompt":"Tighten the MCP tool descriptions.","expect":true,"source":"pointer-only-2026-12-31"}
+{"prompt":"Update the skill instructions so they name the reference.","expect":true,"source":"pointer-only-2026-12-31"}
+{"prompt":"Write a prompt for the reviewer that checks migrations.","expect":true,"source":"pointer-only-2026-12-31"}
+{"prompt":"Edit the SKILL.md to describe the new flag.","expect":true,"source":"pointer-only-2026-12-31"}
+{"prompt":"Write instructions for the subagent.","expect":true,"source":"pointer-only-2026-12-31"}
+{"prompt":"Rewrite the README so it sounds less like AI.","expect":false,"source":"pointer-only-2026-12-31"}
+{"prompt":"Proofread the PR description.","expect":false,"source":"pointer-only-2026-12-31"}
+{"prompt":"Humanize the changelog.","expect":false,"source":"pointer-only-2026-12-31"}
+{"prompt":"Write a commit message for this fix.","expect":false,"source":"pointer-only-2026-12-31"}
+{"prompt":"Write a changelog parser in Go.","expect":false,"source":"pointer-only-2026-12-31"}
+{"prompt":"Fix the README link checker.","expect":false,"source":"pointer-only-2026-12-31"}
+{"prompt":"Update the CHANGELOG generator script.","expect":false,"source":"pointer-only-2026-12-31"}
+{"prompt":"Fix the system prompt loading bug.","expect":false,"source":"pointer-only-2026-12-31"}
+{"prompt":"Add a confirmation prompt before deleting files.","expect":false,"source":"pointer-only-2026-12-31"}
+{"prompt":"Write the tool description parser in TypeScript.","expect":false,"source":"pointer-only-2026-12-31"}
+{"prompt":"Review the README against the code.","expect":false,"source":"pointer-only-2026-12-31"}

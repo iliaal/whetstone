@@ -5,6 +5,12 @@ All notable changes to the whetstone plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- `ia-writing` is only a pointer to its references for pull request descriptions, changelogs and READMEs, and text that a model reads. It no longer covers rewriting, proofreading, signs of AI text, posts, emails, or commit messages.
+
 ## [6.0.1] - 2026-12-26
 
 Patch: seven more skills are shorter, wrong statements in the reference files were corrected, and several scripts were fixed. 86 commits. Component counts stay at 28 skills, 18 agents, and 19 commands.

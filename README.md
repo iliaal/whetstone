@@ -177,7 +177,7 @@ Skills are instructions selected for the task. They guide procedures and identif
 |-------|------------|
 | [ia-brainstorming](plugins/whetstone/skills/ia-brainstorming/SKILL.md) | Explores what to build before coding. Grounds in existing code first, interviews to clarify open requirements, compares 2-3 alternatives only for open questions (skipping alternatives when the choice is settled), and produces either a short summary or a saved design doc in `docs/brainstorms/`. For vague requirements or multiple valid interpretations. |
 | [ia-document-review](plugins/whetstone/skills/ia-document-review/SKILL.md) | Checks a plan, spec, or ADR against the code and against itself: false claims, contradictions, arithmetic, failure cases, and hidden decisions. Reports findings with a verdict and leaves decisions to the user. |
-| [ia-writing](plugins/whetstone/skills/ia-writing/SKILL.md) | Rewrites prose while keeping every fact and stated doubt, strips chat citation leftovers, and proofreads clear errors only. Separate references for PR descriptions, changelogs and READMEs, and text that a model reads. |
+| [ia-writing](plugins/whetstone/skills/ia-writing/SKILL.md) | Three references and nothing else: PR and MR descriptions, changelogs and READMEs, and text that a model reads (prompts, tool descriptions, skill instructions). |
 | [ia-git-worktree](plugins/whetstone/skills/ia-git-worktree/SKILL.md) | Creates and removes worktrees from a fresh base without touching the user's checkout, with rules for untrusted branches and for the stash, index, and refs that all worktrees share. Includes a manager script for several sessions in one repository. |
 
 ### AI & prompting

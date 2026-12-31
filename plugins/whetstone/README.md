@@ -136,7 +136,7 @@ All workflow commands use the `ia-` prefix to avoid collisions with built-in com
 | [`ia-brainstorming`](skills/ia-brainstorming/SKILL.md) | Explore requirements and approaches through dialogue |
 | [`ia-document-review`](skills/ia-document-review/SKILL.md) | Check a document against the code and against itself |
 | [`ia-git-worktree`](skills/ia-git-worktree/SKILL.md) | Manage Git worktrees for parallel development |
-| [`ia-writing`](skills/ia-writing/SKILL.md) | Prose editing, rewriting, and humanizing text |
+| [`ia-writing`](skills/ia-writing/SKILL.md) | References for PR descriptions, changelogs and READMEs, and text a model reads |
 
 ### AI & Prompting
 

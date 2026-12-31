@@ -19,7 +19,7 @@ Before drafting, read these to anchor voice, platform constraints, and ethics:
 - `~/ai/promotion/rules/ethics.md` — non-negotiables (no shadow personas, no manufactured urgency, no fake testimonials, no manufactured social proof)
 - `~/ai/promotion/rules/humanizer-check.md` — anti-AI-detection patterns specific to social posts
 
-When this command's inline guidance disagrees with those rules, the rules win — the rules are the canonical source, this command is the orchestration wrapper. Apply the `ia-writing` skill throughout for prose hygiene (no filler, no AI slop, no throat-clearing).
+When this command's inline guidance disagrees with those rules, the rules win — the rules are the canonical source, this command is the orchestration wrapper. Throughout: no filler, no AI slop, no throat-clearing.
 
 Also check `~/ai/promotion/announcement-matrix.md` for the whetstone row. If `Last announced` already equals the version being drafted, ask the user whether to skip, redraft anyway, or target a different version.
 
@@ -72,9 +72,9 @@ Split across multiple posts when the release has two or more clearly distinct th
 - No tweet should exceed 25,000 characters (hard Premium limit)
 - No artificial chunking — if content belongs together, keep it together
 
-## Step 3: Apply writing skill
+## Step 3: Check the voice
 
-Apply the `ia-writing` skill to the drafted post. Present the finished text, and name anything the reader should check.
+Check the drafted post against `voice.md` and `humanizer-check.md` from Step 0. Present the finished text, and name anything the reader should check.
 
 A feature, a rule, or a skill may be the subject of a bullet ("Action Routing replaces the Fix-First binary") when it is the thing that shipped.
 
@@ -84,7 +84,7 @@ Show the complete post (or thread) with character counts per post. Three checks,
 
 1. **Length**: flag any post over 3,500 chars (practical reader-engagement ceiling — warn that condensing with a changelog link will read better). Flag any post over 24,500 chars (hard Premium-limit headroom).
 2. **Feed-preview hook**: flag any post whose first 250 chars don't stand alone as a compelling marketing hook — that's what the feed shows before "Show more," and it must earn the click-through on its own.
-3. **Writing-skill audit**: state the issue count from Step 3's `— END AUDIT: [n] issues found —` line and confirm no `+H` tag is unresolved. Name any `+S` tag kept on purpose. Do not report a score — the skill returns tagged findings, not a rating.
+3. **Voice check**: name any rule from Step 3 that the post still breaks, and why it stays. Do not report a score.
 
 Format:
 ```

@@ -2,7 +2,7 @@
 
 ## Intent
 
-`ia-writing` is a `discipline`-class skill (an engineering practice not tied to one stack). Plain prose for human readers: rewriting, proofreading, checking for AI tells, and PR descriptions, changelogs, READMEs, posts, and emails.
+`ia-writing` is a `discipline`-class skill (an engineering practice not tied to one stack). A pointer to three references: pull or merge request descriptions, changelogs and READMEs, and text that a model reads. The skill carries no general writing rules.
 
 ## Scope
 
@@ -13,20 +13,21 @@ In scope:
 Out of scope:
 - Acting as the runtime instructions themselves (those live in `SKILL.md`).
 - Trigger phrasings already covered by adjacent `ia-*` skills (`validate-plugin` flags >70% description overlap as DUPLICATE_TRIGGER).
-- <!-- to fill in: domain-specific exclusions when the skill drifts -->
+- Rewriting, humanizing, proofreading, AI-tell checks, posts, emails, and commit messages.
 
 ## Trigger Context
 
 - Class: `discipline`
 - Hook regex: `plugins/whetstone/hooks/skill-patterns.sh` -> `SKILL_PATTERNS[ia-writing]`
 - Common requests (from fixture should_trigger):
-  - "rewrite this paragraph to sound more natural"
   - "write a PR description for the auth refactor"
-  - "audit this text for AI writing tells and fix them"
+  - "add a changelog entry for the retry fix"
+  - "draft a system prompt for the triage agent"
 - Should not trigger for (from fixture should_not_trigger):
   - "add an index on the created_at column"
   - "debug the memory leak in the worker process"
-  - "check for citation issues and dead links in the documentation"
+  - "rewrite this paragraph to sound more natural"
+  - "proofread this customer email"
 
 ## Source And Evidence Model
 
