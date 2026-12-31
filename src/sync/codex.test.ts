@@ -272,3 +272,23 @@ test("Codex sync keeps an MCP server named __proto__", async () => {
   expect(proto.command).toBe("node")
   expect(Object.getOwnPropertyDescriptor(proto.env, "__proto__")?.value).toBe("x")
 })
+
+test("Codex sync forwards environment references and stays idempotent", async () => {
+  const root = await tempRoot()
+  const configPath = path.join(root, "config.toml")
+  await writeFile(configPath, userSettings)
+  const config = {
+    skills: [],
+    mcpServers: { demo: { command: "node", env: { SERVICE_ID: "${SERVICE_ID}", MODE: "test" } } },
+  }
+
+  await syncToCodex(config, root)
+  const first = await readFile(configPath, "utf8")
+  await syncToCodex(config, root)
+
+  expect(await readFile(configPath, "utf8")).toBe(first)
+  expect(Bun.TOML.parse(first)).toEqual({
+    ...Bun.TOML.parse(userSettings),
+    mcp_servers: { demo: { command: "node", env_vars: ["SERVICE_ID"], env: { MODE: "test" } } },
+  })
+})

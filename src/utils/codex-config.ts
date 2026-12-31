@@ -1,5 +1,6 @@
 import { promises as fs, constants } from "fs"
 import type { ClaudeMcpServer } from "../types/claude"
+import { canReferenceVariable, ENV_REFERENCE } from "./claude-env"
 import { assertSafeDestination, backupFile, lstatIfExists, writeText } from "./files"
 import { setOwn } from "./own-property"
 
@@ -42,6 +43,20 @@ function requireStringRecord(value: unknown, label: string): Record<string, stri
   return value as Record<string, string>
 }
 
+/** The variable a value consists of (`${NAME}`, after an optional prefix), or null when Codex can't be given it by name. */
+function referencedVariable(value: string, remote: boolean, prefix = ""): string | null {
+  if (!value.startsWith(prefix)) return null
+  const name = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(value.slice(prefix.length))?.[1]
+  return name && canReferenceVariable(name, remote) ? name : null
+}
+
+// Codex takes variable names in env_vars, bearer_token_env_var and env_http_headers, and expands no text.
+function warnCopiedReferences(name: string, fields: [string, string][]): void {
+  const copied = fields.filter(([, value]) => value.search(ENV_REFERENCE) >= 0).map(([field]) => field)
+  if (copied.length === 0) return
+  console.warn(`MCP server ${name}: \${...} in ${[...new Set(copied)].join(", ")} was copied as text, because Codex has no safe equivalent`)
+}
+
 // Returns the exact table Codex should read back for one server, or null when it has no transport.
 export function toCodexMcpTable(name: string, server: ClaudeMcpServer): TomlTable | null {
   if (typeof name !== "string" || name.length === 0) {
@@ -59,17 +74,44 @@ export function toCodexMcpTable(name: string, server: ClaudeMcpServer): TomlTabl
       if (server.args.length > 0) table.args = [...server.args]
     }
     const env = requireStringRecord(server.env, `${label}.env`)
-    if (env && Object.keys(env).length > 0) table.env = { ...env }
+    const entries = Object.entries(env ?? {})
+    const forwarded = entries.filter(([key, value]) => referencedVariable(value, false) === key).map(([key]) => key)
+    const literal = entries.filter(([key]) => !forwarded.includes(key))
+    if (forwarded.length > 0) table.env_vars = forwarded
+    if (literal.length > 0) table.env = Object.fromEntries(literal)
+    warnCopiedReferences(name, [
+      ["command", server.command],
+      ...(server.args ?? []).map((arg): [string, string] => ["args", arg]),
+      ...literal.map(([key, value]): [string, string] => [`env.${key}`, value]),
+    ])
     return table
   }
   if (server.url !== undefined) {
     if (typeof server.url !== "string") throw new Error(`Invalid MCP ${label}.url: expected a string`)
     const table: TomlTable = { url: server.url }
     const headers = requireStringRecord(server.headers, `${label}.headers`)
-    if (headers && Object.keys(headers).length > 0) table.http_headers = { ...headers }
+    const literal: [string, string][] = []
+    const fromEnv: [string, string][] = []
+    for (const [header, value] of Object.entries(headers ?? {})) {
+      const variable = referencedVariable(value, true)
+      const bearer = header.toLowerCase() === "authorization" ? referencedVariable(value, true, "Bearer ") : null
+      if (bearer) table.bearer_token_env_var = bearer
+      else if (variable) fromEnv.push([header, variable])
+      else literal.push([header, value])
+    }
+    if (literal.length > 0) table.http_headers = Object.fromEntries(literal)
+    if (fromEnv.length > 0) table.env_http_headers = Object.fromEntries(fromEnv)
+    warnCopiedReferences(name, [
+      ["url", server.url],
+      ...literal.map(([header, value]): [string, string] => [`headers.${header}`, value]),
+    ])
     return table
   }
   return null
+}
+
+function formatTomlStringArray(values: string[]): string {
+  return `[${values.map(formatTomlString).join(", ")}]`
 }
 
 function renderTable(name: string, table: TomlTable): string {
@@ -78,8 +120,9 @@ function renderTable(name: string, table: TomlTable): string {
   if (typeof table.command === "string") {
     lines.push(`command = ${formatTomlString(table.command)}`)
     if (Array.isArray(table.args)) {
-      lines.push(`args = [${table.args.map((arg) => formatTomlString(arg as string)).join(", ")}]`)
+      lines.push(`args = ${formatTomlStringArray(table.args as string[])}`)
     }
+    if (table.env_vars) lines.push(`env_vars = ${formatTomlStringArray(table.env_vars as string[])}`)
     if (table.env) {
       lines.push("", `[mcp_servers.${key}.env]`)
       for (const [envKey, value] of Object.entries(table.env as Record<string, string>)) {
@@ -88,8 +131,11 @@ function renderTable(name: string, table: TomlTable): string {
     }
   } else {
     lines.push(`url = ${formatTomlString(table.url as string)}`)
-    if (table.http_headers) {
-      lines.push(`http_headers = ${formatTomlInlineTable(table.http_headers as Record<string, string>)}`)
+    if (table.bearer_token_env_var) {
+      lines.push(`bearer_token_env_var = ${formatTomlString(table.bearer_token_env_var as string)}`)
+    }
+    for (const key of ["http_headers", "env_http_headers"]) {
+      if (table[key]) lines.push(`${key} = ${formatTomlInlineTable(table[key] as Record<string, string>)}`)
     }
   }
   return lines.join("\n")
