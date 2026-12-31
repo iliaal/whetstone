@@ -2,6 +2,7 @@ import path from "path"
 import os from "os"
 import fs from "fs/promises"
 import type { ClaudeSkill, ClaudeMcpServer } from "../types/claude"
+import { pathExists } from "../utils/files"
 
 export interface ClaudeHomeConfig {
   skills: ClaudeSkill[]
@@ -11,12 +12,28 @@ export interface ClaudeHomeConfig {
 export async function loadClaudeHome(claudeHome?: string): Promise<ClaudeHomeConfig> {
   const home = path.resolve(claudeHome ?? path.join(os.homedir(), ".claude"))
 
-  const [skills, mcpServers] = await Promise.all([
+  const [skills, settingsServers, userServers] = await Promise.all([
     loadPersonalSkills(path.join(home, "skills")),
-    loadSettingsMcp(path.join(home, "settings.json")),
+    loadMcpServers(path.join(home, "settings.json")),
+    loadUserMcpServers(home),
   ])
 
-  return { skills, mcpServers }
+  // Claude Code ignores mcpServers in settings.json, but earlier versions of sync read only that
+  // file, so its servers are kept. A user server with the same name wins.
+  return { skills, mcpServers: { ...settingsServers, ...userServers } }
+}
+
+// `claude mcp add --scope user` writes to ~/.claude.json, beside the default home, or to
+// .claude.json inside the directory CLAUDE_CONFIG_DIR names. If the home still has an old
+// .config.json, Claude Code uses that file instead.
+async function loadUserMcpServers(home: string): Promise<Record<string, ClaudeMcpServer>> {
+  const legacyConfig = path.join(home, ".config.json")
+  if (await pathExists(legacyConfig)) return loadMcpServers(legacyConfig)
+
+  const configDir = process.env.CLAUDE_CONFIG_DIR
+  const usesDefaultHome = home === path.join(os.homedir(), ".claude")
+    && !(configDir && path.resolve(configDir) === home)
+  return loadMcpServers(path.join(usesDefaultHome ? os.homedir() : home, ".claude.json"))
 }
 
 async function loadPersonalSkills(skillsDir: string): Promise<ClaudeSkill[]> {
@@ -50,16 +67,19 @@ async function loadPersonalSkills(skillsDir: string): Promise<ClaudeSkill[]> {
   }
 }
 
-async function loadSettingsMcp(
-  settingsPath: string,
-): Promise<Record<string, ClaudeMcpServer>> {
+async function loadMcpServers(configPath: string): Promise<Record<string, ClaudeMcpServer>> {
+  let servers: unknown
   try {
-    const content = await fs.readFile(settingsPath, "utf-8")
-    const settings = JSON.parse(content) as { mcpServers?: Record<string, ClaudeMcpServer> }
-    return settings.mcpServers ?? {}
+    const config = JSON.parse(await fs.readFile(configPath, "utf-8")) as { mcpServers?: unknown }
+    servers = config.mcpServers ?? {}
   } catch (error) {
-    // Only an absent optional settings file means there are no MCP servers.
+    // Only an absent optional file means there are no MCP servers.
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return {}
     throw error
   }
+  // Merging would turn an array or a string into servers named "0", "1" and so on.
+  if (typeof servers !== "object" || Array.isArray(servers)) {
+    throw new Error(`Invalid Claude mcpServers config in ${configPath}: expected an object`)
+  }
+  return servers as Record<string, ClaudeMcpServer>
 }
