@@ -143,13 +143,6 @@ SKILL_TIERS[ia-agent-native-architecture]=2
 SKILL_PATTERNS[ia-writing]='\brewrite\b.{0,40}\b(paragraphs?|sentences?|text|prose|copy|drafts?|emails?|posts?|articles?|documents?|reports?|readme|descriptions?|wording)\b|\brewrite +((the|this|our|my) +)?((implementation|migration|project|release|sprint|rollout|feature) +)?plan\b|humanize|improve.{0,40}text|fix.{0,40}(tone|wording)|proofread|\b(paragraphs?|sentences?|text|prose|copy|drafts?|emails?|posts?|articles?|documents?|descriptions?)\b.{0,60}(remove.{0,20}ai.?(language|tell|slop)|ai[- ]?slop)|remove.{0,20}ai.?(language|tell|slop).{0,40}\b(paragraphs?|sentences?|text|prose|copy|drafts?|emails?|posts?|articles?|documents?|descriptions?)\b|\b(is|was) this ai[- ]?slop\b|ai.?(writing|text).?tell|ai[- ]?tells\b|ai[- ]?(sounding|written)|(reads?|sounds?).{0,15} (like|as) (an? )?ai\b|\b(write|draft|rewrite|edit|polish|improve|update)\b.{0,30}\bcommit (body|bodies|message)([.!?]*$| +(for|to|about|with|that|which|so|explaining|describing)\b)|\b(write|draft|create|generate|prepare|compose|rewrite|edit|update|improve|polish|shorten|fix)\b( +(the|a|an|this|that|these|those|my|our|your|its|short|shorter|brief|concise|clear|clearer|better|new|clean|cleaner|good|draft|final|full|complete|detailed|updated|existing|current|initial|simple|plain|readable|tighter|crisp|quick|markdown)){0,3} +(pr|pull[- ]?request|mr|merge[- ]?request) +(descriptions?|bod(y|ies)|text|summar(y|ies))([.,!?;:)(]|$| +(for|to|about|with|without|that|which|so|in|from|based|using|on|of|before|after|and|or|as|by|explaining|describing|summarizing|covering|detailing|highlighting|outlining|noting|mentioning|listing|focusing|keeping|removing|making|please)\b)'
 SKILL_TIERS[ia-writing]=3
 
-# Intent-anchored: bare `claude\.md` fires on any prompt citing CLAUDE.md as
-# reference material; unbounded `update.*` alternates span multi-KB prompts. Verbs
-# required near the doc noun.
-SKILL_PATTERNS[ia-md-docs]='update.{0,40}readme|(update|init|create|write|refresh|sync|regenerate|structure).{0,40}agents\.?md|update.{0,40}contributing|update.{0,40}context.?files|(update|create|init|write|refresh|sync|migrate|regenerate|structure).{0,30}claude\.md|\b(create|write|refresh|regenerate)\b.{0,30}\b(readme|contributing)(\.md)?\b|\b(update|create|write|refresh|sync|regenerate)\b.{0,30}\bdocs(\.md)?\b'
-SKILL_TIERS[ia-md-docs]=3
-
-
 SKILL_PATTERNS[ia-meta-prompting]='argue.?against|what.?could.?break|meta.?prompt|(^| )/(think|verify(-think)?|adversarial|premortem|confidence|edge|assumptions|blindspot|tensions|flip)( |$|[.!?,:]( |$))|stress.?test|\bsteelman\b|devil.?s.?advocate|\bstrongest counterargument\b|\b(analy[sz]e|examine).{0,20}\bassumptions.{0,25}\b(overturn|invalidate|undermine).{0,20}\bconclusion\b|\b(run|do|write|conduct)\b.{0,16}\bpre[- ]?mortem\b|\b(challenge|falsify|question)\b.{0,28}\b(evidence|assumptions)\b.{0,30}\b(conclusion|decision|recommendation)\b'
 SKILL_TIERS[ia-meta-prompting]=3
 SKILL_NEGATIVE[ia-meta-prompting]='meta.?prompt(ing)?[ ,-]+(rule|justification|test|note|budget)|meta.?prompt +every|(justif[a-z]*|budget|test)[^.]{0,30}meta.?prompt(ing)?'
@@ -194,4 +187,4 @@ SKILL_MAINT_SUPPRESS[ia-terraform]=1                        # plugin doesn't use
 SKILL_MAINT_SUPPRESS[ia-python-services]=1                  # fires on distiller.py work in plugin maintenance
 SKILL_MAINT_SUPPRESS[ia-debugging]=1                        # plugin-maintenance tasks (auditing, skill restructuring, repo scanning) misfire as debugging
 
-# Total skills: 28
+# Total skills: 27

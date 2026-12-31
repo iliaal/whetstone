@@ -177,7 +177,6 @@ Skills are instructions selected for the task. They guide procedures and identif
 | [ia-document-review](plugins/whetstone/skills/ia-document-review/SKILL.md) | Checks a plan, spec, or ADR against the code and against itself: false claims, contradictions, arithmetic, failure cases, and hidden decisions. Reports findings with a verdict and leaves decisions to the user. |
 | [ia-writing](plugins/whetstone/skills/ia-writing/SKILL.md) | Rewrites prose while keeping every fact and stated doubt, strips chat citation leftovers, proofreads clear errors without altering tone, and flags AI tells without scoring or rewriting. Separate references for PR descriptions, changelogs and READMEs, and text that a model reads. |
 | [ia-git-worktree](plugins/whetstone/skills/ia-git-worktree/SKILL.md) | Creates and removes worktrees from a fresh base without touching the user's checkout, with rules for untrusted branches and for the stash, index, and refs that all worktrees share. Includes a manager script for several sessions in one repository. |
-| [ia-md-docs](plugins/whetstone/skills/ia-md-docs/SKILL.md) | Treats AGENTS.md as the canonical context file. Verifies every factual claim against the actual codebase before writing. For project documentation that's stale, missing, or needs initialization. |
 
 ### AI & prompting
 

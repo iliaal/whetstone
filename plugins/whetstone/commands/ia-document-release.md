@@ -117,7 +117,7 @@ Read each documentation file and cross-reference against the diff. Classify each
 - Are listed commands, scripts, and file paths accurate?
 - Do build/test instructions match what's in the package manager config?
 - Map each changed source file to its nearest enclosing AGENTS.md. Audit that file, including nested context files.
-- Create a nested AGENTS.md only when the diff introduces the entire area it documents. For a partially touched, existing undocumented area, flag a full initialization or audit with `ia-md-docs` instead.
+- Create a nested AGENTS.md only when the diff introduces the entire area it documents. For a partially touched, existing undocumented area, flag the missing file in the report instead.
 - Preserve curated prose. Add factual guidance where needed, and report conflicts instead of rewriting that prose.
 
 **Other authored documentation files:**
