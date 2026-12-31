@@ -3905,6 +3905,21 @@ _INJ_SUSPICIOUS_RANGES = (
 # one selector, so two or more selectors in a row encode data, not a glyph
 # variant: one selector per byte smuggles ASCII behind a single visible character.
 _INJ_VS_RANGES = ((0xFE00, 0xFE0F), (0xE0100, 0xE01EF))
+_INJ_TAG_RANGE = (0xE0000, 0xE007F)
+
+# Build the scan prefilter from the same tables that classify findings.
+# Regex iteration skips ordinary text without changing code-point offsets.
+_INJ_CODEPOINT_PATTERN = _re.compile(
+    "[" + "".join(_re.escape(chr(cp)) for cp in _INJ_SUSPICIOUS_CHARS)
+    + "".join(
+        _re.escape(chr(lo)) + "-" + _re.escape(chr(hi))
+        for lo, hi in (
+            *((lo, hi) for lo, hi, _, _ in _INJ_SUSPICIOUS_RANGES),
+            *_INJ_VS_RANGES,
+            _INJ_TAG_RANGE,
+        )
+    ) + "]"
+)
 
 
 def _is_variation_selector(cp):
@@ -4044,13 +4059,14 @@ def _scan_file_deterministic(path, text):
     # drops them, which renumbers lines and splits a command across two lines.
     lines = text.split("\n")
 
-    # 1. Hidden / bidi unicode (scan every char).
+    # 1. Hidden / bidi unicode (scan candidate code points).
     for lineno, line in enumerate(lines, 1):
         run_end = 0
-        for col, ch in enumerate(line, 1):
+        for match in _INJ_CODEPOINT_PATTERN.finditer(line):
+            col = match.start() + 1
             if col <= run_end:
                 continue
-            cp = ord(ch)
+            cp = ord(match.group())
             if _is_variation_selector(cp):
                 end = col
                 while end < len(line) and _is_variation_selector(ord(line[end])):
@@ -4076,7 +4092,7 @@ def _scan_file_deterministic(path, text):
                                if lo <= cp <= hi), None)):
                 add(lineno, "HIDDEN_UNICODE", hit[1],
                     f"{hit[0]} (U+{cp:04X}) at column {col}", line.strip())
-            elif 0xE0000 <= cp <= 0xE007F:
+            elif _INJ_TAG_RANGE[0] <= cp <= _INJ_TAG_RANGE[1]:
                 add(lineno, "UNICODE_TAG", "HIGH",
                     f"Unicode Tag char U+{cp:05X} at column {col} (hidden-ASCII smuggling)",
                     line.strip())
