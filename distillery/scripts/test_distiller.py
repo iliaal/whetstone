@@ -1783,6 +1783,32 @@ INJECTION_FIXTURES = Path(__file__).parent.parent / "tests" / "fixtures" / "inje
 
 
 class TestScanInjectionDeterministic:
+    def test_unicode_prefilter_covers_exact_classifier_domain(self):
+        # Include every Unicode code point, not just currently flagged examples.
+        # A missing member would silently bypass the classifier.
+        expected = set(distiller._INJ_SUSPICIOUS_CHARS)
+        for lo, hi, _, _ in distiller._INJ_SUSPICIOUS_RANGES:
+            expected.update(range(lo, hi + 1))
+        for lo, hi in distiller._INJ_VS_RANGES:
+            expected.update(range(lo, hi + 1))
+        expected.update(range(0xE0000, 0xE0080))
+        all_codepoints = "".join(map(chr, range(0x110000)))
+        matches = {
+            match.start() for match in distiller._INJ_CODEPOINT_PATTERN.finditer(all_codepoints)
+        }
+        assert matches == expected
+
+    def test_unicode_prefilter_preserves_codepoint_columns_and_run_order(self):
+        text = "safe\né😀x\u200b\ufe0e\ufe0fZ\U000e0001\n"
+        findings = distiller._scan_file_deterministic(Path("x.md"), text)
+        assert [(f["line"], f["check"], f["severity"], f["message"]) for f in findings] == [
+            (2, "HIDDEN_UNICODE", "MEDIUM", "zero-width space (U+200B) at column 4"),
+            (2, "HIDDEN_UNICODE", "HIGH",
+             "run of 2 variation selectors from U+FE0E at column 5 (hidden-ASCII smuggling)"),
+            (2, "UNICODE_TAG", "HIGH",
+             "Unicode Tag char U+E0001 at column 8 (hidden-ASCII smuggling)"),
+        ]
+
     def test_malicious_exfil_flagged_high(self):
         f = INJECTION_FIXTURES / "malicious-exfil.md"
         findings = distiller._scan_file_deterministic(f, f.read_text())
