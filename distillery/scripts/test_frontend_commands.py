@@ -42,6 +42,13 @@ def test_framework_port_defaults(tmp_path, dependencies, expected):
     assert resolve_port(tmp_path) == expected
 
 
+@pytest.mark.parametrize(("framework", "expected"), [("astro", "4321"), ("@sveltejs/kit", "5173")])
+def test_framework_port_default_with_many_dependencies(tmp_path, framework, expected):
+    dependencies = {framework: "*", **{f"package-{n}": "*" for n in range(30000)}}
+    (tmp_path / "package.json").write_text(json.dumps({"dependencies": dependencies}))
+    assert resolve_port(tmp_path) == expected
+
+
 def test_explicit_and_configured_ports_override_framework_defaults(tmp_path):
     (tmp_path / "package.json").write_text(json.dumps({
         "devDependencies": {"astro": "*"},
