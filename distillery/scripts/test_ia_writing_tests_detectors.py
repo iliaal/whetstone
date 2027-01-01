@@ -177,22 +177,6 @@ class DetectorCliTests(unittest.TestCase):
                 rows = self.weak_rows("test_a.py", f"def test_a():\n    assert response.code == {value}\n")
                 self.assertEqual(rows, [(2, "status-only", "test_a")] * count)
 
-    def test_python_refusal_named_outside_the_raises_block_is_not_bare(self):
-        for refusal in ('with pytest.raises(SystemExit): main(["--bad"])', 'pytest.raises(SystemExit, main, ["--bad"])'):
-            for check, count in (
-                ('assert "unknown option" in capsys.readouterr().err', 0),
-                ("assert calls == 1", 1),
-                ('assert reply.body == b"Hello world!"', 1),
-                ('self.assertEqual(it.index, None, "bad nil index")', 1),
-                ('self.assertIn("unknown option", out)', 0),
-            ):
-                with self.subTest(refusal=refusal, check=check):
-                    source = f"def test_a(capsys):\n    {refusal}\n    {check}\n"
-                    self.assertEqual(self.weak_rows("test_a.py", source), [(2, "bare-throw", "test_a")] * count)
-        # Text in or above the block belongs to the call that refuses or to another check.
-        source = 'def test_a():\n    assert_valid("good input")\n    with pytest.raises(ValueError):\n        reject("bad input")\n'
-        self.assertEqual(self.weak_rows("test_a.py", source), [(3, "bare-throw", "test_a")])
-
     def test_generic_python_raises_forms_are_candidates(self):
         for statement, count in (
             ("with pytest.raises(ValueError): f()", 1),

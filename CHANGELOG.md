@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/ia-feature-video`, `/ia-reproduce-bug`, and `/ia-test-browser` find the framework's default port in projects with very long dependency lists.
 - `ia-rust-systems` loads for prompts whose only Rust term is `JoinSet`.
 - `ia-writing-tests`' `duplicate_tests.py` no longer groups tests that differ in a loop's `else`, in `#[should_panic]`, in the function called inside a `for...of` loop, or in the property they destructure. It reads awaited `expect` calls as assertions, and it finds tests after an apostrophe in JSX text, with a TypeScript return type, or directly after `<?php`. A character such as `²` no longer stops the run.
-- `ia-writing-tests`' `weak_negatives.py` no longer reports `.not.toThrow()`, `!x.is_err()`, `.code == 200`, or a `raises` block followed by a check of the message. `it.skip` and other modified tests count on their own.
+- `ia-writing-tests`' `weak_negatives.py` no longer reports `.not.toThrow()`, `!x.is_err()`, or `.code == 200`. `it.skip` and other modified tests count on their own.
 - `ia-writing-tests`' reach probe keeps writing to one file when a test changes the directory or the environment.
 
 ## [6.0.1] - 2026-12-26
