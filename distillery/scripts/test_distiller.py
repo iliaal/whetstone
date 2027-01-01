@@ -1042,6 +1042,126 @@ class TestRecordCheckBudget:
         assert report["all_passed"] is False
         assert report["status_counts"] == {"stale_baseline": 1}
 
+    @pytest.mark.parametrize(("path", "value"), [
+        (("strata", "opus-medium"), None),
+        (("strata", "opus-medium"), ["not an object"]),
+        (("strata", "opus-medium", "sample_size"), None),
+        (("strata", "opus-medium", "sample_size"), True),
+        (("strata", "opus-medium", "sample_size"), "20"),
+        (("strata", "opus-medium", "sample_size"), -1),
+        (("strata", "opus-medium", "sample_size"), 20.5),
+        (("strata", "opus-medium", "sample_size"), float("inf")),
+        (("strata", "opus-medium", "assistant_turns"), None),
+        (("strata", "opus-medium", "assistant_turns"), ["bad"]),
+        (("strata", "opus-medium", "assistant_turns", "mean"), None),
+        (("strata", "opus-medium", "assistant_turns", "mean"), "5"),
+        (("strata", "opus-medium", "assistant_turns", "mean"), True),
+        (("strata", "opus-medium", "assistant_turns", "mean"), float("nan")),
+        (("strata", "opus-medium", "assistant_turns", "mean"), float("inf")),
+        (("strata", "opus-medium", "assistant_turns", "mean"), 10**400),
+        (("strata", "opus-medium", "assistant_turns", "p50"), ["bad"]),
+        (("strata", "opus-medium", "assistant_turns", "p50"), float("nan")),
+        (("strata", "opus-medium", "tool_variety"), 5),
+        (("strata", "opus-medium", "tool_variety", "mean"), {"bad": 2}),
+        (("strata", "opus-medium", "tool_variety", "p50"), False),
+        (("insufficient_strata",), ["opus-high"]),
+        (("insufficient_strata", "opus-high"), None),
+        (("insufficient_strata", "opus-high"), "20"),
+        (("insufficient_strata", "opus-high"), float("nan")),
+    ])
+    def test_budget_invalid_comparison_fields_report_unusable(self, path, value, monkeypatch, capsys):
+        self._write_baseline({"opus-medium": self._stratum(5, variety=2)})
+        self._write_sessions("foo", [self._row(50, tools=("Read", "Edit", "Bash"), agent="opus-medium"),
+                                     self._row(50, agent="opus-high")])
+        baseline = self.eval_dir / "foo" / "budget.json"
+        payload = json.loads(baseline.read_text())
+        target = payload
+        for key in path[:-1]:
+            target = target[key]
+        target[path[-1]] = value
+        baseline.write_text(json.dumps(payload))
+        original = baseline.read_bytes()
+
+        monkeypatch.setattr(sys, "argv", ["distiller.py", "budget", "foo", "--check"])
+        with pytest.raises(SystemExit) as exc:
+            distiller.main()
+        assert exc.value.code == distiller.BUDGET_EXIT_UNUSABLE_BASELINE
+        report = json.loads(capsys.readouterr().out)
+        assert report["status_counts"] == {"unreadable_baseline": 1}
+        assert report["all_passed"] is False
+        assert "strata" not in report["skills"][0]
+        assert path[-1] in report["skills"][0]["error"]
+        assert baseline.read_bytes() == original
+
+    @pytest.mark.parametrize("path", [
+        ("sample_size",), ("assistant_turns",), ("assistant_turns", "mean"),
+        ("tool_variety", "mean"),
+    ])
+    def test_budget_missing_required_comparison_fields_do_not_pass_without_current_data(self, path, capsys):
+        stratum = self._stratum(5)
+        target = stratum
+        for key in path[:-1]:
+            target = target[key]
+        del target[path[-1]]
+        self._write_baseline({"opus-medium": stratum})
+        assert distiller.check_budget_cli("foo") == distiller.BUDGET_EXIT_UNUSABLE_BASELINE
+        result = json.loads(capsys.readouterr().out)
+        assert result["status_counts"] == {"unreadable_baseline": 1}
+        assert path[-1] in result["skills"][0]["error"]
+
+    @pytest.mark.parametrize("prefixes", [["claude-opus-5-5", None], ["claude-opus-5-5", ["nested"]],
+                                           ["claude-opus-5-5", 3]])
+    def test_budget_malformed_model_prefix_entry_is_stale(self, prefixes, capsys):
+        self._write_baseline({"opus-medium": self._stratum(5)}, model_baseline_prefixes=prefixes)
+        self._write_sessions("foo", [self._row(50)])
+        assert distiller.check_budget_cli("foo") == distiller.BUDGET_EXIT_UNUSABLE_BASELINE
+        result = json.loads(capsys.readouterr().out)
+        assert result["status_counts"] == {"stale_baseline": 1}
+        assert "model_prefixes:" in result["skills"][0]["reasons"][0]
+
+    @pytest.mark.parametrize("malformed", ["invalid-utf8", "deep-nesting", "oversized-integer"])
+    def test_budget_unreadable_encoding_or_nesting_does_not_hide_other_skill_regression(
+        self, malformed, monkeypatch, capsys
+    ):
+        self._write_baseline({"opus-medium": self._stratum(5)})
+        path = self.eval_dir / "foo" / "budget.json"
+        if malformed == "invalid-utf8":
+            path.write_bytes(b'{"invalid": "\xff"}')
+        else:
+            # If a future decoder accepts these sizes, the malformed metric
+            # is still unusable. Do not rely on its exact recursion/int cap.
+            raw = b"[" * 50000 + b"0" + b"]" * 50000 if malformed == "deep-nesting" else b"9" * 10000
+            path.write_bytes(path.read_bytes().replace(b'"mean": 5', b'"mean": ' + raw, 1))
+        # Use a second skill present in the isolated manifest.
+        self._write_baseline({"opus-medium": self._stratum(5)}, skill="nope")
+        self._write_sessions("nope", [self._row(50)])
+        monkeypatch.setattr(sys, "argv", ["distiller.py", "budget", "--check-all"])
+        with pytest.raises(SystemExit) as exc:
+            distiller.main()
+        assert exc.value.code == distiller.BUDGET_EXIT_REGRESSION
+        report = json.loads(capsys.readouterr().out)
+        assert report["status_counts"] == {"regression": 1, "unreadable_baseline": 1}
+        assert report["all_passed"] is False
+
+    @pytest.mark.parametrize("p50", [None, "omitted"])
+    @pytest.mark.parametrize("insufficient", [None, "omitted"])
+    def test_budget_legacy_optional_fields_still_compare(self, p50, insufficient, capsys):
+        stratum = self._stratum(5, n=20.0)
+        if p50 == "omitted":
+            del stratum["assistant_turns"]["p50"]
+        else:
+            stratum["assistant_turns"]["p50"] = p50
+        self._write_baseline({"opus-medium": stratum}, insufficient_strata=insufficient)
+        if insufficient == "omitted":
+            baseline = self.eval_dir / "foo" / "budget.json"
+            value = json.loads(baseline.read_text())
+            del value["insufficient_strata"]
+            baseline.write_text(json.dumps(value))
+        self._write_sessions("foo", [self._row(20)])
+        assert distiller.check_budget_cli("foo") == distiller.BUDGET_EXIT_REGRESSION
+        result = json.loads(capsys.readouterr().out)
+        assert result["skills"][0]["strata"][0]["regressions"][0]["baseline_p50"] is None
+
     def test_legacy_flat_baseline_is_stale(self):
         # The pre-strata shape: no metric_version, no model prefixes, turn_count metric.
         self._write_sessions("foo", [self._row(5)])
