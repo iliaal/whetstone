@@ -3394,7 +3394,9 @@ def _baseline_stale_reasons(baseline, fingerprint):
     elif baseline.get("skill_content_hash") != fingerprint["skill_content_hash"]:
         reasons.append("content_hash: skill content changed since the baseline was recorded")
     recorded_prefixes = baseline.get("model_baseline_prefixes")
-    if not isinstance(recorded_prefixes, list) or sorted(recorded_prefixes) != fingerprint["model_baseline_prefixes"]:
+    if (not isinstance(recorded_prefixes, list)
+            or any(not isinstance(prefix, str) for prefix in recorded_prefixes)
+            or sorted(recorded_prefixes) != fingerprint["model_baseline_prefixes"]):
         reasons.append("model_prefixes: manifest model_baseline_prefixes differ from the baseline's")
     if baseline.get("metric_version") != BUDGET_METRIC_VERSION:
         reasons.append(f"metric_version: baseline has {baseline.get('metric_version')!r}, "
@@ -3504,6 +3506,48 @@ def _positive_int(value):
     return number
 
 
+def _finite_budget_number(value):
+    if type(value) not in (int, float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def _budget_sample_count(value):
+    # Integral JSON numbers (including 20.0) were accepted by the old reader.
+    return ((type(value) is int and value >= 0)
+            or (type(value) is float and value >= 0 and value.is_integer()))
+
+
+def _budget_baseline_error(baseline):
+    """Validate only fields used to compare a current-version baseline."""
+    for key, stratum in baseline["strata"].items():
+        location = f"strata[{key!r}]"
+        if not isinstance(stratum, dict):
+            return f"{location} must be an object"
+        if not _budget_sample_count(stratum.get("sample_size")):
+            return f"{location}.sample_size must be a nonnegative integer"
+        for metric in BUDGET_METRICS:
+            stats = stratum.get(metric)
+            if not isinstance(stats, dict):
+                return f"{location}.{metric} must be an object"
+            if not _finite_budget_number(stats.get("mean")):
+                return f"{location}.{metric}.mean must be a finite number"
+            # Missing/null p50 is a documented mean-only comparison fallback.
+            if stats.get("p50") is not None and not _finite_budget_number(stats["p50"]):
+                return f"{location}.{metric}.p50 must be a finite number or null"
+    insufficient = baseline.get("insufficient_strata")
+    if insufficient is not None:
+        if not isinstance(insufficient, dict):
+            return "insufficient_strata must be an object or null"
+        for key, count in insufficient.items():
+            if not _budget_sample_count(count):
+                return f"insufficient_strata[{key!r}] must be a nonnegative integer"
+    return None
+
+
 def check_budget(skill_name, ratio_cap=BUDGET_DEFAULT_RATIO_CAP,
                  min_prior_turns=BUDGET_DEFAULT_MIN_PRIOR_TURNS,
                  min_prior_tool_variety=BUDGET_DEFAULT_MIN_PRIOR_TOOL_VARIETY,
@@ -3520,7 +3564,7 @@ def check_budget(skill_name, ratio_cap=BUDGET_DEFAULT_RATIO_CAP,
         return {"status": "no_baseline"}
     try:
         baseline = json.loads(baseline_path.read_text())
-    except (json.JSONDecodeError, OSError) as exc:
+    except (ValueError, RecursionError, OSError) as exc:
         return {"status": "unreadable_baseline", "error": str(exc)}
     if not isinstance(baseline, dict):
         return {"status": "unreadable_baseline", "error": "baseline is not a JSON object"}
@@ -3533,6 +3577,10 @@ def check_budget(skill_name, ratio_cap=BUDGET_DEFAULT_RATIO_CAP,
     if reasons:
         return {"status": "stale_baseline", "reasons": reasons,
                 "recorded_at": baseline.get("recorded_at")}
+
+    error = _budget_baseline_error(baseline)
+    if error:
+        return {"status": "unreadable_baseline", "error": error}
 
     current_strata = _compute_budget_strata(_iter_budget_sessions(skill_name, fingerprint["manifest"]))
     if not current_strata:
@@ -4784,7 +4832,7 @@ def build_parser():
             "                         which takes precedence over exit 3)\n"
             "  stale_baseline         content hash, model prefixes, or metric version differ from the\n"
             "                         baseline; re-record it (fails, exit 3)\n"
-            "  unreadable_baseline    budget.json cannot be parsed (fails, exit 3)\n"
+            "  unreadable_baseline    budget.json cannot be read or has invalid comparison fields (fails, exit 3)\n"
             "  insufficient_baseline  a stratum baseline has fewer than --min-samples rows; a\n"
             "                         data-volume warning, not a regression (does not fail)\n"
             "  new_stratum            agent type absent from the baseline (informational)\n"
