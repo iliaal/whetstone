@@ -164,3 +164,51 @@ test("updated input in Claude's argument names reaches OpenCode in its own", asy
   await hooks["tool.execute.before"]({ ...input, tool: "edit" }, { args })
   expect(args).toEqual({ filePath: "/p/b", oldString: "x", newString: "z", replaceAll: false, extra: 1 })
 })
+
+const report = `const tool = JSON.parse(require("node:fs").readFileSync(0, "utf8")).tool_name
+console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: {
+  tool, argv: process.argv.slice(1), cwd: process.cwd(), env: [process.env.CLAUDE_PLUGIN_ROOT, process.env.CLAUDE_PROJECT_DIR],
+} } }))`
+
+async function launch(hook: { command: string; args?: string[]; timeout?: number }, pluginRoot: string) {
+  const hooks = createHooks({ hooks: { PreToolUse: [{ hooks: [{ type: "command", ...hook }] }] } }, pluginRoot, import.meta.dir)
+  const args: Record<string, unknown> = {}
+  await hooks["tool.execute.before"](input, { args })
+  return args
+}
+
+// Claude Code 2.1.358 passes the same arguments. String.replace() would expand the "$&".
+test("a hook with args starts its command without a shell", async () => {
+  const root = "/my plugin $&"
+  const project = import.meta.dir
+  const seen = await launch({ command: "node", args: [
+    "-e", report, "--", "${CLAUDE_PLUGIN_ROOT}/a.js", "${CLAUDE_PROJECT_DIR}/x", "$${CLAUDE_PLUGIN_ROOT}${CLAUDE_PROJECT_DIR}",
+    "$CLAUDE_PROJECT_DIR", "${CLAUDE_PLUGIN_ROOT:-x}", "${HOME}", "a b", "$(echo hi)", "~", "*", "",
+  ] }, root)
+  expect(seen).toEqual({ tool: "Task", cwd: project, env: [root, project], argv: [
+    `${root}/a.js`, `${project}/x`, `$${root}${project}`,
+    "$CLAUDE_PROJECT_DIR", "${CLAUDE_PLUGIN_ROOT:-x}", "${HOME}", "a b", "$(echo hi)", "~", "*", "",
+  ] })
+})
+
+test("args may be empty, and the command may start with a placeholder", async () => {
+  const bin = path.dirname(process.execPath)
+  const command = `\${CLAUDE_PLUGIN_ROOT}/${path.basename(process.execPath)}`
+  expect((await launch({ command, args: ["-e", report] }, bin)).env).toEqual([bin, import.meta.dir])
+  expect(await launch({ command: "true", args: [] }, bin)).toEqual({})
+  await expect(launch({ command: "true && true", args: [] }, bin)).rejects.toThrow("true && true")
+})
+
+test("a hook without args runs in a shell that knows the plugin and project directories", async () => {
+  const root = "/my plugin $&"
+  const project = import.meta.dir
+  const command = `node -e '${report}' -- "\${CLAUDE_PLUGIN_ROOT}/a.js" "$CLAUDE_PROJECT_DIR/x" '\${CLAUDE_PROJECT_DIR}' $(echo hi)`
+  expect(await launch({ command }, root)).toEqual({ tool: "Task", cwd: project, env: [root, project], argv: [
+    `${root}/a.js`, `${project}/x`, "${CLAUDE_PROJECT_DIR}", "hi",
+  ] })
+})
+
+test("a failure or timeout of a hook with args is reported", async () => {
+  await expect(launch({ command: "node", args: ["-e", "console.error('fixture failed'); process.exit(2)"] }, "/")).rejects.toThrow("fixture failed")
+  await expect(launch({ command: "sleep", args: ["5"], timeout: 0.05 }, "/")).rejects.toThrow("timed out after 50ms")
+}, 2000)
