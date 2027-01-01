@@ -182,6 +182,9 @@ class DetectorCliTests(unittest.TestCase):
             for check, count in (
                 ('assert "unknown option" in capsys.readouterr().err', 0),
                 ("assert calls == 1", 1),
+                ('assert reply.body == b"Hello world!"', 1),
+                ('self.assertEqual(it.index, None, "bad nil index")', 1),
+                ('self.assertIn("unknown option", out)', 0),
             ):
                 with self.subTest(refusal=refusal, check=check):
                     source = f"def test_a(capsys):\n    {refusal}\n    {check}\n"

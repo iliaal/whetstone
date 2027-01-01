@@ -190,11 +190,25 @@ def _py_unittest_status(call: ast.Call) -> bool:
     return False
 
 
-def _py_detail_checked(func: ast.AST, *, unittest_status: bool = False, after: int = 0) -> bool:
-    """Whether the test checks what refused, below line `after`: where the refusal is expected."""
+def _py_text_checked_below(func: ast.AST, line: int) -> bool:
+    """Whether a check below `line` looks for given text, as in `"bad option" in captured.err`."""
     for node in ast.walk(func):
-        if getattr(node, "lineno", after + 1) <= after:
+        if getattr(node, "lineno", 0) <= line:
             continue
+        if isinstance(node, ast.Assert) and isinstance(test := node.test, ast.Compare):
+            wanted = test.left if isinstance(test.ops[0], ast.In) else None
+        elif isinstance(node, ast.Call) and (parsed := _py_unittest_args(node)) is not None:
+            method, operands = parsed
+            wanted = {"assertIn": operands[0], "assertRegex": operands[-1]}.get(method)
+        else:
+            continue
+        if isinstance(wanted, ast.Constant) and isinstance(wanted.value, str | bytes):
+            return True
+    return False
+
+
+def _py_detail_checked(func: ast.AST, *, unittest_status: bool = False) -> bool:
+    for node in ast.walk(func):
         if isinstance(node, ast.Assert) and not _py_status_assert(node.test):
             test = node.test
             membership = isinstance(test, ast.Compare) and any(
@@ -298,13 +312,13 @@ def scan_python(path: str, text: str) -> list[Hit]:
                             for n in ast.walk(stmt)
                             if stmt is not node
                         )
-                        if not used and not _py_detail_checked(func, after=node.end_lineno):
+                        if not used and not _py_text_checked_below(func, node.end_lineno):
                             hits.append((path, node.lineno, "bare-throw", func.name, ast.unparse(call)[:140]))
             # raises(X, f) as a statement drops the exception, and its keywords go to f, match= included.
             if isinstance(node, ast.Expr) and isinstance(call := node.value, ast.Call):
                 name = ast.unparse(call.func).split(".")[-1]
                 if (name in ("raises", "assertRaises") and len(call.args) > 1 and _expects_generic(call.args[0])
-                        and not _py_detail_checked(func, after=node.end_lineno)):
+                        and not _py_text_checked_below(func, node.end_lineno)):
                     hits.append((path, node.lineno, "bare-throw", func.name, ast.unparse(call)[:140]))
         if status_line is not None and not _py_detail_checked(func):
             hits.append(
