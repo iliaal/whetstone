@@ -33,6 +33,7 @@ from pathlib import Path
 
 _current_item = None
 _in_teardown = False
+_output = Path()  # absolute once configured: a test may change directory or environment
 _recording_disabled = False
 _recording_errors: set[str] = set()
 _original_communicate = subprocess.Popen.communicate
@@ -110,7 +111,7 @@ def _recording_communicate(self, *args, **kwargs):
         if _in_teardown:
             row["phase"] = "teardown"
         try:
-            with _output_path().open("a", encoding="utf-8") as handle:
+            with _output.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(row) + "\n")
         except OSError as error:
             _recording_disabled = True
@@ -119,25 +120,23 @@ def _recording_communicate(self, *args, **kwargs):
     return result
 
 
-def _output_path() -> Path:
-    return Path(os.environ.get("REACH_PROBE_OUT") or Path(tempfile.gettempdir()) / f"reach-probe-{os.getpid()}.jsonl")
-
-
 def pytest_configure(config):
-    global _recording_disabled
+    global _output, _recording_disabled
     _recording_disabled = False
     _recording_errors.clear()
+    default = Path(tempfile.gettempdir()) / f"reach-probe-{os.getpid()}.jsonl"
+    _output = Path(os.environ.get("REACH_PROBE_OUT") or default).absolute()
     if not hasattr(config, "workerinput"):
         # xdist workers inherit the environment, so they append to the controller's file.
-        os.environ["REACH_PROBE_OUT"] = str(_output_path())
+        os.environ["REACH_PROBE_OUT"] = str(_output)
         flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
-        os.close(os.open(os.environ["REACH_PROBE_OUT"], flags, 0o600))
+        os.close(os.open(_output, flags, 0o600))
     subprocess.Popen.communicate = _recording_communicate
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
     if not hasattr(config, "workerinput"):
-        terminalreporter.write_line(f"reach probe rows: {os.environ.get('REACH_PROBE_OUT')}")
+        terminalreporter.write_line(f"reach probe rows: {_output}")
         for error in sorted(_recording_errors):
             terminalreporter.write_line(f"reach probe evidence incomplete: {error}", yellow=True)
 
