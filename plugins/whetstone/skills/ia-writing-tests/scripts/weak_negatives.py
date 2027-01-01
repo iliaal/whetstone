@@ -117,6 +117,8 @@ def _is_refusal_value(attr: str, node: ast.AST) -> bool:
     if isinstance(node, ast.Name | ast.Attribute):
         name = ast.unparse(node).split(".")[-1]
         return name.isupper() and not SUCCESS_NAME.search(name)
+    if attr == "code" and _is_nonzero_int(node) and 100 <= node.value <= 999:
+        return 400 <= node.value <= 599  # an HTTP status; a shorter `.code` is an exit code
     return _is_nonzero_int(node)
 
 
@@ -188,8 +190,11 @@ def _py_unittest_status(call: ast.Call) -> bool:
     return False
 
 
-def _py_detail_checked(func: ast.AST, *, unittest_status: bool = False) -> bool:
+def _py_detail_checked(func: ast.AST, *, unittest_status: bool = False, after: int = 0) -> bool:
+    """Whether the test checks what refused, below line `after`: where the refusal is expected."""
     for node in ast.walk(func):
+        if getattr(node, "lineno", after + 1) <= after:
+            continue
         if isinstance(node, ast.Assert) and not _py_status_assert(node.test):
             test = node.test
             membership = isinstance(test, ast.Compare) and any(
@@ -293,12 +298,13 @@ def scan_python(path: str, text: str) -> list[Hit]:
                             for n in ast.walk(stmt)
                             if stmt is not node
                         )
-                        if not used:
+                        if not used and not _py_detail_checked(func, after=node.end_lineno):
                             hits.append((path, node.lineno, "bare-throw", func.name, ast.unparse(call)[:140]))
             # raises(X, f) as a statement drops the exception, and its keywords go to f, match= included.
             if isinstance(node, ast.Expr) and isinstance(call := node.value, ast.Call):
                 name = ast.unparse(call.func).split(".")[-1]
-                if name in ("raises", "assertRaises") and len(call.args) > 1 and _expects_generic(call.args[0]):
+                if (name in ("raises", "assertRaises") and len(call.args) > 1 and _expects_generic(call.args[0])
+                        and not _py_detail_checked(func, after=node.end_lineno)):
                     hits.append((path, node.lineno, "bare-throw", func.name, ast.unparse(call)[:140]))
         if status_line is not None and not _py_detail_checked(func):
             hits.append(
@@ -331,8 +337,11 @@ def _blocks(text: str, start_re: re.Pattern[str]) -> list[tuple[int, str, str]]:
     return out
 
 
-JS_START = re.compile(r"\b(?:it|test)(?:\.(?:only|(?:each|for)\([^)]*\)|concurrent))?\s*\(\s*(['\"`])(?P<name>.+?)\1")
-JS_BARE_THROW = re.compile(r"\.(?:toThrow|toThrowError)\(\s*\)")
+JS_START = re.compile(
+    r"\b(?:it|test)(?:\.(?:only|skip|todo|fails|failing|concurrent|sequential|(?:each|for)\([^)]*\)))*"
+    r"\s*\(\s*(['\"`])(?P<name>.+?)\1"
+)
+JS_BARE_THROW = re.compile(r"(?<!\.not)\.(?:toThrow|toThrowError)\(\s*\)")
 JS_STATUS = re.compile(
     r"expect\([^)]*\.(?:status|statusCode|exitCode|code)\)\s*\.(?:toBe|toEqual|toStrictEqual)\(\s*(?:[45]\d\d|[1-9]\d?)\s*\)"
     r"|toHaveProperty\(\s*['\"](?:status|statusCode)['\"]\s*,\s*[45]\d\d"
@@ -428,7 +437,7 @@ RS_START = re.compile(
     rf"(?P<attrs>(?:\s*#\[(?>{_RS_ATTR_CONTENT}\]))*)\s*"
     r"(?:pub(?:\s*\(\s*crate\s*\))?\s+)?(?:async\s+)?fn\s+(?P<name>\w+)"
 )
-RS_IS_ERR = re.compile(r"assert!\(\s*[^;]*?\.is_err\(\)\s*\)|matches!\([^;]*Err\(\s*_\s*\)\s*\)")
+RS_IS_ERR = re.compile(r"assert!\((?!\s*!)[^;]*?\.is_err\(\)\s*\)|(?<!!)\bmatches!\([^;]*Err\(\s*_\s*\)\s*\)")
 RS_DETAIL = re.compile(
     r"unwrap_err\(\)|\.err\(\)|to_string\(\)|expect_err|Err\(\s*[A-Z]\w*(?:::\w+)+|contains\("
 )

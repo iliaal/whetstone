@@ -151,6 +151,45 @@ class DetectorCliTests(unittest.TestCase):
                 )
                 self.assertEqual(self.weak_rows("test.js", source), [(1, "status-only", "a"), (3, "bare-throw", "c")])
 
+    def test_javascript_modified_tests_are_scanned_on_their_own(self):
+        for call in ("it.skip", "it.fails", "test.failing", "it.concurrent.only", "it.skip.each([1])"):
+            with self.subTest(call=call):
+                source = (
+                    'it("denies", () => { expect(res.status).toBe(403); });\n'
+                    f'{call}("other", () => {{ expect(res.body.message).toBe("x"); }});\n'
+                )
+                self.assertEqual(self.weak_rows("test.js", source), [(1, "status-only", "denies")])
+
+    def test_negated_refusals_are_not_candidates(self):
+        for name, line, kind in (
+            ("test.js", 'test("ok", () => { expect(() => parse("ok"))@.toThrow(); });\n', "bare-throw"),
+            ("test.rs", '#[test] fn ok() { assert!(@parse("ok").is_err()); }\n', "status-only"),
+            ("test.rs", '#[test] fn ok() { assert!(@matches!(parse("ok"), Err(_))); }\n', "status-only"),
+        ):
+            with self.subTest(line=line):
+                negation = ".not" if name == "test.js" else "!"
+                self.assertEqual(self.weak_rows(name, line.replace("@", negation)), [])
+                self.assertEqual(self.weak_rows(name, line.replace("@", "")), [(1, kind, "ok")])
+
+    def test_http_success_in_a_code_attribute_is_not_a_refusal(self):
+        for value, count in ((200, 0), (302, 0), (403, 1), (500, 1), (2, 1)):
+            with self.subTest(value=value):
+                rows = self.weak_rows("test_a.py", f"def test_a():\n    assert response.code == {value}\n")
+                self.assertEqual(rows, [(2, "status-only", "test_a")] * count)
+
+    def test_python_refusal_named_outside_the_raises_block_is_not_bare(self):
+        for refusal in ('with pytest.raises(SystemExit): main(["--bad"])', 'pytest.raises(SystemExit, main, ["--bad"])'):
+            for check, count in (
+                ('assert "unknown option" in capsys.readouterr().err', 0),
+                ("assert calls == 1", 1),
+            ):
+                with self.subTest(refusal=refusal, check=check):
+                    source = f"def test_a(capsys):\n    {refusal}\n    {check}\n"
+                    self.assertEqual(self.weak_rows("test_a.py", source), [(2, "bare-throw", "test_a")] * count)
+        # Text in or above the block belongs to the call that refuses or to another check.
+        source = 'def test_a():\n    assert_valid("good input")\n    with pytest.raises(ValueError):\n        reject("bad input")\n'
+        self.assertEqual(self.weak_rows("test_a.py", source), [(3, "bare-throw", "test_a")])
+
     def test_generic_python_raises_forms_are_candidates(self):
         for statement, count in (
             ("with pytest.raises(ValueError): f()", 1),
