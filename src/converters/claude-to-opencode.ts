@@ -73,9 +73,8 @@ function convertAgent(agent: ClaudeAgent, options: ClaudeToOpenCodeOptions) {
     mode: options.agentMode,
   }
 
-  if (agent.model && agent.model !== "inherit") {
-    frontmatter.model = normalizeModel(agent.model)
-  }
+  const model = normalizeModel(agent.model)
+  if (model) frontmatter.model = model
 
   if (options.inferTemperature) {
     const temperature = inferTemperature(agent)
@@ -100,9 +99,8 @@ function convertCommands(commands: ClaudeCommand[]): OpenCodeCommandFile[] {
     const frontmatter: Record<string, unknown> = {
       description: command.description,
     }
-    if (command.model && command.model !== "inherit") {
-      frontmatter.model = normalizeModel(command.model)
-    }
+    const model = normalizeModel(command.model)
+    if (model) frontmatter.model = model
     const content = formatFrontmatter(frontmatter, rewriteClaudePaths(command.body))
     files.push({ name: command.name, content })
   }
@@ -170,21 +168,30 @@ function rewriteClaudePaths(body: string): string {
     .replace(/\.claude\//g, ".opencode/")
 }
 
-// Bare Claude family aliases used in Claude Code (e.g. `model: haiku`).
-// Update these when new model generations are released.
-const CLAUDE_FAMILY_ALIASES: Record<string, string> = {
-  haiku: "claude-haiku-4-5",
-  sonnet: "claude-sonnet-4-5",
-  opus: "claude-opus-4-6",
-}
+// Claude Code's model aliases (e.g. `model: haiku`) -> the newest model of that family OpenCode lists.
+// Update these when new model generations are released: OpenCode removes models that models.dev marks
+// deprecated, and an agent or command that names a removed one fails with "Model not found".
+const CLAUDE_MODEL_ALIASES = new Map([
+  ["haiku", "claude-haiku-5-5"],
+  ["sonnet", "claude-sonnet-5-5"],
+  ["opus", "claude-opus-5-5"],
+  ["fable", "claude-fable-5-2"],
+  ["best", "claude-opus-5-5"],
+  ["opusplan", "claude-sonnet-5-5"],
+])
 
-function normalizeModel(model: string): string {
-  if (model.includes("/")) return model
-  if (CLAUDE_FAMILY_ALIASES[model]) {
-    const resolved = `anthropic/${CLAUDE_FAMILY_ALIASES[model]}`
+function normalizeModel(source: string | undefined): string | undefined {
+  if (!source || source.includes("/")) return source
+  // OpenCode lists no [1m] variants.
+  const model = source.trim().replace(/\[1m\]$/i, "")
+  const name = model.toLowerCase()
+  if (name === "inherit") return undefined
+  const alias = CLAUDE_MODEL_ALIASES.get(name)
+  if (alias) {
+    const resolved = `anthropic/${alias}`
     console.warn(
-      `Warning: bare model alias "${model}" mapped to "${resolved}". ` +
-        `Update CLAUDE_FAMILY_ALIASES if a newer version is available.`,
+      `Warning: model alias "${source}" mapped to "${resolved}". ` +
+        `Update CLAUDE_MODEL_ALIASES if a newer version is available.`,
     )
     return resolved
   }
