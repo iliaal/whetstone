@@ -75,6 +75,8 @@ async function loadAgents(agentsDirs: string[]): Promise<ClaudeAgent[]> {
       description: data.description as string | undefined,
       capabilities: data.capabilities as string[] | undefined,
       model: data.model as string | undefined,
+      tools: parseAgentTools(data.tools),
+      disallowedTools: parseAgentTools(data.disallowedTools),
       body: body.trim(),
       sourcePath: file,
     })
@@ -178,6 +180,19 @@ async function loadMcpServers(
   }
 
   return undefined
+}
+
+// Reads an agent's tools or disallowedTools as Claude Code 2.1.358 does: undefined is no limit, and a
+// value with no usable name is an empty list. Names split at spaces and commas outside (...), which the
+// first ")" closes; a subagent gets or loses the whole tool for an entry with a rule, such as Bash(git *).
+function parseAgentTools(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined
+  const entries = (Array.isArray(value) ? value : [value])
+    .filter((item): item is string => typeof item === "string")
+    .flatMap((item) => item.match(/(?:[^ ,(]|\([^)]*\)?)+/g) ?? [])
+    .map((entry) => entry.trim())
+  if (entries.includes("*")) return undefined
+  return entries.map((entry) => entry.replace(/^([^(]+)\(.*\)$/s, "$1"))
 }
 
 function parseAllowedTools(value: unknown): string[] | undefined {
