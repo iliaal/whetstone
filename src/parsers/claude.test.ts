@@ -408,3 +408,58 @@ test("loadClaudePlugin rejects inline manifest hooks without a hooks object", as
 
   await expect(loadClaudePlugin(root)).rejects.toThrow("Invalid hooks config: expected an object with a hooks object")
 })
+
+const EVERY_TOOL = ["bash", "read", "edit", "grep", "glob", "webfetch", "websearch", "task"]
+const allBut = (...kept: string[]) => EVERY_TOOL.filter((permission) => !kept.includes(permission))
+
+// Checked against the tools Claude Code 2.1.358 gives a subagent, except Grep and Glob beside Bash (it
+// leaves those out) and the web tools of an agent with no tools list (it loads those on demand).
+test.each<[frontmatter: string, denied: string[]]>([
+  ["model: inherit", []],
+  ["tools: Read, Grep, Glob, Bash", ["edit", "webfetch", "websearch", "task"]],
+  ["tools: Bash, Read, Edit, Write, Grep, Glob, WebFetch, WebSearch, Agent", []],
+  ["tools: Edit", allBut("edit")],
+  ["tools: Write", allBut("edit")],
+  ["tools: WebFetch WebSearch", allBut("webfetch", "websearch")],
+  ["tools: Task, Read", allBut("task", "read")],
+  ["tools: [Read, 5, null, [Write], Grep]", allBut("read", "grep")],
+  ['tools: ["Read, Grep", Bash]', allBut("read", "grep", "bash")],
+  ['tools: "Read,\\tGrep"', allBut("read", "grep")],
+  ['tools: "Read\\tGrep, Bash"', allBut("bash")],
+  ["tools: read, MultiEdit, constructor, Bash", allBut("bash")],
+  ["tools: Bash(git log:*), Read", allBut("bash", "read")],
+  ["tools: Bash(a, Write), Read", allBut("bash", "read")],
+  ["tools: Bash(a (b) , Write ), Read", allBut("bash", "edit", "read")],
+  ["tools: Read, Bash(git, Write", allBut("read")],
+  ["tools: Ba(a)sh, Read", allBut("read")],
+  ["tools:", EVERY_TOOL],
+  ['tools: ""', EVERY_TOOL],
+  ["tools: true", EVERY_TOOL],
+  ["tools: []", EVERY_TOOL],
+  ['tools: "Read, *"', []],
+  ['tools: ["*"]', []],
+  ["tools: Read, *(x)", allBut("read")],
+  ["disallowedTools: Write, Edit", ["edit"]],
+  ["disallowedTools: Write", []],
+  ["disallowedTools: Bash(rm:*), Task", ["bash", "task"]],
+  ["disallowedTools: Agent", ["task"]],
+  ["disallowedTools: Skill", ["skill"]],
+  ['disallowedTools: ["*", "Write", "Edit"]', []],
+  ["disallowedTools:", []],
+  ["tools: Read, Bash, Edit\ndisallowedTools: Bash", allBut("read", "edit")],
+  ["tools: Write, Read\ndisallowedTools: Write", allBut("read")],
+])("agent limits %p become OpenCode denials", async (frontmatter, denied) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "whetstone-parser-"))
+  tempRoots.push(root)
+  await mkdir(path.join(root, ".claude-plugin"))
+  await writeFile(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "demo", version: "1.0.0" }))
+  await mkdir(path.join(root, "agents"))
+  await writeFile(path.join(root, "agents", "helper.md"), `---\nname: helper\n${frontmatter}\n---\nHelp.\n`)
+
+  const bundle = convertClaudeToOpenCode(await loadClaudePlugin(root), {
+    agentMode: "subagent", inferTemperature: false, permissions: "broad",
+  })
+
+  const { permission } = parseFrontmatter(bundle.agents[0].content).data
+  expect(permission).toEqual(denied.length > 0 ? Object.fromEntries(denied.map((name) => [name, "deny"])) : undefined)
+})
