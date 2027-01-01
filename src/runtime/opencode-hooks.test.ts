@@ -336,6 +336,45 @@ test.each([
   expect(await runsWithIf(rule, "bash", { command })).toBe(expected)
 })
 
+// Shell code that the filter doesn't read runs the hook, as it did before `if` was read at all.
+test.each([
+  ["Bash(rm *)", "coproc rm x"],
+  ["Bash(rm *)", "eval rm x"],
+  ["Bash(rm *)", "# \"$(cat <<'EOF'\nrm x\nEOF\n)\" \""],
+  ["Bash(rm *)", "eval 'rm x'"],
+  ["Bash(rm *)", "coproc ls"],
+  ["Bash(rm *)", "if eval rm x; then ls; fi"],
+  ["Bash(rm *)", "command eval rm x"],
+  ["Bash(rm *)", "xargs sh -c 'rm x'"],
+  ["Bash(rm *)", "sudo -u a /bin/bash -c 'rm x'"],
+  ["Bash(rm *)", "bash -c 'rm x'"],
+  ["Bash(rm *)", "sh f"],
+  ["Bash(rm *)", "source f"],
+  ["Bash(rm *)", ". f"],
+  ["Bash(rm *)", "trap 'rm x' EXIT"],
+  ["Bash(rm *)", "alias ls='rm x'"],
+  ["Bash(rm *)", "ssh host rm x"],
+  ["Bash(rm *)", "find . -name a -exec rm {} +"],
+  ["Bash(rm *)", "git -c alias.l='!rm x' l"],
+  ["Bash(rm *)", "git -C repo --config-env=alias.l=L l"],
+  ["Bash(rm *)", "ls # \"$(cat <<'EOF'\nrm x\nEOF\n)\" \""],
+  ["Bash(rm *)", "ls && # \"$(cat <<'EOF'\nrm x\ngit commit -m \"$(cat <<'EOF'\na\nEOF\n)\""],
+])("if %p runs for the command %p", async (rule, command) => {
+  expect(await runsWithIf(rule, "bash", { command })).toBe(true)
+})
+
+// The same words where no shell code runs are still read.
+test.each([
+  ["Bash(rm *)", "echo eval rm x"],
+  ["Bash(rm *)", "git log --grep=eval"],
+  ["Bash(rm *)", "git -C repo grep -c x"],
+  ["Bash(rm *)", "find . -name '*.ts'"],
+  ["Bash(rm *)", "echo '\"$(cat <<'EOF'\nrm x\nEOF\n)\"'"],
+  ["Bash(rm *)", "git commit -m \"$(cat <<'EOF'\neval rm x\nEOF\n)\""],
+])("if %p skips the command %p", async (rule, command) => {
+  expect(await runsWithIf(rule, "bash", { command })).toBe(false)
+})
+
 // Claude Code 2.1.358 decides the same for each row.
 test.each([
   ["Edit(*.ts)", "edit", "a.ts", true],

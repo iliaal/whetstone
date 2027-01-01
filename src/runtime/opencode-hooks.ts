@@ -107,26 +107,40 @@ function realPath(file: string): string {
 }
 
 // Programs whose arguments hold the command that runs, as in `sudo rm x` or `timeout 5 rm x`.
-const WRAPPERS = new Set(("builtin chrt command doas env exec flock ionice ltrace nice nocorrect noglob nohup nsenter"
-  + " pkexec script setsid stdbuf strace sudo taskset time timeout unshare watch xargs").split(" "))
+const WRAPPERS = new Set(("builtin busybox chrt command doas env exec flock ionice ltrace nice nocorrect noglob nohup"
+  + " nsenter parallel pkexec script setsid stdbuf strace sudo taskset time timeout unshare watch xargs").split(" "))
+// Commands that run shell code or a file the filter can't see, as in `eval rm x` or `bash -c 'rm x'`.
+const EVALUATORS = new Set((". alias ash bash bind complete compgen coproc csh dash enable eval fc fish hash ksh mapfile"
+  + " mksh readarray sh source ssh su tcsh trap zsh").split(" "))
 const KEYWORDS = new Set(["!", "if", "then", "elif", "else", "while", "until", "do"])
 const DECLARATIONS = new Set(["declare", "export", "local", "readonly", "typeset", "unset"])
-// "$(cat <<'EOF' ... EOF)", the usual way to pass a commit message, is plain text.
+// "$(cat <<'EOF' ... EOF)", the usual way to pass a commit message, is plain text. It is read as part of a
+// word, so the same text in a comment or between single quotes is not.
 const QUOTED_MESSAGE = /"\$\(cat <<'(\w+)'\n([^]*?\n)?\1\n?[ \t]*\)"/g
+const MESSAGE_PART = /"\$\(cat <<'(?<message>\w+)'\n(?:[^]*?\n)??\k<message>\n?[ \t]*\)"/.source
 const SHELL_PIECE = new RegExp([
   /(?<blank>[ \t]+|(?<=^|[ \t\n])\\\n)|(?<comment>(?<=^|[ \t\n;&|])#[^\n]*)/,
   /(?<heredoc><<-?)[ \t]*(?<quote>['"])(?<end>[^'"\n]+)\k<quote>[ \t]*\n(?:[^]*?\n)??\t*\k<end>(?=\n|$)/,
   /(?<redirect>(?:&>>?|(?:(?<=^|[ \t\n;&|])\d+)?(?:>>|>\||[<>]&|[<>]))[ \t]*(?!-|!))/,
   /(?<operator>&&|\|[|&]?|[;&\n])/,
-  /(?<word>(?:[^\s'"\\$`;&|<>()]|'[^']*'|"(?:[^"\\$`]|\\[^\n])*"|\\[^\s])+)/,
+  new RegExp(`(?<word>(?:[^\\s'"\\\\$\`;&|<>()]|'[^']*'|${MESSAGE_PART}|"(?:[^"\\\\$\`]|\\\\[^\\n])*"|\\\\[^\\s])+)`),
 ].map((part) => part.source).join("|"), "y")
+
+// Whether git's own options, before its subcommand, set a configuration value.
+function gitConfigOverride(args: string[]): boolean {
+  for (let i = 0; i < args.length && args[i].startsWith("-"); i++) {
+    if (/^(-c|--config-env)/.test(args[i])) return true
+    if (["-C", "--git-dir", "--work-tree", "--namespace", "--exec-path"].includes(args[i])) i++
+  }
+  return false
+}
 
 // The simple commands in a script, each as the texts a Bash rule is compared with. Undefined when the
 // script uses anything not read here (variables, substitutions, subshells, functions, ...).
-function readCommands(script: string): string[][] | undefined {
-  if (script.length > 10_000) return undefined
-  const source = script.replace(QUOTED_MESSAGE, (_, _end, text = "") => `"${text.replace(/["\\$`]/g, "\\$&")}"`)
-  if (/[^\P{C}\n\t]|[^\P{Z} ]|[^ \t\n]\\\n|\\[ \t]/u.test(source)) return undefined
+function readCommands(source: string): string[][] | undefined {
+  if (source.length > 10_000) return undefined
+  const asText = (raw: string) => raw.replace(QUOTED_MESSAGE, (_, _end, text = "") => `"${text.replace(/["\\$`]/g, "\\$&")}"`)
+  if (/[^\P{C}\n\t]|[^\P{Z} ]|[^ \t\n]\\\n|\\[ \t]/u.test(asText(source))) return undefined
   const commands: string[][] = []
   let words: { raw: string; text: string }[] = []
   let start = 0
@@ -148,7 +162,13 @@ function readCommands(script: string): string[][] | undefined {
     const name = command[0]?.text ?? ""
     if (DECLARATIONS.has(name) && command.slice(1).some(({ raw }) => !/^[A-Za-z_]\w*(=|$)/.test(raw))) return false
     if (command.length > 0) {
-      const wraps = WRAPPERS.has(name.slice(name.lastIndexOf("/") + 1))
+      const program = (word: { text: string }) => word.text.slice(word.text.lastIndexOf("/") + 1)
+      const wraps = WRAPPERS.has(program(command[0]))
+      // A wrapper's arguments may name the program it starts, so each of them is checked.
+      if ((wraps ? command : command.slice(0, 1)).some((word) => EVALUATORS.has(program(word)))) return false
+      // find -exec starts a command, and git -c can set an alias or pager that runs shell code.
+      if (program(command[0]) === "find" && command.some(({ text }) => /^-(exec|ok)(dir)?$/.test(text))) return false
+      if (program(command[0]) === "git" && gitConfigOverride(command.slice(1).map(({ text }) => text))) return false
       const texts: string[] = []
       for (let i = 0; i < (wraps ? words.length : start + 1); i++) {
         const rest = words.slice(i)
@@ -175,7 +195,7 @@ function readCommands(script: string): string[][] | undefined {
       if (redirected === "target" || ["fi", "done", "["].includes(words[start]?.raw)) return undefined
       redirected = "target"
     } else if (piece.word !== undefined) {
-      const raw = piece.word
+      const raw = asText(piece.word)
       const bare = raw.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "")
       if (bare.startsWith("=") || (bare.includes("{") && /,|\.\./.test(bare))) return undefined
       if (raw === "{" || (raw.endsWith("}") && /[<>]/.test(source[SHELL_PIECE.lastIndex] ?? ""))) return undefined
