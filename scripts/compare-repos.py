@@ -277,7 +277,9 @@ def scan_repo(repo_path: Path) -> list[Component]:
         for cat_dir in sorted(categories_dir.iterdir()):
             if not cat_dir.is_dir():
                 continue
-            category_components = scan_agents_dir(cat_dir, f"{repo_name}/{cat_dir.name}")
+            # A category's README.md lists its agents and is not one.
+            category_components = [c for c in scan_agents_dir(cat_dir, f"{repo_name}/{cat_dir.name}")
+                                   if c.name.lower() != "readme"]
             for component in category_components:
                 component.path = str(categories_dir.relative_to(repo_path) / component.path)
             components.extend(category_components)
