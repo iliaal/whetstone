@@ -106,6 +106,7 @@ An assertion whose argument calls something other than a known query or reader
 tests carry their data source in the signature: PHPUnit parameters with `DataProvider*` and
 `TestWith*` attributes or their annotations, Pest `->with()` on the test or its `describe()`,
 `.each` and `.for` tables on `it`, `test`, and `describe`, and rstest and `test_case` cases.
+`#[should_panic]` and its arguments are part of the signature too.
 Literals are kept for exact kinds and abstracted for PARAMETRIZE. Limits: no fixture,
 `beforeEach`/`setUp`, helper-default, or constant resolution; no case expansion (a dataset
 or table is one unit); statements are compared as token strings, so reordered setup or an
@@ -312,7 +313,7 @@ def polar(shape: str) -> str:
 
 CALLEE = re.compile(r"([A-Za-z_$][\w$]*(?:\s*(?:\.|->|::|\?->)\s*[A-Za-z_$][\w$]*)*)\s*!?\s*\(")
 ASSIGNED = re.compile(
-    r"^(?:(?:let|const|var|mut)\s+)*[\w$\s,()\[\]*.:>-]*?(?<![=!<>])=(?![=>])\s*(?:await\s+)?"
+    r"^(?:(?:let|const|var|mut)\s+)*[\w$\s,()\[\]*.:>-]*?\s=\s+(?:await\s+)?"  # spaced: `f(key=_)` is no assignment
 )
 
 
@@ -712,10 +713,16 @@ def flatten(stmts: list[ast.stmt]) -> list[tuple[str, ast.stmt]]:
         elif isinstance(stmt, ast.For | ast.AsyncFor):
             out.append(("action", marker("__for__", stmt.target, stmt.iter)))
             out.extend(flatten(stmt.body))
+            if stmt.orelse:
+                out.append(("action", marker("__else__")))
+                out.extend(flatten(stmt.orelse))
             out.append(("action", marker("__end__")))
         elif isinstance(stmt, ast.While):
             out.append(("action", marker("__while__", stmt.test)))
             out.extend(flatten(stmt.body))
+            if stmt.orelse:
+                out.append(("action", marker("__else__")))
+                out.extend(flatten(stmt.orelse))
             out.append(("action", marker("__end__")))
         elif isinstance(stmt, ast.With | ast.AsyncWith):
             others = []
@@ -1811,6 +1818,7 @@ def tokenize(text: str, lang: str) -> list[Tok]:
             quote = text[i + 1] if lang == "rs" and c == "b" else c
             j = i + (2 if lang == "rs" and c == "b" else 1)
             depth = 0
+            closed = True
             while j < n:
                 ch = text[j]
                 if ch == "\\":
@@ -1819,6 +1827,9 @@ def tokenize(text: str, lang: str) -> list[Tok]:
                     j += 2
                     continue
                 if ch == "\n":
+                    if lang == "js" and quote != "`":
+                        closed = False
+                        break
                     line += 1
                 if quote == "`" and text.startswith("${", j):
                     depth += 1
@@ -1829,6 +1840,10 @@ def tokenize(text: str, lang: str) -> list[Tok]:
                 elif ch == quote and not depth:
                     break
                 j += 1
+            if not closed:  # an apostrophe in JSX text (`<p>Don't</p>`), not a string
+                toks.append(Tok("punct", c, start_line))
+                i, line = i + 1, start_line
+                continue
             toks.append(Tok("str", text[i : j + 1], start_line))
             i = j + 1
             continue
@@ -1859,7 +1874,7 @@ def tokenize(text: str, lang: str) -> list[Tok]:
                     toks.append(Tok("str", text[i:j], line))
                     i = j
                     continue
-        if c.isdigit():
+        if c.isdecimal():  # what `\d` matches; isdigit() also accepts `²`
             m = NUMBER.match(text, i)
             assert m is not None
             toks.append(Tok("num", m.group(), line))
@@ -1944,6 +1959,7 @@ def rust_tests(toks: list[Tok]) -> list[Found]:
             is_test = params = False
             inactive = None
             cases: list[str] = []
+            panics: list[str] = []
             j = i
             while j < len(toks) and toks[j].text == "#" and j + 1 < len(toks) and toks[j + 1].text == "[":
                 end = match_close(toks, j + 1)
@@ -1956,6 +1972,8 @@ def rust_tests(toks: list[Tok]) -> list[Found]:
                 head = "".join(path)
                 if head == "ignore":
                     inactive = "ignore"
+                if head == "should_panic":
+                    panics.append(tok_text(toks[j + 2 : end]))
                 if head.split("::")[-1] in ("test", "rstest", "test_case") or head == "quickcheck":
                     is_test = True
                     params |= head.split("::")[-1] in ("rstest", "test_case") or "case" in head
@@ -1972,7 +1990,7 @@ def rust_tests(toks: list[Tok]) -> list[Found]:
                 if body_open > 0:
                     close = match_close(toks, body_open)
                     signature = tok_text(toks[j + 2 : body_open])
-                    key = f"{signature} {' '.join(cases)}" if params else ""
+                    key = " ".join([signature, *cases, *panics] if params else panics)
                     out.append(Found(name, line, toks[body_open + 1 : close], params, key, inactive))
                     i = close + 1
                     continue
@@ -2058,7 +2076,7 @@ def php_tests(toks: list[Tok], raw: list[Tok], path: str) -> list[Found]:
         if (
             t.kind == "id"
             and t.text in ("it", "test")
-            and (i == 0 or toks[i - 1].text in (";", "{", "}", ")"))
+            and (i == 0 or toks[i - 1].text in (";", "{", "}", ")", "php"))  # php: `<?php`
             and i + 2 < len(toks)
             and toks[i + 1].text == "("
             and toks[i + 2].kind == "str"
@@ -2149,7 +2167,9 @@ def js_tests(toks: list[Tok]) -> list[Found]:
                             k = match_close(toks, k) + 1
                         else:
                             k += 1
-                        if k < call_close and toks[k].text == "=>":
+                        if k < call_close and toks[k].text == ":":  # a TypeScript return type
+                            k = find_open(toks, k + 1, "=>")
+                        if 0 < k < call_close and toks[k].text == "=>":
                             k += 1
                             if toks[k].text == "{":
                                 body = toks[k + 1 : match_close(toks, k)]
@@ -2224,14 +2244,19 @@ def local_names(stmts: list[list[Tok]], lang: str) -> list[str]:
                 and t.kind == "id"
                 and t.text in (JS_KEYWORDS if lang == "js" else {"let"})
             ):
-                depth = 0
-                for u in stmt[idx + 1 :]:
+                nesting: list[str] = []
+                for k, u in enumerate(stmt[idx + 1 :], idx + 1):
                     if u.text in OPEN:
-                        depth += 1
+                        nesting.append(u.text)
                     elif u.text in (")", "]", "}"):
-                        depth -= 1
-                    if depth <= 0 and u.text in ("=", ";") or (lang == "rs" and depth == 0 and u.text == ":"):
+                        if not nesting:
+                            break
+                        nesting.pop()
+                    if not nesting and u.text in (("=", ";", ":") if lang == "rs" else ("=", ";", "of", "in")):
                         break
+                    # `{ width }` and the key of `{ width: w }` name what is read, not a local.
+                    if nesting and nesting[-1] == "{" and stmt[k - 1].text not in (":", "..."):
+                        continue
                     if u.kind == "id" and u.text not in ("mut", "ref", "_") and not u.text[:1].isupper():
                         names.append(u.text)
     return list(dict.fromkeys(names))
@@ -2240,7 +2265,7 @@ def local_names(stmts: list[list[Tok]], lang: str) -> list[str]:
 PHP_ASSERT = re.compile(
     r"^(?:\$this->|self::|static::|parent::)?(?:assert|expect)\w*\(|^expect\(|^\w*Assert::"
 )
-JS_ASSERT = re.compile(r"^(?:await )?(?:expect|assert)\b")
+JS_ASSERT = re.compile(r"^(?:await)?(?:expect|assert)\b")  # classify() joins tokens without spaces
 RS_ASSERT = re.compile(r"^(?:\w+::)*(?:debug_|prop_)?assert\w*!")
 
 
@@ -2268,7 +2293,7 @@ TOKEN_READERS = re.compile(
 )
 
 
-def embedded_act(stmt: list[Tok]) -> bool:
+def embedded_act(stmt: list[Tok], lang: str) -> bool:
     """An assertion whose wrapper argument calls something other than a known query or reader."""
     start = next((k for k, t in enumerate(stmt) if t.text == "(" or t.text == "!"), None)
     if start is None:
@@ -2277,10 +2302,11 @@ def embedded_act(stmt: list[Tok]) -> bool:
         start += 1
     if start >= len(stmt) or stmt[start].text != "(":
         return False
+    opens = ("(", "<") if lang == "js" else ("(",)  # TypeScript: `load<Row>(key)`
     close = match_close(stmt, start)
     for k in range(start + 1, close):
         t = stmt[k]
-        if t.kind == "id" and k + 1 < close and stmt[k + 1].text == "(" and not TOKEN_READERS.match(t.text):
+        if t.kind == "id" and k + 1 < close and stmt[k + 1].text in opens and not TOKEN_READERS.match(t.text):
             return True
     return False
 
@@ -2293,7 +2319,7 @@ def classify(stmt: list[Tok], lang: str) -> list[tuple[str, list[Tok]]]:
     head = "".join(t.text for t in stmt[:6])
     pattern = {"php": PHP_ASSERT, "js": JS_ASSERT, "rs": RS_ASSERT}[lang]
     if pattern.match(head):
-        return [("action", stmt), ("assert", stmt)] if embedded_act(stmt) else [("assert", stmt)]
+        return [("action", stmt), ("assert", stmt)] if embedded_act(stmt, lang) else [("assert", stmt)]
     arrow, name = ("->", "assert") if lang == "php" else (".", "expect")
     cuts = []
     depth = 0

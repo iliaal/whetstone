@@ -134,3 +134,35 @@ def test_sync_removes_only_links_inside_checkout_skills(tmp_path, dry_run):
             assert os.readlink(link) == str(target)
         assert link.name in result.stdout
     assert "Synced 0 skills to 2 tools: +0 -6 =0" in result.stdout
+
+
+@pytest.mark.parametrize("kind", ["directory", "file"])
+def test_sync_leaves_an_installed_copy_alone(tmp_path, kind):
+    scripts = tmp_path / "checkout" / "scripts"
+    scripts.mkdir(parents=True)
+    shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
+    (scripts / "configure-codex-skill-sources.py").write_text("pass\n")
+    skill = scripts.parent / "plugins" / "whetstone" / "skills" / "ia-demo"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("new")
+
+    home = tmp_path / "home"
+    copy = home / ".agents" / "skills" / "ia-demo"
+    copy.parent.mkdir(parents=True)
+    if kind == "directory":
+        copy.mkdir()
+        (copy / "SKILL.md").write_text("old")
+    else:
+        copy.write_text("old")
+    result = subprocess.run(
+        ["bash", str(scripts / SCRIPT.name)],
+        env={**os.environ, "HOME": str(home), "CODEX_HOME": str(home / ".codex")},
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == 0, result
+    assert f"{copy} is not a symlink" in result.stderr
+    assert "Synced 1 skills to 2 tools: +1 -0 =0" in result.stdout
+    assert not copy.is_symlink()
+    assert (sorted(p.name for p in copy.iterdir()) == ["SKILL.md"] if kind == "directory"
+            else copy.read_text() == "old")
+    assert (home / ".kilocode" / "skills" / "ia-demo").resolve() == skill

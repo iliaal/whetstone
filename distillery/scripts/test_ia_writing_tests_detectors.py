@@ -151,6 +151,32 @@ class DetectorCliTests(unittest.TestCase):
                 )
                 self.assertEqual(self.weak_rows("test.js", source), [(1, "status-only", "a"), (3, "bare-throw", "c")])
 
+    def test_javascript_modified_tests_are_scanned_on_their_own(self):
+        for call in ("it.skip", "it.fails", "test.failing", "it.concurrent.only", "it.skip.each([1])"):
+            with self.subTest(call=call):
+                source = (
+                    'it("denies", () => { expect(res.status).toBe(403); });\n'
+                    f'{call}("other", () => {{ expect(res.body.message).toBe("x"); }});\n'
+                )
+                self.assertEqual(self.weak_rows("test.js", source), [(1, "status-only", "denies")])
+
+    def test_negated_refusals_are_not_candidates(self):
+        for name, line, kind in (
+            ("test.js", 'test("ok", () => { expect(() => parse("ok"))@.toThrow(); });\n', "bare-throw"),
+            ("test.rs", '#[test] fn ok() { assert!(@parse("ok").is_err()); }\n', "status-only"),
+            ("test.rs", '#[test] fn ok() { assert!(@matches!(parse("ok"), Err(_))); }\n', "status-only"),
+        ):
+            with self.subTest(line=line):
+                negation = ".not" if name == "test.js" else "!"
+                self.assertEqual(self.weak_rows(name, line.replace("@", negation)), [])
+                self.assertEqual(self.weak_rows(name, line.replace("@", "")), [(1, kind, "ok")])
+
+    def test_http_success_in_a_code_attribute_is_not_a_refusal(self):
+        for value, count in ((200, 0), (302, 0), (403, 1), (500, 1), (2, 1)):
+            with self.subTest(value=value):
+                rows = self.weak_rows("test_a.py", f"def test_a():\n    assert response.code == {value}\n")
+                self.assertEqual(rows, [(2, "status-only", "test_a")] * count)
+
     def test_generic_python_raises_forms_are_candidates(self):
         for statement, count in (
             ("with pytest.raises(ValueError): f()", 1),
@@ -339,8 +365,8 @@ class DetectorCliTests(unittest.TestCase):
             f'test("active original", () => {body});\n'
             f'test.skip("skipped copy", () => {body});\n'
             f'describe.skip("disabled suite", () => {{ it("nested copy", () => {body}); }});\n'
-            'test.todo("pending");\n'
-            f'it("active copy", () => {body});\n',
+            f'it("active copy", () => {body});\n'
+            'test.todo(\n  "pending",\n)\n',
         )
         result = self.run_detector("duplicate_tests.py", "test.js", "--json", "--jobs", "1")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -362,6 +388,86 @@ class DetectorCliTests(unittest.TestCase):
         report = json.loads(result.stdout)
         self.assertEqual(report["tests"], 2, source)
         return [[m["test"] for m in g["members"]] for g in report["groups"] if g["kind"] == "REDUNDANT"]
+
+    def group_kinds(self, name, source):
+        """Kinds of the groups in one file of two tests."""
+        self.write(name, source)
+        result = self.run_detector("duplicate_tests.py", name, "--json", "--jobs", "1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["tests"], 2, source)
+        return [group["kind"] for group in report["groups"]]
+
+    def test_python_setup_calls_with_keyword_arguments_keep_their_callee(self):
+        def test(name, setup):
+            return (f"def test_{name}(world):\n    world.start('service')\n    world.login('reader')\n    world.open('page')\n"
+                    f"    {setup}\n    r = run(world)\n    assert r.text == 'all rows saved'\n")
+
+        def kinds(one, other):
+            return self.group_kinds("test_a.py", test("a", one) + test("b", other))
+
+        self.assertEqual(kinds("write(data=build('a'))", "delete(data=build('b'))"), [])
+        self.assertEqual(kinds("world.write('a', mode='x')", "world.write('b', flag='y')"), ["PARAMETRIZE"])
+
+    def test_python_loop_else_separates_tests(self):
+        for loop in ("for _ in range(3)", "while waiting()"):
+            self.assert_data_source_separates(
+                "test_a.py",
+                "".join(f"def test_{name}():\n    {loop}:\n        poll()\n    else:\n        {mark}\n    assert ready()\n"
+                        for name, mark in (("a", "@ONE@"), ("b", "@TWO@"))),
+                "pytest.fail('timed out')",
+                "give_up()",
+            )
+
+    def test_jsx_text_does_not_hide_later_tests(self):
+        for text in ("Don't", "²"):
+            with self.subTest(text=text):
+                source = "".join(
+                    f'it("{name}", () => {{ render(<p>{text}</p>); expect(screen.title).toBe("x"); }});\n' for name in "ab"
+                )
+                self.assertEqual(self.redundant_pairs("a.test.tsx", source), [["a", "b"]])
+
+    def test_rust_should_panic_separates_tests(self):
+        def test(name, marks, n):
+            return f"#[test]\n{marks}fn {name}() {{ let c = Config::new({n}); c.validate(); }}\n"
+
+        panics = "#[should_panic]\n"
+        self.assertEqual(self.group_kinds("a.rs", test("a", "", 1) + test("b", panics, 0)), [])
+        self.assertEqual(self.group_kinds("a.rs", test("a", panics, 1) + test("b", panics, 0)), ["PARAMETRIZE"])
+
+    def test_pest_test_directly_after_the_open_tag_is_found(self):
+        body = "function () { $r = run(1); expect($r)->toBe(2); });\n"
+        self.assertEqual(self.redundant_pairs("ATest.php", f"<?php\n\ntest('a', {body}test('b', {body}"), [["a", "b"]])
+
+    def test_typescript_return_types_do_not_hide_tests(self):
+        body = "=> { const r = run(1); expect(r).toBe(2); });\n"
+        for returns in (": void", ": Promise<void>"):
+            with self.subTest(returns=returns):
+                source = f'it("a", () {body}it("b", async (){returns} {body}'
+                self.assertEqual(self.redundant_pairs("a.test.ts", source), [["a", "b"]])
+
+    def test_javascript_names_that_are_not_locals_separate_tests(self):
+        for template, one, other in (
+            ("for (const x of cases) { expect(@(x)).toBe(1); }", "encode", "decode"),
+            ("for (const k in cases) { expect(@(k)).toBe(1); }", "encode", "decode"),
+            ("const { @ } = measure(el); expect(@).toBe(10);", "width", "height"),
+            ("const { @: v } = measure(el); expect(v).toBe(10);", "width", "height"),
+        ):
+            source = f'it("a", () => {{ {template.replace("@", "@ONE@")} }});\nit("b", () => {{ {template.replace("@", "@TWO@")} }});\n'
+            self.assert_data_source_separates("a.test.js", source, one, other)
+        renamed = "".join(
+            f'it("{n}", () => {{ const {{ width: {n} }} = measure(el); expect({n}).toBe(10); }});\n' for n in ("a", "b")
+        )
+        self.assertEqual(self.redundant_pairs("a.test.js", renamed), [["a", "b"]])
+
+    def test_awaited_javascript_expectations_are_assertions(self):
+        act = "const r = save(1);"
+        check = 'await expect(r).rejects.toThrow("denied");'
+        source = f'it("a", async () => {{ {act} {check} }});\nit("b", async () => {{ {act} {check} await expect(log).resolves.toBe(1); }});\n'
+        self.assertEqual(self.group_kinds("a.test.js", source), ["SUBSUMED"])
+        # The awaited call is the action, also with type arguments.
+        source = "".join(f'it("{f}", async () => {{ await expect({f}<Row>(1)).resolves.toBe(2); }});\n' for f in ("load", "save"))
+        self.assertEqual(self.group_kinds("a.test.ts", source), [])
 
     def assert_data_source_separates(self, name, template, one, other):
         """The template's two tests are duplicates with one data source and distinct with two."""

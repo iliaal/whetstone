@@ -1038,6 +1038,13 @@ class RepositoryDiscoveryTests(unittest.TestCase):
                     self.write(repo, "plugins/example/.claude-plugin/plugin.json", "{}\n")
                 self.assertIn(expected + " (4 lines)", self.run_cli("--catalog", repo).stdout)
 
+    def test_category_readme_is_not_cataloged_as_an_agent(self):
+        repo = self.root / "categorized"
+        self.write(repo, "categories/quality/README.md", "# Quality agents\n")
+        self.write(repo, "categories/quality/reviewer.md")
+        self.assertEqual(self.run_cli("--catalog", repo).stdout,
+                         "[A] categorized/quality/reviewer (4 lines)\n    Review changes.\n")
+
     def test_plugin_content_without_manifest_is_cataloged(self):
         for kind, path, name in (
             ("skill", "plugins/example/skills/build/SKILL.md", "build"),

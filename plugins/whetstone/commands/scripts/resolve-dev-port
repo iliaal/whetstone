@@ -143,11 +143,12 @@ if [ -z "$port" ]; then
     # Read the dependency keys, not the whole file: a script argument or a description
     # mentioning a framework name is not a dependency on it.
     deps=$(jq -r '((.dependencies // {}) + (.devDependencies // {})) | keys[]' package.json 2>/dev/null) || deps=""
-    if printf '%s\n' "${deps}" | grep -qx 'astro'; then
+    # No pipe: grep -q stops at the first match, and pipefail would report the cut-off writer.
+    if grep -qx 'astro' <<<"${deps}"; then
         port=4321
-    elif printf '%s\n' "${deps}" | grep -qx 'nuxt'; then
+    elif grep -qx 'nuxt' <<<"${deps}"; then
         port=3000
-    elif printf '%s\n' "${deps}" | grep -qxE 'vite|@sveltejs/kit'; then
+    elif grep -qxE 'vite|@sveltejs/kit' <<<"${deps}"; then
         port=5173
     else
         port=3000

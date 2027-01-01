@@ -52,6 +52,14 @@ def test_generator_reads_only_complete_frontmatter(tmp_path, newline, final_newl
     assert "Generated 1 skill patterns" in result.stdout
 
 
+def test_generator_ends_the_description_at_any_key(tmp_path):
+    content = "---\ndescription: >-\n  Use when checking x\n  and y.\n@KEY@: thing\n---\n"
+    for number, key in enumerate(("class", "allowed-tools", "argument_hint2", "disable-model-invocation")):
+        result, draft = run_generator(tmp_path / str(number), content.replace("@KEY@", key))
+        assert result.returncode == 0, result.stderr
+        assert "# Triggers: checking x and y.\n" in draft.read_text()
+
+
 @pytest.mark.parametrize("content", [
     "# Body first\n---\ndescription: Use when checking misplaced metadata.\n---\n",
     "---\ndescription: Use when checking unclosed metadata.\n",

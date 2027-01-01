@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `ia-writing` is only a pointer to its references for pull request descriptions, changelogs and READMEs, and text that a model reads. Writing and rewriting those still load it; it no longer covers rewriting other text, proofreading, signs of AI text, posts, emails, or commit messages.
 
+### Fixed
+
+- `/ia-resolve-pr`'s feedback script reads a GitHub Enterprise checkout from its own host when no repository is named. A `name[bot]` entry in `PR_COMMENT_TRUSTED_LOGINS` no longer also trusts a user account called `name`.
+- `/ia-feature-video`, `/ia-reproduce-bug`, and `/ia-test-browser` find the framework's default port in projects with very long dependency lists.
+- `ia-rust-systems` loads for prompts whose only Rust term is `JoinSet`.
+- `ia-writing-tests`' `duplicate_tests.py` no longer groups tests that differ in a loop's `else`, in `#[should_panic]`, in the function called inside a `for...of` loop, or in the property they destructure. It reads awaited `expect` calls as assertions, and it finds tests after an apostrophe in JSX text, with a TypeScript return type, or directly after `<?php`. A character such as `²` no longer stops the run.
+- `ia-writing-tests`' `weak_negatives.py` no longer reports `.not.toThrow()`, `!x.is_err()`, or `.code == 200`. `it.skip` and other modified tests count on their own.
+- `ia-writing-tests`' reach probe keeps writing to one file when a test changes the directory or the environment.
+
 ## [6.0.1] - 2026-12-26
 
 Patch: seven more skills are shorter, wrong statements in the reference files were corrected, and several scripts were fixed. 86 commits. Component counts stay at 28 skills, 18 agents, and 19 commands.

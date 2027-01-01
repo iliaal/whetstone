@@ -194,6 +194,28 @@ def test_next():
             "    teardown last:  last cleanup\n    teardown first: cleanup warning\n",
         )
 
+    def test_reach_probe_output_survives_a_changed_directory_and_environment(self):
+        self.write(
+            "test_cli.py",
+            """import os, subprocess, sys
+
+def refused():
+    subprocess.run([sys.executable, "-c", "raise SystemExit(4)"], capture_output=True)
+
+def test_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    refused()
+
+def test_environment(monkeypatch):
+    monkeypatch.delenv("REACH_PROBE_OUT")
+    refused()
+""",
+        )
+        result = self.run_probe("reach.jsonl")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        rows = [json.loads(line) for line in (self.root / "reach.jsonl").read_text().splitlines()]
+        self.assertEqual([row["test"] for row in rows], ["test_cli.py::test_directory", "test_cli.py::test_environment"])
+
     def test_reach_probe_teardown_append_failure_signals_incomplete(self):
         out = self.root / "reach.jsonl"
         self.write(

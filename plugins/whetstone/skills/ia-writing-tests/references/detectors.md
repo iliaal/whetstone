@@ -54,7 +54,7 @@ syntax. Reconcile omissions with the inventory before proceeding.
 - **Silent losses with exit status 0:** all four static scripts skip directories named
   `build`, `dist`, `target`, `vendor`, or `coverage`, also inside the test tree;
   `guard_pins.py` counts everything after the first `#[cfg(test)]` in a Rust file as
-  tests. `weak_negatives.py` reads some JS/TS tests, such as `it.skip(...)` or one with
+  tests. `weak_negatives.py` reads some JS/TS tests, such as `it.skipIf(...)(...)` or one with
   a variable as its title, as part of the test above them.
 - The reach probe records no reason when stderr is not captured or is merged into stdout.
 

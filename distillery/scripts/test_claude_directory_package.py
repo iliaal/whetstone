@@ -34,6 +34,18 @@ def test_real_build_leaves_source_plugin_untouched(tmp_path):
     assert status == ""
 
 
+def test_source_files_match_what_the_release_commits(tmp_path):
+    for name in ("kept.md", "deleted.md", ".gitignore"):
+        (tmp_path / "plugin").mkdir(exist_ok=True)
+        (tmp_path / "plugin" / name).write_text("ignored.md\n")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    (tmp_path / "plugin/deleted.md").unlink()
+    (tmp_path / "plugin/new.md").write_text("new\n")
+    (tmp_path / "plugin/ignored.md").write_text("scratch\n")
+    assert package.source_files(tmp_path, "plugin") == [".gitignore", "kept.md", "new.md"]
+
+
 def test_frontmatter_is_flattened_and_filtered():
     text = "---\nname: ia-x\nclass: tool\ndescription: >-\n  First line,\n  second: line.\npaths:\n  - \"**/*.c\"\n  - \"**/*.h\"\n---\nBody\n"
     out, dropped = package.normalize_frontmatter("skills/ia-x/SKILL.md", text, {"skill": ["name", "description", "paths"]})

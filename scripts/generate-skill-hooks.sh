@@ -123,7 +123,7 @@ for skill_dir in "$SKILLS_DIR"/*/; do
   description=$(printf '%s\n' "$frontmatter" |
     awk '
       /^description:/ { sub(/^description:[[:space:]]*/, ""); sub(/^>-[[:space:]]*/, ""); printing=1; print; next }
-      printing && /^[a-z]+:/ { printing=0; next }
+      printing && /^[A-Za-z_][A-Za-z0-9_-]*:/ { printing=0; next }
       printing { sub(/^[[:space:]]+/, ""); print }
     ' |
     tr '\n' ' ' |
