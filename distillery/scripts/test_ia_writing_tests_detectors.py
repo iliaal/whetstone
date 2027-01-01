@@ -365,8 +365,8 @@ class DetectorCliTests(unittest.TestCase):
             f'test("active original", () => {body});\n'
             f'test.skip("skipped copy", () => {body});\n'
             f'describe.skip("disabled suite", () => {{ it("nested copy", () => {body}); }});\n'
-            'test.todo("pending");\n'
-            f'it("active copy", () => {body});\n',
+            f'it("active copy", () => {body});\n'
+            'test.todo(\n  "pending",\n)\n',
         )
         result = self.run_detector("duplicate_tests.py", "test.js", "--json", "--jobs", "1")
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -2167,7 +2167,7 @@ def js_tests(toks: list[Tok]) -> list[Found]:
                             k = match_close(toks, k) + 1
                         else:
                             k += 1
-                        if toks[k].text == ":":  # a TypeScript return type
+                        if k < call_close and toks[k].text == ":":  # a TypeScript return type
                             k = find_open(toks, k + 1, "=>")
                         if 0 < k < call_close and toks[k].text == "=>":
                             k += 1
