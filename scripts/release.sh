@@ -181,7 +181,10 @@ echo "[Pre-commit] Generating skill change manifest..."
 # publish-clawhub.sh would skip them.
 last_release_tag="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)"
 if [[ -n "$last_release_tag" ]]; then
-	git show "$last_release_tag:distillery/.skill-versions.json" >distillery/.skill-versions.json 2>/dev/null || true
+	# Write only what git show returned: a tag without the manifest must not empty the file.
+	if last_manifest="$(git show "$last_release_tag:distillery/.skill-versions.json" 2>/dev/null)"; then
+		printf '%s\n' "$last_manifest" >distillery/.skill-versions.json
+	fi
 fi
 python3 "$SCRIPT_DIR/generate-manifest.py"
 echo "  Manifest updated"
@@ -274,8 +277,8 @@ bash "$SCRIPT_DIR/mirror-to-ai-skills.sh"
 
 # Sync changelog: extract skill-related entries from plugin changelog
 echo "  Syncing changelog..."
-# Build allowlist from actual skill directories (longest names first to avoid prefix conflicts)
-skill_names=$(find "$ROOT_DIR/plugins/whetstone/skills" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | awk '{print length, $0}' | sort -rn | awk '{print $2}' | tr '\n' '|' | sed 's/|$//')
+# Build allowlist from actual skill directories, without ia- (longest names first to avoid prefix conflicts)
+skill_names=$(find "$ROOT_DIR/plugins/whetstone/skills" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sed 's/^ia-//' | awk '{print length, $0}' | sort -rn | awk '{print $2}' | tr '\n' '|' | sed 's/|$//')
 # Keep ### headers and bullets that name a known skill anywhere in the line:
 # backticked or bare, with or without the ia- prefix, hyphenated (orchestrating-swarms)
 # or spaced (orchestrating swarms). Bullets are prose, so a start-of-line match
@@ -290,8 +293,10 @@ if [[ -n "$skill_notes" ]]; then
 
 ${skill_notes}"
 	# Insert before the first existing version entry.
-	first_version_line=$(grep -n '^## \[' "$ai_skills_changelog" | head -1 | cut -d: -f1)
-	if [[ -n "$first_version_line" ]]; then
+	first_version_line=$(grep -n '^## \[' "$ai_skills_changelog" | head -1 | cut -d: -f1 || true)
+	if grep -qF "## [${version}]" "$ai_skills_changelog"; then
+		echo "  ai-skills CHANGELOG already has v${version}, skipping"
+	elif [[ -n "$first_version_line" ]]; then
 		head -n $((first_version_line - 1)) "$ai_skills_changelog" >"${ai_skills_changelog}.tmp"
 		printf '%s\n\n' "$new_entry" >>"${ai_skills_changelog}.tmp"
 		tail -n +"$first_version_line" "$ai_skills_changelog" >>"${ai_skills_changelog}.tmp"

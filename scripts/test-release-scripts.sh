@@ -270,11 +270,69 @@ FAKE
 	pass "$start" "publish-clawhub.sh still fails on a genuine publish error"
 }
 
+# Runs the lines of release.sh from the first match of $1 through the first match of $2,
+# with the variables they read set by the caller.
+release_block() {
+	local block
+	block=$(sed -n "/$1/,/$2/p" "$REPO_ROOT/scripts/release.sh")
+	[[ -n "$block" ]] || {
+		fail "release.sh has no block '$1'"
+		return 1
+	}
+	bash -c "set -euo pipefail; $block"
+}
+
+test_release_syncs_ai_skills_changelog() {
+	local start=$FAILURES root="$TMP_ROOT/changelog" changelog out
+	mkdir -p "$root/plugins/whetstone/skills/"{ia-debugging,ia-orchestrating-swarms}
+	changelog="$root/CHANGELOG.md"
+	sync_changelog() {
+		ROOT_DIR="$root" AI_SKILLS_DIR="$root" version=1.1.0 \
+			release_notes=$'### Fixed\n\n- debugging: one\n- `ia-debugging`: two\n- Orchestrating swarms: three\n- The port helper: four' \
+			release_block '^skill_names=' '^fi$' 2>&1
+	}
+
+	printf '# Changelog\n\n## [1.0.0] - 2026-01-01\n' >"$changelog"
+	out=$(sync_changelog) || fail "changelog sync failed: $out"
+	[[ "$(grep -c '^- .*: \(one\|two\|three\)$' "$changelog")" == 3 ]] || fail "a bullet naming a skill was dropped: $(cat "$changelog")"
+	grep -q 'four' "$changelog" && fail "a bullet naming no skill was kept"
+	pass "$start" "release.sh keeps changelog bullets that name a skill with or without ia-"
+
+	start=$FAILURES
+	out=$(sync_changelog) || fail "second changelog sync failed: $out"
+	[[ "$(grep -cF '## [1.1.0]' "$changelog")" == 1 ]] || fail "a rerun repeated the version entry"
+	pass "$start" "release.sh adds a version to the ai-skills changelog once"
+
+	start=$FAILURES
+	printf '# Changelog\n' >"$changelog"
+	out=$(sync_changelog) || fail "a changelog without versions stopped the release"
+	[[ "$out" == *"WARNING: Could not find version entry"* ]] || fail "no warning for a changelog without versions: $out"
+	pass "$start" "release.sh warns about an ai-skills changelog without versions"
+}
+
+test_release_keeps_manifest_missing_from_tag() {
+	local start=$FAILURES root="$TMP_ROOT/tag-manifest"
+	git_init_repo "$root"
+	git -C "$root" commit -q --allow-empty -m initial
+	git -C "$root" tag v1.0.0
+	mkdir -p "$root/distillery"
+	printf '{"skills":{}}\n' >"$root/distillery/.skill-versions.json"
+	(cd "$root" && release_block '^last_release_tag=' '^fi$') || fail "manifest reset failed"
+	[[ "$(cat "$root/distillery/.skill-versions.json")" == '{"skills":{}}' ]] || fail "a tag without the manifest emptied it"
+	git -C "$root" add . && git -C "$root" commit -q -m manifest && git -C "$root" tag v1.1.0
+	printf 'changed\n' >"$root/distillery/.skill-versions.json"
+	(cd "$root" && release_block '^last_release_tag=' '^fi$') || fail "manifest reset failed"
+	[[ "$(cat "$root/distillery/.skill-versions.json")" == '{"skills":{}}' ]] || fail "the tagged manifest was not restored"
+	pass "$start" "release.sh resets the manifest only from a tag that has it"
+}
+
 test_release_aborts_off_master
 test_release_aborts_detached
 test_release_aborts_behind_origin
 test_release_aborts_ai_skills_off_master
 test_release_aborts_ai_skills_dirty
+test_release_syncs_ai_skills_changelog
+test_release_keeps_manifest_missing_from_tag
 test_mirror_aborts_off_master
 mkdir -p "$TMP_ROOT/release-bin"
 printf '#!/usr/bin/env bash\nprintf "npx must not run in dry-run\\n" >&2\nexit 99\n' >"$TMP_ROOT/release-bin/npx"
