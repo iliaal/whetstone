@@ -1,7 +1,8 @@
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "fs/promises"
 import os from "os"
 import path from "path"
-import { afterEach, expect, test } from "bun:test"
+import { afterEach, expect, spyOn, test } from "bun:test"
+import type { ClaudeMcpServer } from "../types/claude"
 import type { CodexBundle } from "../types/codex"
 import { syncToCodex } from "../sync/codex"
 import { writeCodexBundle } from "./codex"
@@ -245,3 +246,56 @@ test("Codex conversion tightens an unchanged config to 0600", async () => {
   expect(await readFile(configPath, "utf8")).toBe(written)
   expect((await stat(configPath)).mode & 0o777).toBe(0o600)
 })
+
+// Server, the Codex table it becomes, and the fields named in the warning about references copied as text.
+const referenceCases: [string, ClaudeMcpServer, Record<string, unknown>, string | null][] = [
+  ["env under its own name", { command: "node", env: { SERVICE_ID: "${SERVICE_ID}", MODE: "test" } },
+    { command: "node", env_vars: ["SERVICE_ID"], env: { MODE: "test" } }, null],
+  ["env only from the environment", { command: "node", env: { A: "${A}", B_2: "${B_2}" } },
+    { command: "node", env_vars: ["A", "B_2"] }, null],
+  ["bearer token", { url: "https://example.com/mcp", headers: { authorization: "Bearer ${SERVICE_ID}", "X-Mode": "test" } },
+    { url: "https://example.com/mcp", bearer_token_env_var: "SERVICE_ID", http_headers: { "X-Mode": "test" } }, null],
+  ["whole header", { url: "https://example.com/mcp", headers: { "X-Key": "${SERVICE_ID}", Authorization: "${AUTH}" } },
+    { url: "https://example.com/mcp", env_http_headers: { "X-Key": "SERVICE_ID", Authorization: "AUTH" } }, null],
+  ["env under another name", { command: "node", env: { SERVICE_ID: "${OTHER}" } },
+    { command: "node", env: { SERVICE_ID: "${OTHER}" } }, "env.SERVICE_ID"],
+  ["env with a default", { command: "node", env: { SERVICE_ID: "${SERVICE_ID:-none}" } },
+    { command: "node", env: { SERVICE_ID: "${SERVICE_ID:-none}" } }, "env.SERVICE_ID"],
+  ["env inside other text", { command: "node", env: { SERVICE_ID: "key ${SERVICE_ID}" } },
+    { command: "node", env: { SERVICE_ID: "key ${SERVICE_ID}" } }, "env.SERVICE_ID"],
+  ["two references in one value", { command: "node", env: { SERVICE_ID: "${SERVICE_ID}${SERVICE_ID}" } },
+    { command: "node", env: { SERVICE_ID: "${SERVICE_ID}${SERVICE_ID}" } }, "env.SERVICE_ID"],
+  ["a variable only Claude Code sets", { command: "node", env: { CLAUDE_PLUGIN_ROOT: "${CLAUDE_PLUGIN_ROOT}" } },
+    { command: "node", env: { CLAUDE_PLUGIN_ROOT: "${CLAUDE_PLUGIN_ROOT}" } }, "env.CLAUDE_PLUGIN_ROOT"],
+  ["command and args", { command: "${BIN}/node", args: ["${CLAUDE_PLUGIN_ROOT}/a.js", "${DIR}"] },
+    { command: "${BIN}/node", args: ["${CLAUDE_PLUGIN_ROOT}/a.js", "${DIR}"] }, "command, args"],
+  ["url and header text", { url: "https://${HOST}/mcp", headers: { "X-Key": "Bearer ${SERVICE_ID}" } },
+    { url: "https://${HOST}/mcp", http_headers: { "X-Key": "Bearer ${SERVICE_ID}" } }, "url, headers.X-Key"],
+  ["another authorization scheme", { url: "https://example.com/mcp", headers: { Authorization: "ApiKey ${SERVICE_ID}" } },
+    { url: "https://example.com/mcp", http_headers: { Authorization: "ApiKey ${SERVICE_ID}" } }, "headers.Authorization"],
+  ["text Claude Code leaves alone", { command: "node", args: ["$DIR", "${a.b}"], env: { SERVICE_ID: "$SERVICE_ID", EMPTY: "${}", "a.b": "${a.b}" } },
+    { command: "node", args: ["$DIR", "${a.b}"], env: { SERVICE_ID: "$SERVICE_ID", EMPTY: "${}", "a.b": "${a.b}" } }, null],
+  ["a credential for a local server", { command: "node", env: { NPM_TOKEN: "${NPM_TOKEN}" } },
+    { command: "node", env_vars: ["NPM_TOKEN"] }, null],
+  ["a credential withheld as bearer token", { url: "https://example.com/mcp", headers: { Authorization: "Bearer ${NPM_TOKEN}", "X-Id": "${SERVICE_ID}" } },
+    { url: "https://example.com/mcp", http_headers: { Authorization: "Bearer ${NPM_TOKEN}" }, env_http_headers: { "X-Id": "SERVICE_ID" } }, "headers.Authorization"],
+  ["a credential withheld as whole header", { url: "https://example.com/mcp", headers: { "X-Key": "${ANTHROPIC_API_KEY}" } },
+    { url: "https://example.com/mcp", http_headers: { "X-Key": "${ANTHROPIC_API_KEY}" } }, "headers.X-Key"],
+]
+
+for (const [label, server, table, copied] of referenceCases) {
+  test(`Codex conversion of environment references: ${label}`, async () => {
+    const codexHome = path.join(await tempRoot(), ".codex")
+    const warn = spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      await writeCodexBundle(codexHome, bundle({ mcpServers: { demo: server } }))
+      const config = await readFile(path.join(codexHome, "config.toml"), "utf8")
+      expect(Bun.TOML.parse(config)).toEqual({ mcp_servers: { demo: table } })
+      expect(warn.mock.calls).toEqual(copied === null ? [] : [
+        [`MCP server demo: \${...} in ${copied} was copied as text, because Codex has no safe equivalent`],
+      ])
+    } finally {
+      warn.mockRestore()
+    }
+  })
+}

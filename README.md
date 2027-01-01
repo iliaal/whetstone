@@ -72,6 +72,8 @@ bash scripts/refresh-codex-plugin.sh
 
 The legacy converter remains available for OpenCode and other non-plugin targets.
 
+When it converts or syncs MCP servers for Codex, a reference to an environment variable is written as the variable's name where Codex has a setting for it: an `env` entry that repeats a variable under its own name (`env_vars`), an `Authorization` header of `Bearer ${VAR}` (`bearer_token_env_var`), and a header that is only `${VAR}` (`env_http_headers`). If the variable is unset, Codex leaves the entry out, and it does not start a server whose bearer token is unset or empty. Other references are copied as text with a warning, including, for remote servers, credentials that Claude Code withholds from them, such as `NPM_TOKEN`.
+
 In this checkout, Codex also discovers the 6 repository commands through `.agents/skills/`. Invoke them as `$release`, `$audit-plugin`, or `$write-skill`, with arguments after the name. Command wrappers read the maintained `.claude/commands/` sources. If an existing session has not refreshed its skill list, start a new Codex session. These repository workflows are separate from the distributed plugin skills.
 
 ### OpenCode
