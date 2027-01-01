@@ -718,13 +718,17 @@ def _trigger_haystack(text):
     return prompt + b"\n" + _HOOK_WHITESPACE_RUN.sub(b" ", prompt) + b"\n"
 
 
+def _trigger_grep(pattern, haystack, options):
+    return subprocess.run(
+        ["grep", options, "-e", pattern.encode("utf-8")], input=haystack,
+        capture_output=True, env={**os.environ, "LC_ALL": "C"}, check=False,
+    )
+
+
 def _trigger_pattern_matches(pattern, haystack):
     """Use the same regex dialect and byte boundaries as prompt_matches."""
     try:
-        result = subprocess.run(
-            ["grep", "-qE", "-e", pattern.encode("utf-8")], input=haystack,
-            capture_output=True, env={**os.environ, "LC_ALL": "C"}, check=False,
-        )
+        result = _trigger_grep(pattern, haystack, "-qE")
     except OSError as exc:
         print(f"Error: cannot run trigger matcher: {exc}", file=sys.stderr)
         sys.exit(2)
@@ -738,13 +742,61 @@ def _trigger_pattern_matches(pattern, haystack):
 def _trigger_fires(pattern, negative, text):
     """Whether a skill fires: positive matches and suppression does not.
 
-    Single source of truth for the firing rule, so should_trigger and
-    should_not_trigger cannot drift apart. Mirrors the hook's two greps.
+    Shared by should_trigger and should_not_trigger in sequential evaluation. Mirrors the hook's two greps.
     """
     haystack = _trigger_haystack(text)
     if not _trigger_pattern_matches(pattern, haystack):
         return False
     return not negative or not _trigger_pattern_matches(negative, haystack)
+
+
+def _trigger_batch_matches(pattern, haystacks):
+    """Match newline-terminated haystacks in one grep; None requests sequential evaluation."""
+    try:
+        result = _trigger_grep(pattern, b"".join(haystacks), "-nE")
+    except OSError:
+        return None
+    if result.returncode not in (0, 1):
+        return None
+
+    matched = [False] * len(haystacks)
+    index = 0
+    end = haystacks[0].count(b"\n")
+    output = result.stdout
+    start = 0
+    while start < len(output):
+        colon = output.index(b":", start)
+        number = int(output[start:colon])
+        while number > end:
+            index += 1
+            end += haystacks[index].count(b"\n")
+        matched[index] = True
+        start = output.index(b"\n", colon) + 1
+    return matched
+
+
+def _trigger_batch(pattern, negative, groups):
+    """Return firing results for multiple string queries, or None for the sequential path."""
+    if not all(isinstance(group, (list, tuple)) for group in groups):
+        return None
+    queries = list(chain.from_iterable(groups))
+    if len(queries) < 2:
+        return None
+    try:
+        haystacks = [_trigger_haystack(query) for query in queries]
+        fired = _trigger_batch_matches(pattern, haystacks)
+        if fired is not None and negative:
+            candidates = [i for i, matched in enumerate(fired) if matched]
+            if candidates:
+                suppressed = _trigger_batch_matches(negative, [haystacks[i] for i in candidates])
+                if suppressed is None:
+                    return None
+                for i, suppress in zip(candidates, suppressed):
+                    fired[i] = not suppress
+        return fired
+    except (AttributeError, ValueError):
+        # Sequential evaluation preserves the original error and its ordering.
+        return None
 
 
 def eval_triggers(name, queries, pattern=None, patterns_file=None, negative=None):
@@ -763,16 +815,18 @@ def eval_triggers(name, queries, pattern=None, patterns_file=None, negative=None
     matches = []
     tp, fp, tn, fn = 0, 0, 0, 0
 
-    for query in should_trigger:
-        matched = _trigger_fires(pattern, negative, query)
+    batch = _trigger_batch(pattern, negative, (should_trigger, should_not_trigger))
+
+    for index, query in enumerate(should_trigger):
+        matched = batch[index] if batch is not None else _trigger_fires(pattern, negative, query)
         matches.append({"query": query, "expected": True, "matched": matched, "correct": matched})
         if matched:
             tp += 1
         else:
             fn += 1
 
-    for query in should_not_trigger:
-        matched = _trigger_fires(pattern, negative, query)
+    for index, query in enumerate(should_not_trigger, len(matches)):
+        matched = batch[index] if batch is not None else _trigger_fires(pattern, negative, query)
         matches.append({"query": query, "expected": False, "matched": matched, "correct": not matched})
         if matched:
             fp += 1
