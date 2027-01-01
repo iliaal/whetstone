@@ -26,3 +26,4 @@
 {"prompt": "help me structure my Rust project", "expect": true, "added_in": "4.3.2", "source": "misfire-2026-07-27"}
 {"prompt": "split this crate into a workspace", "expect": true, "added_in": "4.3.2", "source": "misfire-2026-07-27"}
 {"prompt": "publish this crate to crates.io", "expect": true, "added_in": "4.3.2", "source": "misfire-2026-07-27"}
+{"prompt": "Replace the spawned handles with a JoinSet and propagate errors", "expect": true, "added_in": "6.0.1", "source": "regression"}
