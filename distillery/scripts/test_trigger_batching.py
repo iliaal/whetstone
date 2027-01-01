@@ -109,6 +109,34 @@ def test_batch_grep_errors_report_original_error(capsys, pattern, negative, quer
     assert capsys.readouterr().err == f"Error: {message}\n"
 
 
+@pytest.mark.parametrize("code", [2, 3, 127, -9])
+@pytest.mark.parametrize("failing_pattern", [b"alpha", b"skip"], ids=["positive", "suppression"])
+def test_batch_failure_codes_fall_back_to_sequential(monkeypatch, code, failing_pattern):
+    calls = []
+    original = subprocess.run
+
+    def run(args, *rest, **kwargs):
+        calls.append((args[1], args[3]))
+        if args[1] == "-nE" and args[3] == failing_pattern:
+            return subprocess.CompletedProcess(args, code, stdout=b"", stderr=b"transient failure")
+        return original(args, *rest, **kwargs)
+
+    monkeypatch.setattr(distiller.subprocess, "run", run)
+    queries = {"should_trigger": ["alpha", "none"], "should_not_trigger": ["alpha skip", "alpha again"]}
+    report = distiller.eval_triggers("test", queries, pattern="alpha", negative="skip")
+    assert [entry["matched"] for entry in report["matches"]] == [True, False, False, True]
+    expected = [("-nE", b"alpha")]
+    if failing_pattern == b"skip":
+        expected.append(("-nE", b"skip"))
+    expected += [
+        ("-qE", b"alpha"), ("-qE", b"skip"),
+        ("-qE", b"alpha"),
+        ("-qE", b"alpha"), ("-qE", b"skip"),
+        ("-qE", b"alpha"), ("-qE", b"skip"),
+    ]
+    assert calls == expected
+
+
 def test_missing_grep_reports_original_error(monkeypatch, capsys):
     monkeypatch.setenv("PATH", "")
     with pytest.raises(SystemExit) as exc:
