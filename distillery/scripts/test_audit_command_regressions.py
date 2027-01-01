@@ -110,7 +110,7 @@ import json, os, sys
 from pathlib import Path
 hostname = os.environ['MOCK_GH_HOSTNAME']
 flags = sys.argv[1:]
-if hostname:
+if hostname and flags[:2] != ['repo', 'view']:  # repo view has no --hostname
     if flags.count('--hostname') != 1 or flags[-2:] != ['--hostname', hostname]:
         sys.exit('Missing explicit hostname in: ' + repr(flags))
 elif '--hostname' in flags:
@@ -298,6 +298,17 @@ def test_mock_trust_requires_write_permission_or_allowlist(tmp_path, monkeypatch
                                    for login in ("owner", "member", "collab", "maintainer",
                                                  "contrib", "none", "missing", "failed",
                                                  "malformed"))
+
+
+def test_mock_bot_allowlist_entry_does_not_trust_a_user_of_that_name(tmp_path, monkeypatch):
+    monkeypatch.setenv("PR_COMMENT_TRUSTED_LOGINS", "helper[bot]")
+    result, _ = run_mock(tmp_path, [
+        metadata(), page("comments", [comment("user", author="helper", association="NONE"),
+                                      comment("app", author="helper", association="NONE", kind="Bot")]),
+        page("reviews", []), page("reviewThreads", [])], permissions={"helper": permission("read")})
+    assert result.returncode == 0, result.stderr
+    assert {item["id"]: item["trusted"] for item in json.loads(result.stdout)["conversation"]["comments"]} == {
+        "user": False, "app": True}
 
 
 def test_mock_trusted_body_separates_quoted_and_hidden_text(tmp_path):
@@ -723,10 +734,13 @@ def test_mock_unrenderable_body_fails_closed(tmp_path, html):
     assert node["trusted"] is False
 
 
-def test_mock_repository_detection_and_empty_feedback(tmp_path):
+@pytest.mark.parametrize("host", ["github.com", "git.example.test"])
+def test_mock_repository_detection_and_empty_feedback(tmp_path, host):
     result, remaining = run_mock(tmp_path, [
-        {"args": ["repo", "view", "owner,name"], "json": {"owner": {"login": "owner"}, "name": "repo"}},
-        metadata(), page("comments", []), page("reviews", []), page("reviewThreads", [])], args=("123",))
+        {"args": ["repo", "view", "owner,name"],
+         "json": {"owner": {"login": "owner"}, "name": "repo", "url": f"https://{host}/owner/repo"}},
+        metadata(), page("comments", []), page("reviews", []), page("reviewThreads", [])], args=("123",),
+        hostname=host)
     assert result.returncode == 0, result.stderr
     assert not remaining
     output = json.loads(result.stdout)

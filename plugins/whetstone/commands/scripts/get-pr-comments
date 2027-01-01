@@ -85,7 +85,7 @@ class Verbatim(str):
 
 def allowlist():
     entries = os.environ.get(ALLOWLIST_ENV, "").split(",")
-    return {entry.strip().lower().removesuffix("[bot]") for entry in entries if entry.strip()}
+    return {entry.strip().lower() for entry in entries if entry.strip()}
 
 
 class RenderedText(HTMLParser):
@@ -258,7 +258,9 @@ def annotate(item, allowed, permissions):
     login = author.get("login")
     is_bot = author.get("__typename") == "Bot"
     association = item.get("authorAssociation") or "NONE"
-    allowlisted = login is not None and login.lower().removesuffix("[bot]") in allowed
+    name = (login or "").lower().removesuffix("[bot]")
+    # A `name[bot]` entry never covers the user account `name`.
+    allowlisted = login is not None and (name in allowed or is_bot and name + "[bot]" in allowed)
     permission, has_write = None, False
     if login is not None and not is_bot and not allowlisted:
         permission, has_write = permissions(login)
@@ -286,8 +288,9 @@ def main():
                 raise RuntimeError("Invalid GitHub hostname")
         owner, repo = parts[-2:]
     else:
-        detected = gh("repo", "view", "--json", "owner,name")
+        detected = gh("repo", "view", "--json", "owner,name,url")
         owner, repo = detected["owner"]["login"], detected["name"]
+        hostname = urllib.parse.urlsplit(detected["url"]).hostname
 
     metadata = graphql(
         """query FeedbackMetadata($owner: String!, $repo: String!, $pr: Int!) {
