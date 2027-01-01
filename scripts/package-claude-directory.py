@@ -10,6 +10,7 @@ not changed.
 import argparse
 import fnmatch
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -43,13 +44,14 @@ def excluded(relative: str, patterns: list[str]) -> bool:
     return False
 
 
-def tracked_files(repo_root: Path, source: str) -> list[str]:
+def source_files(repo_root: Path, source: str) -> list[str]:
+    """The working tree's files as the release commits them: new ones included, deleted ones not."""
     out = subprocess.run(
-        ["git", "ls-files", "-z", "--", source + "/"],
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", source + "/"],
         cwd=repo_root, check=True, capture_output=True, timeout=30,
     ).stdout.decode("utf-8")
     prefix = source + "/"
-    return sorted(p[len(prefix):] for p in out.split("\0") if p)
+    return sorted({p[len(prefix):] for p in out.split("\0") if p and os.path.lexists(repo_root / p)})
 
 
 def scalar(value: str) -> str:
@@ -184,7 +186,7 @@ def build(repo_root: Path, stage: Path) -> dict:
     removed_names: set[str] = set()
     dropped_keys: dict[str, int] = {}
     counts = {"agents": 0, "commands": 0, "skills": 0}
-    for relative in tracked_files(repo_root, manifest["source"]):
+    for relative in source_files(repo_root, manifest["source"]):
         if excluded(relative, manifest["exclude"]):
             name = PurePosixPath(relative).name
             if relative.startswith(("commands/scripts/", "scripts/")) or re.match(r"^skills/[^/]+/scripts/", relative):
