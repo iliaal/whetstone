@@ -4464,7 +4464,9 @@ def scan_injection(paths=None, judge=False, model="sonnet", max_files=None,
             text = f.read_text(errors="replace")
         except OSError:
             continue
-        file_texts[f] = text
+        # Keep the successful path (including duplicate-path counting), but
+        # only retain its body when the subsequent judge pass needs it.
+        file_texts[f] = text if judge else None
         findings.extend(_scan_file_deterministic(f, text))
 
     if judge:
