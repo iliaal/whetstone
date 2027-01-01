@@ -101,6 +101,9 @@ for tool_dir in "${TOOL_DIRS[@]}"; do
 				continue
 			fi
 			[[ "$DRY_RUN" == false ]] && rm "$link"
+		elif [[ -e "$link" ]]; then
+			printf "  ! %s: %s is not a symlink; remove it to sync this skill\n" "$tool_name" "$link" >&2
+			continue
 		fi
 
 		printf "  + %s: %s\n" "$tool_name" "$skill"
