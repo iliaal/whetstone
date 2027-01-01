@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { createHooks } from "./opencode-hooks"
-import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { mkdtemp, readFile, rm, symlink } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
@@ -212,3 +212,240 @@ test("a failure or timeout of a hook with args is reported", async () => {
   await expect(launch({ command: "node", args: ["-e", "console.error('fixture failed'); process.exit(2)"] }, "/")).rejects.toThrow("fixture failed")
   await expect(launch({ command: "sleep", args: ["5"], timeout: 0.05 }, "/")).rejects.toThrow("timed out after 50ms")
 }, 2000)
+
+async function runsWithIf(rule: string, tool: string, args: Record<string, unknown>, project = import.meta.dir) {
+  const hook = { type: "command" as const, if: rule, command: "echo ran >&2; exit 3" }
+  const runs = []
+  for (const event of ["PreToolUse", "PostToolUse"] as const) {
+    const hooks = createHooks({ hooks: { [event]: [{ hooks: [hook] }] } }, project, project)
+    const call = event === "PreToolUse"
+      ? hooks["tool.execute.before"]({ ...input, tool }, { args })
+      : hooks["tool.execute.after"]({ ...input, tool, args }, { title: "", output: "", metadata: {} })
+    runs.push(await call.then(() => false, (error) => {
+      if (!error.message.includes("ran")) throw error
+      return true
+    }))
+  }
+  expect(runs[0]).toBe(runs[1])
+  return runs[0]
+}
+
+// Claude Code 2.1.358 decides the same for each row.
+test.each([
+  ["", "ls", true],
+  ["Bash", "ls", true],
+  ["Bash()", "ls", true],
+  ["Bash(*)", "ls", true],
+  ["Read", "ls", false],
+  ["bash(ls)", "ls", false],
+  ["Bash(ls", "ls", false],
+  ["Bash(rm *)", "ls", false],
+  ["Bash(rm *)", "rm", true],
+  ["Bash(rm *)", "rm x", true],
+  ["Bash(rm:*)", "rm x", true],
+  ["Bash(rm *)", "rmdir x", false],
+  ["Bash(rm*)", "rmdir x", true],
+  ["Bash(rm x)", "rm  \t x", true],
+  ["Bash(rm  x)", "rm x", true],
+  ["Bash(rm x)", "rm x y", false],
+  ["Bash(r\\*m *)", "room x", false],
+  ["Bash(ls .)", "ls a", false],
+  ["Bash(git * main)", "git push origin main", true],
+  ["Bash(git * main)", "git push origin main --force", false],
+  ["Bash(*a*ab)", "aab", true],
+  ["Bash(*ab*ab)", "aab", false],
+  ["Bash(r\\*m *)", "r'*'m x", true],
+  ["Bash(*fix*)", "git commit -m 'a\nfix b'", true],
+  // Each command of a list or pipe is checked, after its assignments and redirections are set aside.
+  ["Bash(rm *)", "ls && rm x", true],
+  ["Bash(rm *)", "ls | rm x", true],
+  ["Bash(rm *)", "ls; rm x", true],
+  ["Bash(rm *)", "ls &\nrm x", true],
+  ["Bash(rm *)", "A=1 B='c d' rm x", true],
+  ["Bash(A=1 rm *)", "A=1 rm x", true],
+  ["Bash(rm x)", "rm x 2>/dev/null >f", true],
+  ["Bash(rm *)", "ls > rm", false],
+  ["Bash(rm *)", "if rm x; then ls; fi", true],
+  ["Bash(rm *)", "if ls; then pwd; else cat f; fi", false],
+  // Quoted text and comments hold no command.
+  ["Bash(rm *)", "echo 'a; rm x'", false],
+  ["Bash(rm *)", "echo \"a; rm \\\" x\"", false],
+  ["Bash(rm *)", "echo a\\;rm x", false],
+  ["Bash(rm *)", "ls # ; rm x", false],
+  ["Bash(rm *)", "ls # it's\nrm x", true],
+  ["Bash(rm x)", "\"rm\" 'x'", true],
+  ["Bash(rm x)", "r\\m x", true],
+  ["Bash(echo \"*\")", "echo \"a\"", true],
+  ["Bash(echo '*')", "echo \"a\nb\"", true],
+  ["Bash(echo $a)", "echo \"\\$a\"", true],
+  ["Bash(rm *)", "'' rm x", true],
+  ["Bash(rm *)", "echo '{\"a\": 1, \"b\": 2}'", false],
+  ["Bash(rm *)", "cat > f <<'EOF'\nrm $x\nEOF\nls", false],
+  ["Bash(rm *)", "cat <<-'EOF'\n\trm x\n\tEOF\nls", false],
+  ["Bash(rm *)", "cat <<'EOF'\na\nEOF\nrm x", true],
+  ["Bash(rm *)", "git commit -m \"$(cat <<'EOF'\nfix \"a\"; rm x\nEOF\n)\"", false],
+  ["Bash(git commit *fix*)", "git commit -m \"$(cat <<'EOF'\nfix \"a\"\nEOF\n)\"", true],
+  // A program that starts another one doesn't hide it.
+  ["Bash(rm *)", "sudo -u a rm x", true],
+  ["Bash(rm *)", "/usr/bin/timeout -k 5 5 rm x", true],
+  ["Bash(rm *)", "ls | xargs -n 1 rm", true],
+  ["Bash(rm x)", "flock -c 'rm x' f", true],
+  ["Bash(rm *)", "npm rm x", false],
+  // Too complex to take apart: the hook runs whatever its pattern.
+  ["Bash(zz *)", "$CMD x", true],
+  ["Bash(zz *)", "echo \"$FOO\"", true],
+  ["Bash(zz *)", "cd \"$(git rev-parse --show-toplevel)\" && ls", true],
+  ["Bash(zz *)", "ls && echo `date`", true],
+  ["Bash(zz *)", "{ ls; }", true],
+  ["Bash(zz *)", "(ls; pwd)", true],
+  ["Bash(zz *)", "time { ls; }", true],
+  ["Bash(zz *)", "for i in a; do echo $i; done", true],
+  ["Bash(zz *)", "case a in a) ls;; esac", true],
+  ["Bash(zz *)", "function f { ls; }", true],
+  ["Bash(zz *)", "select a in b; do ls; done", true],
+  ["Bash(* && *)", "[[ -f a && -f b ]]", true],
+  ["Bash(zz *)", "[a] b", true],
+  ["Bash(zz *)", "[ a \\< b ]", true],
+  ["Bash(zz *)", "[ -f a ] > f", true],
+  ["Bash(zz *)", "declare -A x", true],
+  ["Bash(zz *)", "a[0]=1", true],
+  ["Bash(zz *)", "a=~/b", true],
+  ["Bash(zz *)", "a=1 b=2", true],
+  ["Bash(zz *)", "ls {a,b}", true],
+  ["Bash(zz *)", "ls =a", true],
+  ["Bash(zz *)", "ls a\\ b", true],
+  ["Bash(zz *)", "ls a\\\nb", true],
+  ["Bash(zz *)", "ls 'a\\\nb'", true],
+  ["Bash(zz *)", "ls # a\\ b", true],
+  ["Bash(zz *)", "ls \"a", true],
+  ["Bash(zz *)", "ls >f a", true],
+  ["Bash(zz *)", "ls >f # a", true],
+  ["Bash(zz *)", "ls >&-", true],
+  ["Bash(zz *)", "ls {fd}>f", true],
+  ["Bash(zz *)", "if ls; then pwd; fi > f", true],
+  ["Bash(zz *)", "if ls & pwd; then ls; fi", true],
+  ["Bash(zz *)", "if A=1; ls || pwd; then ls; fi", true],
+  ["Bash(zz *)", "ls && cat > f <<'EOF'\na\nEOF", true],
+  ["Bash(zz *)", "cat <<EOF\na\nEOF", true],
+  ["Bash(zz *)", "ls & ; pwd", true],
+  ["Bash(zz *)", "ls &&", true],
+  ["Bash(zz *)", "ls '\u00a0'", true],
+  ["Bash(zz *)", `echo ${"a".repeat(9_995)}`, false],
+  ["Bash(zz *)", `echo ${"a".repeat(9_996)}`, true],
+])("if %p runs for the command %p: %p", async (rule, command, expected) => {
+  expect(await runsWithIf(rule, "bash", { command })).toBe(expected)
+})
+
+// Shell code that the filter doesn't read runs the hook, as it did before `if` was read at all.
+test.each([
+  ["Bash(rm *)", "coproc rm x"],
+  ["Bash(rm *)", "eval rm x"],
+  ["Bash(rm *)", "# \"$(cat <<'EOF'\nrm x\nEOF\n)\" \""],
+  ["Bash(rm *)", "eval 'rm x'"],
+  ["Bash(rm *)", "coproc ls"],
+  ["Bash(rm *)", "if eval rm x; then ls; fi"],
+  ["Bash(rm *)", "command eval rm x"],
+  ["Bash(rm *)", "xargs sh -c 'rm x'"],
+  ["Bash(rm *)", "sudo -u a /bin/bash -c 'rm x'"],
+  ["Bash(rm *)", "bash -c 'rm x'"],
+  ["Bash(rm *)", "sh f"],
+  ["Bash(rm *)", "source f"],
+  ["Bash(rm *)", ". f"],
+  ["Bash(rm *)", "trap 'rm x' EXIT"],
+  ["Bash(rm *)", "alias ls='rm x'"],
+  ["Bash(rm *)", "ssh host rm x"],
+  ["Bash(rm *)", "find . -name a -exec rm {} +"],
+  ["Bash(rm *)", "git -c alias.l='!rm x' l"],
+  ["Bash(rm *)", "git -C repo --config-env=alias.l=L l"],
+  ["Bash(rm *)", "ls # \"$(cat <<'EOF'\nrm x\nEOF\n)\" \""],
+  ["Bash(rm *)", "ls && # \"$(cat <<'EOF'\nrm x\ngit commit -m \"$(cat <<'EOF'\na\nEOF\n)\""],
+])("if %p runs for the command %p", async (rule, command) => {
+  expect(await runsWithIf(rule, "bash", { command })).toBe(true)
+})
+
+// The same words where no shell code runs are still read.
+test.each([
+  ["Bash(rm *)", "echo eval rm x"],
+  ["Bash(rm *)", "git log --grep=eval"],
+  ["Bash(rm *)", "git -C repo grep -c x"],
+  ["Bash(rm *)", "find . -name '*.ts'"],
+  ["Bash(rm *)", "echo '\"$(cat <<'EOF'\nrm x\nEOF\n)\"'"],
+  ["Bash(rm *)", "git commit -m \"$(cat <<'EOF'\neval rm x\nEOF\n)\""],
+])("if %p skips the command %p", async (rule, command) => {
+  expect(await runsWithIf(rule, "bash", { command })).toBe(false)
+})
+
+// Claude Code 2.1.358 decides the same for each row.
+test.each([
+  ["Edit(*.ts)", "edit", "a.ts", true],
+  ["Edit(*.ts)", "edit", "src/deep/a.ts", true],
+  ["Edit(*.ts)", "edit", "a.tsx", false],
+  ["Edit(*.ts)", "edit", "/opt/a.ts", true],
+  ["Edit(*.ts)", "write", "a.ts", false],
+  ["Edit", "edit", "a.ts", true],
+  ["Write(a.ts)", "write", "src/A.ts", true],
+  ["Write(a.ts)", "write", "/opt/a.ts", false],
+  ["Write(a.ts)", "write", "a_ts", false],
+  ["Write(./a.ts)", "write", "src/a.ts", true],
+  ["Write(/a.ts)", "write", "a.ts", true],
+  ["Write(/a.ts)", "write", "src/a.ts", false],
+  ["Write(/*.ts)", "write", "src/a.ts", false],
+  ["Write(src/**)", "write", "src/deep/a.ts", true],
+  ["Write(src/**)", "write", "lib/src/a.ts", false],
+  ["Write(src/*)", "write", "src/deep/a.ts", true],
+  ["Write(src/*.ts)", "write", "src/deep/a.ts", false],
+  ["Write(src/**/a.ts)", "write", "src/a.ts", true],
+  ["Write(src//a.ts)", "write", "src/a.ts", true],
+  ["Write(**/src/**)", "write", "lib/src/a.ts", true],
+  ["Write(lib/)", "write", "src/lib/a.ts", true],
+  ["Write(lib/)", "write", "lib", false],
+  ["Write(s**a.ts)", "write", "src/a.ts", false],
+  ["Write(?.ts)", "write", "ab.ts", false],
+  ["Write([a-c].ts)", "write", "b.ts", true],
+  ["Write([a-c].ts)", "write", "d.ts", false],
+  ["Write([!a].ts)", "write", "a.ts", true],
+  ["Write([^a].ts)", "write", "a.ts", true],
+  ["Write([^a].ts)", "write", "b.ts", false],
+  ["Write(foo\\ bar)", "write", "foo bar", true],
+  ["Write(//opt/**)", "write", "/opt/a.ts", true],
+  ["Write(//opt/**)", "write", "opt/a.ts", false],
+  ["Write(/opt/a.ts)", "write", "/opt/a.ts", true],
+  ["Write(~/a.ts)", "write", path.join(os.homedir(), "a.ts"), true],
+  ["Write(~/a.ts)", "write", "a.ts", false],
+  ["Read(.env)", "read", "src/.env", true],
+])("if %p runs for %s of %p: %p", async (rule, tool, filePath, expected) => {
+  expect(await runsWithIf(rule, tool, { filePath })).toBe(expected)
+})
+
+test("an if on a file rule also follows symbolic links", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "whetstone-links-"))
+  try {
+    await symlink(".", path.join(root, "link"))
+    expect(await runsWithIf("Write(/new/a.ts)", "write", { filePath: "link/new/a.ts" }, root)).toBe(true)
+    expect(await runsWithIf("Write(/link/**)", "write", { filePath: "link/new/a.ts" }, root)).toBe(true)
+    expect(await runsWithIf("Write(/other/**)", "write", { filePath: "link/new/a.ts" }, root)).toBe(false)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test.each([
+  ["Glob(src/**/*.ts)", "glob", { pattern: "src/a.ts" }, true],
+  ["Glob(*.ts)", "glob", { pattern: "src/*" }, false],
+  ["Grep(foo *)", "grep", { pattern: "foo bar" }, true],
+  ["Grep(foo)", "grep", { pattern: "foobar" }, false],
+  ["Agent", "task", { subagent_type: "general" }, true],
+  ["Task(*)", "task", { subagent_type: "general" }, true],
+  // Claude Code compares only the name for these tools.
+  ["Agent(general)", "task", { subagent_type: "general" }, false],
+  ["WebFetch(domain:x.com)", "webfetch", { url: "http://x.com/" }, false],
+  // OpenCode names MCP tools differently, so the hook runs for any tool Claude Code doesn't have.
+  ["mcp__demo__save", "demo_save", {}, true],
+  ["mcp__demo__save", "bash", { command: "ls" }, false],
+  ["Edit(*.ts)", "apply_patch", { patchText: "x" }, false],
+  // Nothing to compare, so the hook runs.
+  ["Edit(*.ts)", "edit", { filePath: 7 }, true],
+  ["Edit([z-a].ts)", "edit", { filePath: "a.ts" }, true],
+])("if %p runs for the tool %s with %p: %p", async (rule, tool, args, expected) => {
+  expect(await runsWithIf(rule, tool, args)).toBe(expected)
+})
