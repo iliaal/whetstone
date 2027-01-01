@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process"
 import path from "node:path"
 
-type CommandHook = { type: "command"; command: string; timeout?: number }
+type CommandHook = { type: "command"; command: string; args?: string[]; timeout?: number }
 type Matcher = { matcher?: string; hooks: CommandHook[] }
 type HookConfig = { hooks: Record<string, Matcher[]> }
 type ToolInput = { tool: string; sessionID: string; callID: string; args?: Record<string, unknown> }
@@ -49,10 +49,18 @@ function matchesTool(matcher: string | undefined, toolName: string): boolean {
   return names.some((name) => pattern.test(name))
 }
 
-function execute(command: string, payload: unknown, pluginRoot: string, cwd: string, timeout: number): Promise<string> {
+function execute(hook: CommandHook, payload: unknown, pluginRoot: string, cwd: string): Promise<string> {
+  const timeout = (hook.timeout ?? 60) * 1000
+  const variables = { CLAUDE_PLUGIN_ROOT: pluginRoot, CLAUDE_PROJECT_DIR: cwd }
+  // With args, Claude Code starts the command without a shell, so it fills in these placeholders itself.
+  const expand = (text: string) =>
+    text.replace(/\$\{(CLAUDE_PLUGIN_ROOT|CLAUDE_PROJECT_DIR)\}/g, (_, name: keyof typeof variables) => variables[name])
   return new Promise((resolve, reject) => {
-    const child = spawn("bash", ["-c", command], {
-      cwd, env: { ...process.env, CLAUDE_PLUGIN_ROOT: pluginRoot },
+    const [file, args] = hook.args
+      ? [expand(hook.command), hook.args.map(expand)]
+      : ["bash", ["-c", hook.command]]
+    const child = spawn(file, args, {
+      cwd, env: { ...process.env, ...variables },
       detached: true, stdio: ["pipe", "pipe", "pipe"],
     })
     let stdout = ""
@@ -117,7 +125,7 @@ export function createHooks(config: HookConfig, pluginRoot: string, directory: s
           cwd: directory, tool_name: toolName, tool_input: toolInput,
           ...(event === "PostToolUse" ? { tool_response: output } : {}),
         }
-        const stdout = await execute(hook.command, payload, pluginRoot, directory, (hook.timeout ?? 60) * 1000)
+        const stdout = await execute(hook, payload, pluginRoot, directory)
         if (!stdout.trim()) continue
         let response: unknown
         try { response = JSON.parse(stdout) } catch { throw new Error("Converted Claude hook returned invalid JSON") }
