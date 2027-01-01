@@ -40,6 +40,18 @@ const TOOL_MAP: Record<string, string> = {
   todoread: "todoread",
 }
 
+// OpenCode permission -> the Claude Code tools it stands for. OpenCode checks write and edit as one.
+const AGENT_PERMISSIONS: Record<string, string[]> = {
+  bash: ["Bash"],
+  read: ["Read"],
+  edit: ["Edit", "Write"],
+  grep: ["Grep"],
+  glob: ["Glob"],
+  webfetch: ["WebFetch"],
+  websearch: ["WebSearch"],
+  task: ["Agent"],
+  skill: ["Skill"],
+}
 
 export function convertClaudeToOpenCode(
   plugin: ClaudePlugin,
@@ -83,12 +95,26 @@ function convertAgent(agent: ClaudeAgent, options: ClaudeToOpenCodeOptions) {
     }
   }
 
+  frontmatter.permission = deniedPermissions(agent)
+
   const content = formatFrontmatter(frontmatter, rewriteClaudePaths(agent.body))
 
   return {
     name: agent.name,
     content,
   }
+}
+
+// Only denials: an agent's rules win over the user's own config, so an "allow" here could widen it.
+function deniedPermissions({ tools, disallowedTools }: ClaudeAgent): Record<string, "deny"> | undefined {
+  // Agent was called Task before. Skills only add instructions, so a tools list never takes them away.
+  const names = (list: string[]) => new Set(list.map((name) => (name === "Task" ? "Agent" : name)))
+  const allowed = tools && names([...tools, "Skill"])
+  const removed = names(disallowedTools ?? [])
+  const denied = Object.entries(AGENT_PERMISSIONS)
+    .filter(([, claudeTools]) => !claudeTools.some((name) => (!allowed || allowed.has(name)) && !removed.has(name)))
+  if (denied.length === 0) return undefined
+  return Object.fromEntries(denied.map(([permission]) => [permission, "deny"]))
 }
 
 // Commands are written as individual .md files because opencode resolves commands by filename at runtime.
