@@ -5,12 +5,28 @@ import os
 import re
 import sys
 import unicodedata
-from functools import lru_cache
+from contextvars import ContextVar
+from functools import lru_cache, wraps
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+# Only the parsed content is cached; filesystem checks still run for every link.
+_validation_cache = ContextVar("markdown_validation_cache", default=None)
+
+
+def cache_markdown_validation(fn):
+    """Reuse parsed Markdown content during one validation run."""
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        token = _validation_cache.set({"links": {}, "anchors": {}})
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            _validation_cache.reset(token)
+    return wrapper
 
 
 @lru_cache(maxsize=1)
@@ -26,6 +42,17 @@ def _parser():
 
 
 def link_targets(text):
+    caches = _validation_cache.get()
+    if caches is not None:
+        links = caches["links"]
+        if text not in links:
+            links[text] = tuple(_link_targets(text))
+        yield from links[text]
+        return
+    yield from _link_targets(text)
+
+
+def _link_targets(text):
     def visit(tokens):
         for token in tokens:
             if token.type == "link_open":
@@ -97,6 +124,16 @@ class _Anchors(HTMLParser):
 
 
 def markdown_anchors(text):
+    caches = _validation_cache.get()
+    if caches is not None:
+        anchors = caches["anchors"]
+        if text not in anchors:
+            anchors[text] = _markdown_anchors(text)
+        return set(anchors[text])
+    return _markdown_anchors(text)
+
+
+def _markdown_anchors(text):
     parser = _Anchors()
     parser.feed(_parser().render(_without_frontmatter(text)))
     parser.close()

@@ -21,7 +21,7 @@ from fractions import Fraction
 from itertools import chain
 from pathlib import Path
 
-from markdown_links import broken_local_links, link_targets
+from markdown_links import broken_local_links, cache_markdown_validation, link_targets
 
 DISTILLERY_DIR = Path(__file__).resolve().parent.parent
 PLUGIN_DIR = DISTILLERY_DIR.parent / "plugins" / "whetstone"
@@ -886,6 +886,7 @@ def _skill_uses_description_trigger(fm):
     return True
 
 
+@cache_markdown_validation
 def validate_plugin(component_filter=None):
     """Run deterministic validation across all plugin skills, agents, and commands.
 
