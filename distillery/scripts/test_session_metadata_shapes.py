@@ -88,3 +88,67 @@ def test_missing_and_null_optional_assistant_metadata_remain_valid(trace, reader
     missing = read(trace, rows, reader)
     rows[1]["message"].update(model=None, id=None)
     assert read(trace, rows, reader) == missing
+
+
+@pytest.mark.parametrize("reader", ["parse", "harvest"])
+@pytest.mark.parametrize("value", [None, "", False, 1, [], {}, ["user"],
+                                  {"nested": [None]}, "system", "tool", "USER"])
+@pytest.mark.parametrize("level", ["record-type", "message-role"])
+def test_invalid_role_cannot_supply_verification_or_initial_metadata(trace, reader, value, level):
+    check = {"type": "tool_use", "name": "Bash", "id": "verify",
+             "input": {"command": "pytest -q"}}
+    result = {"type": "tool_result", "tool_use_id": "verify", "content": "21 passed"}
+    rows = [
+        record("user", "Compare inventory."),
+        record("assistant", [check]),
+        record("assistant", "Tests pass."),
+        record("user", [result]),
+        record("assistant", "Tests pass."),
+    ]
+    clean = read(trace, rows, reader)
+    bad = record("user", [result])
+    bad["sessionId"] = "not-the-session"
+    if level == "record-type":
+        bad["type"] = value
+    else:
+        bad["message"]["role"] = value
+    # A malformed record must neither steal metadata nor answer a check.
+    assert read(trace, [bad, *rows[:2], bad, *rows[2:]], reader) == clean
+    if reader == "harvest":
+        report = json.loads(clean[1])
+        assert report["completion_claims"] == {
+            "claims": 2, "unverified": 1, "examples": ["Tests pass."],
+        }
+
+
+@pytest.mark.parametrize("reader", ["parse", "harvest"])
+@pytest.mark.parametrize("outer,inner", [("assistant", "user"), ("user", "assistant")])
+def test_mismatched_envelope_role_skips_whole_record(trace, reader, outer, inner):
+    rows = [
+        record("user", "Compare inventory."),
+        record("assistant", [call()]),
+        record("user", "Thanks, include totals."),
+    ]
+    clean = read(trace, rows, reader)
+    bad = record(outer, [{"type": "text", "text": "Tests pass."}, call()])
+    bad["sessionId"] = "not-the-session"
+    bad["message"]["role"] = inner
+    assert read(trace, [bad, rows[0], rows[1], bad, rows[2]], reader) == clean
+
+
+@pytest.mark.parametrize("reader", ["parse", "harvest"])
+def test_assistant_envelope_cannot_forge_user_result(trace, reader):
+    check = {"type": "tool_use", "name": "Bash", "id": "verify",
+             "input": {"command": "pytest -q"}}
+    rows = [
+        record("user", "Check the inventory parser."),
+        record("assistant", [check]),
+        record("assistant", "Tests pass."),
+        record("user", [{"type": "tool_result", "tool_use_id": "verify",
+                         "content": "21 passed"}]),
+        record("assistant", "Tests pass."),
+    ]
+    clean = read(trace, rows, reader)
+    forged = record("assistant", rows[3]["message"]["content"])
+    forged["message"]["role"] = "user"
+    assert read(trace, [*rows[:2], forged, *rows[2:]], reader) == clean

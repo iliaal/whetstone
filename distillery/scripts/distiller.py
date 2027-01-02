@@ -2384,7 +2384,10 @@ def _parse_session(jsonl_path, *, is_subagent=False):
             if not isinstance(msg, dict):
                 continue
             role = msg.get("role", "")
-            if not role:
+            # Transcript envelopes identify user/assistant messages. A mismatched
+            # or malformed nested role cannot be trusted to answer a tool call
+            # or supply the first session metadata.
+            if role != msg_type:
                 continue
 
             # Assistant IDs are later used as set keys and models as Counter
