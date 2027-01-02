@@ -182,3 +182,63 @@ def test_cache_is_released_after_success_and_failure(plugin, calls):
         assert list(link_targets(text)) == ["./one.md"]
         assert markdown_anchors(text) == {"heading"}
     assert usage(calls, text) == (before[0] + 2, before[1] + 2)
+
+
+@pytest.mark.parametrize(
+    "first,second",
+    [
+        (
+            "---\nname: shared-frontmatter\n"
+            "description: A long shared description for both documents\n---\n"
+            "# Alpha\n\n[One](./one.md)\n",
+            "---\nname: shared-frontmatter\n"
+            "description: A long shared description for both documents\n---\n"
+            "# Bravo\n\n[Two](./two.md)\n",
+        ),
+        (
+            "---\na: [x](./inside.md)\n---\n# A\n",
+            "\ufeff---\na: [x](./inside.md)\n---\n# A\n",
+        ),
+        (
+            "# Caf\u00e9\n\n[Unicode](./Caf\u00e9.md)\n",
+            "# Cafe\u0301\n\n[Unicode](./Cafe\u0301.md)\n",
+        ),
+    ],
+    ids=["shared-frontmatter-prefix", "leading-bom", "unicode-normalization"],
+)
+@pytest.mark.parametrize("reverse", [False, True], ids=["forward", "reverse"])
+def test_cache_distinguishes_similar_original_documents(first, second, reverse, calls):
+    expected = {
+        text: (list(link_targets(text)), markdown_anchors(text))
+        for text in (first, second)
+    }
+    assert expected[first][0] != expected[second][0]
+    assert expected[first][1] != expected[second][1]
+    order = [second, first] if reverse else [first, second]
+    calls["parse"].clear()
+    calls["render"].clear()
+
+    @cache_markdown_validation
+    def run():
+        for _ in range(2):
+            assert list(link_targets(order[0])) == expected[order[0]][0]
+            assert list(link_targets(order[1])) == expected[order[1]][0]
+        for _ in range(2):
+            assert markdown_anchors(order[0]) == expected[order[0]][1]
+            assert markdown_anchors(order[1]) == expected[order[1]][1]
+
+    run()
+    for text in order:
+        assert usage(calls, markdown_links._without_frontmatter(text)) == (1, 1)
+
+
+def test_cached_link_targets_preserve_duplicates_and_order(calls):
+    text = "[a](./a.md) [b](./b.md) [c](./a.md) ![d](./a.md)"
+
+    @cache_markdown_validation
+    def run():
+        for _ in range(2):
+            assert list(link_targets(text)) == ["./a.md", "./b.md", "./a.md", "./a.md"]
+
+    run()
+    assert usage(calls, text) == (1, 0)
